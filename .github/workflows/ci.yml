@@ -96,7 +96,8 @@ jobs:
           BASE_SPEC=$(git ls-tree -r origin/main --name-only | grep "contracts/openapi/v1/cmp-api" || true)
           if [ -n "$BASE_SPEC" ]; then
             git fetch origin main --depth=1
-            oasdiff breaking origin/main/contracts/openapi/v1/cmp-api.v1.yaml contracts/openapi/v1/cmp-api.v1.yaml
+            git show origin/main:contracts/openapi/v1/cmp-api.v1.yaml > /tmp/cmp-api-base.yaml
+            oasdiff breaking /tmp/cmp-api-base.yaml contracts/openapi/v1/cmp-api.v1.yaml
           else
             echo "Sin especificación base publicada; se omite oasdiff (primera versión)."
           fi

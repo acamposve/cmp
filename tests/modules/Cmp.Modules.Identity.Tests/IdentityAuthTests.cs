@@ -1,7 +1,7 @@
-using Shouldly;
-using Xunit;
 using Cmp.Modules.Identity.Application;
 using Cmp.Modules.Identity.Infrastructure;
+using Shouldly;
+using Xunit;
 
 namespace Cmp.Modules.Identity.Tests;
 

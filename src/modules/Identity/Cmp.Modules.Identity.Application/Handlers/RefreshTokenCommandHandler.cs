@@ -1,10 +1,10 @@
 using System.Security.Cryptography;
+using System.Text.Json;
 using Cmp.BuildingBlocks.Application;
 using Cmp.BuildingBlocks.Domain;
 using Cmp.BuildingBlocks.EventContracts;
 using Cmp.BuildingBlocks.Infrastructure;
 using Cmp.Modules.Identity.Domain;
-using System.Text.Json;
 
 namespace Cmp.Modules.Identity.Application.Handlers;
 
