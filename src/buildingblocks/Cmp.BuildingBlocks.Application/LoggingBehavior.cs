@@ -1,6 +1,6 @@
+using Cmp.BuildingBlocks.Domain;
 using MediatR;
 using Microsoft.Extensions.Logging;
-using Cmp.BuildingBlocks.Domain;
 
 namespace Cmp.BuildingBlocks.Application;
 

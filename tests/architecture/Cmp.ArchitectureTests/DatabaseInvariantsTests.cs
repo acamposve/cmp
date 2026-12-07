@@ -42,6 +42,9 @@ public class DatabaseInvariantsTests
             var assembly = Assembly.Load($"Cmp.Modules.{module}.Domain");
             var offenders = assembly.GetTypes()
                 .Where(t => t.IsClass && !t.IsAbstract)
+                // Los eventos de dominio llevan CompanyId como payload del evento
+                // (Doc 10 §2.2), no como discriminador RLS: no son entidades persistentes.
+                .Where(t => !typeof(Cmp.BuildingBlocks.Domain.IDomainEvent).IsAssignableFrom(t))
                 .Where(t => t.GetProperty("CompanyId", BindingFlags.Public | BindingFlags.Instance) is not null)
                 .Where(t => !tenantEntityInterface.IsAssignableFrom(t))
                 .Select(t => t.Name)

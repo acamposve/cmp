@@ -15,5 +15,6 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\..\src\buildingblocks\Cmp.BuildingBlocks.Infrastructure\Cmp.BuildingBlocks.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\..\src\modules\Companies\Cmp.Modules.Companies.Domain\Cmp.Modules.Companies.Domain.csproj" />
   </ItemGroup>
 </Project>

@@ -210,6 +210,205 @@ paths:
               $ref: '#/components/headers/X-Correlation-Id'
         '401':
           $ref: '#/components/responses/Problem'
+  /api/v1/companies:
+    post:
+      tags: [Companies]
+      operationId: registerCompany
+      summary: Registra una nueva empresa (CMP Admin, Doc 03 §5.1).
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/X-Correlation-Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterCompanyRequest'
+      responses:
+        '201':
+          description: Empresa registrada en estado Active.
+          headers:
+            Location:
+              description: URL del recurso creado.
+              schema:
+                type: string
+            X-Correlation-Id:
+              $ref: '#/components/headers/X-Correlation-Id'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+        '400':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+    get:
+      tags: [Companies]
+      operationId: listCompanies
+      summary: Lista paginada de empresas (CMP Admin, operación global con bypass auditado).
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/X-Correlation-Id'
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [Active, Suspended, Deactivated]
+        - name: search
+          in: query
+          schema:
+            type: string
+        - name: page
+          in: query
+          schema:
+            type: integer
+            default: 1
+        - name: pageSize
+          in: query
+          schema:
+            type: integer
+            default: 20
+      responses:
+        '200':
+          description: Lista paginada.
+          headers:
+            X-Correlation-Id:
+              $ref: '#/components/headers/X-Correlation-Id'
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CompanyResponse'
+        '403':
+          $ref: '#/components/responses/Problem'
+  /api/v1/companies/{id}:
+    get:
+      tags: [Companies]
+      operationId: getCompanyById
+      summary: Obtiene una empresa por Id (404 si está fuera del contexto, anti-enumeración).
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/X-Correlation-Id'
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Empresa del contexto.
+          headers:
+            X-Correlation-Id:
+              $ref: '#/components/headers/X-Correlation-Id'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CompanyResponse'
+        '404':
+          $ref: '#/components/responses/Problem'
+    put:
+      tags: [Companies]
+      operationId: updateCompanyProfile
+      summary: Actualiza el perfil (prohibido en Deactivated, Doc 03 §2.1).
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/X-Correlation-Id'
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateCompanyRequest'
+      responses:
+        '200':
+          description: Perfil actualizado.
+          headers:
+            X-Correlation-Id:
+              $ref: '#/components/headers/X-Correlation-Id'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+  /api/v1/companies/{id}/deactivate:
+    post:
+      tags: [Companies]
+      operationId: deactivateCompany
+      summary: Baja lógica administrativa (motivo obligatorio, Doc 03 §2.2).
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/X-Correlation-Id'
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeactivateCompanyRequest'
+      responses:
+        '200':
+          description: Empresa dada de baja (baja lógica, sin eliminación física).
+          headers:
+            X-Correlation-Id:
+              $ref: '#/components/headers/X-Correlation-Id'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+  /api/v1/companies/{id}/administrative-reactivation:
+    post:
+      tags: [Companies]
+      operationId: administrativelyReactivateCompany
+      summary: Reactivación administrativa excepcional (auditada, Doc 03 §2.2).
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/X-Correlation-Id'
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdministrativeReactivationRequest'
+      responses:
+        '200':
+          description: Empresa reactivada.
+          headers:
+            X-Correlation-Id:
+              $ref: '#/components/headers/X-Correlation-Id'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
 components:
   securitySchemes:
     BearerAuth:
@@ -239,9 +438,19 @@ components:
         Modo 3 dual (Doc 09 §4.1): cabecera X-CMP-User-Context: Bearer <jwt_contextual>
         transportada simultáneamente con la identidad M2M. Ambas identidades se validan
         y auditan; si cualquiera falla, el request se rechaza.
+  parameters:
+    X-Correlation-Id:
+      name: X-Correlation-Id
+      in: header
+      description: Identificador opcional de correlación suministrado por el cliente (UUID v7).
+      required: false
+      schema:
+        type: string
+        format: uuid
   headers:
     X-Correlation-Id:
       description: Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3).
+      required: true
       schema:
         type: string
         format: uuid
@@ -329,4 +538,110 @@ components:
           type: string
           format: date-time
           description: Expiración del access token en UTC ISO 8601.
+      additionalProperties: false
+    RegisterCompanyRequest:
+      type: object
+      required: [taxIdentification, legalName, tradeName, country, street, postalCode, city, addressCountry, phone, contactEmail]
+      properties:
+        taxIdentification:
+          type: string
+          maxLength: 20
+          description: Identificación fiscal; se normaliza sin espacios/guiones/puntos (Doc 03 §2.3).
+        legalName:
+          type: string
+          maxLength: 200
+        tradeName:
+          type: string
+          maxLength: 200
+        country:
+          type: string
+          minLength: 2
+          maxLength: 2
+          description: ISO 3166-1 alpha-2.
+        street:
+          type: string
+        postalCode:
+          type: string
+        city:
+          type: string
+        addressCountry:
+          type: string
+          maxLength: 2
+        phone:
+          type: string
+          description: E.164 (+ y 8-15 dígitos).
+        contactEmail:
+          type: string
+          format: email
+      additionalProperties: false
+    UpdateCompanyRequest:
+      type: object
+      required: [legalName, tradeName, street, postalCode, city, addressCountry, phone, contactEmail]
+      properties:
+        legalName:
+          type: string
+          maxLength: 200
+        tradeName:
+          type: string
+          maxLength: 200
+        street:
+          type: string
+        postalCode:
+          type: string
+        city:
+          type: string
+        addressCountry:
+          type: string
+          maxLength: 2
+        phone:
+          type: string
+        contactEmail:
+          type: string
+          format: email
+      additionalProperties: false
+    CompanyResponse:
+      type: object
+      required: [id, taxIdentification, legalName, tradeName, country, address, phone, contactEmail, status, registeredAtUtc]
+      properties:
+        id:
+          type: string
+          format: uuid
+        taxIdentification:
+          type: string
+        legalName:
+          type: string
+        tradeName:
+          type: string
+        country:
+          type: string
+        address:
+          type: string
+        phone:
+          type: string
+        contactEmail:
+          type: string
+        status:
+          type: string
+          enum: [Active, Suspended, Deactivated]
+        registeredAtUtc:
+          type: string
+          format: date-time
+      additionalProperties: false
+    DeactivateCompanyRequest:
+      type: object
+      required: [reason]
+      properties:
+        reason:
+          type: string
+          minLength: 1
+          description: Motivo obligatorio de la baja lógica (Doc 03 §2.2).
+      additionalProperties: false
+    AdministrativeReactivationRequest:
+      type: object
+      required: [reason]
+      properties:
+        reason:
+          type: string
+          minLength: 1
+          description: Motivo obligatorio de la reactivación administrativa excepcional.
       additionalProperties: false
