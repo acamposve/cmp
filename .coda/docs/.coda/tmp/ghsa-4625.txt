@@ -1,0 +1,71 @@
+1. GitHub Advisory Database
+2. GitHub Reviewed
+3. CVE-2026-42191
+
+Package
+
+nuget OpenTelemetry.Exporter.OpenTelemetryProtocol (NuGet)
+
+Affected versions
+
+\= 1.8.0, <= 1.15.2
+
+Patched versions
+
+1.15.3
+
+Summary
+
+The OTLP disk retry feature in OpenTelemetry.Exporter.OpenTelemetryProtocol silently fell back to Path.GetTempPath() when OTELDOTNETEXPERIMENTALOTLPRETRY=disk was set but OTELDOTNETEXPERIMENTALOTLPDISKRETRYDIRECTORYPATH was not configured.
+
+The exporter stored and loaded .blob files under fixed, signal-named subdirectories (traces, metrics, logs) beneath that shared temporary root path.
+
+On multi-user systems where the temporary directory is accessible to other local accounts, this exposed three attack surfaces:
+Blob injection (integrity): an attacker could write crafted .blob files into the predictable path; the exporter picks them up on the next retry cycle and forwards them to the configured OTLP endpoint under the application's identity.
+Telemetry disclosure (confidentiality): an attacker reads .blob files written by the application between export failures, recovering encoded telemetry payloads (spans, metric data points, log records).
+Resource exhaustion (availability): an attacker deposits numerous or oversized blob files, degrading retry-loop performance or consuming disk space.
+
+Details
+
+Preconditions
+
+1. OTELDOTNETEXPERIMENTALOTLPRETRY is set to disk.
+2. OTELDOTNETEXPERIMENTALOTLPDISKRETRYDIRECTORYPATH is not set, causing the exporter to resolve the blob storage root using the System.IO.Path.GetTempPath() API.
+3. A local attacker has read or write access to the process' temporary directory (e.g., /tmp on Linux, or %TEMP% on a multi-user Windows installation).
+
+Exploit path
+
+1. A target application starts with OTELDOTNETEXPERIMENTALOTLPRETRY=disk and no explicit blob directory. The exporter resolves the storage root to Path.GetTempPath(), producing paths such as %TEMP%\traces, %TEMP%\metrics, and %TEMP%\logs (or /tmp/traces etc. on Linux).
+2. Injection scenario: before or during the application's retry window, an attacker writes crafted .blob files into one of those signal subdirectories. On the next retry interval (by default every 60 seconds), OtlpExporterPersistentStorageTransmissionHandler scans the directory, loads the attacker-supplied blobs, and forwards them to the configured OTLP endpoint using the application's identity and transport credentials.
+3. Disclosure scenario: the attacker reads .blob files that the application wrote after a transient export failure, recovering the full serialized telemetry payloads (spans, metric data points, or log records in Protobuf encoding).
+4. DoS scenario: the attacker deposits a large number of oversized blob files in the temporary subdirectories, causing the retry loop to consume excess CPU/IO processing them, potentially exhausting available disk space.
+
+Mitigations
+
+If an immediate upgrade to a patched version is not possible:
+
+1. Avoid enabling disk retry in shared environments.
+2. Configure a dedicated directory with strict ACL/ownership and least privilege.
+3. Ensure the directory is not shared across tenants/users.
+4. Monitor for unexpected .blob files or abnormal retry backlog growth.
+
+Resources
+#7106
+
+References
+GHSA-4625-4j76-fww9
+open-telemetry/opentelemetry-dotnet#7106
+open-telemetry/opentelemetry-dotnet@78dffdc
+https://nvd.nist.gov/vuln/detail/CVE-2026-42191
+
+Published to the GitHub Advisory Database
+
+Apr 30, 2026
+
+Reviewed
+
+Apr 30, 2026
+
+Last updated
+
+May 13, 2026

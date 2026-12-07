@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\buildingblocks\Cmp.BuildingBlocks.Contracts\Cmp.BuildingBlocks.Contracts.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,35 @@
+<Project>
+
+  <!-- CMP — Propiedades comunes de compilación (Doc 01 §3.1) -->
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+
+    <!-- Calidad: tratar advertencias como errores (Playbook §1, regla 10) -->
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <WarningsNotAsErrors></WarningsNotAsErrors>
+    <EnableNETAnalyzers>true</EnableNETAnalyzers>
+    <AnalysisLevel>latest-recommended</AnalysisLevel>
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+
+    <!-- Invariantes normativas: UUID v7 en aplicación, UTC estricto (Playbook §1, regla 7) -->
+    <InvariantGlobalization>false</InvariantGlobalization>
+
+    <!-- Determinismo y reproducibilidad -->
+    <Deterministic>true</Deterministic>
+    <AccelerateBuildsInVisualStudio>true</AccelerateBuildsInVisualStudio>
+
+    <!-- Cobertura mínima obligatoria Domain/Application >= 80 % (Playbook §1, regla 10).
+         Se aplica en los proyectos de pruebas mediante collectCoverage; el umbral se
+         configura en el pipeline CI (W0-T6). -->
+  </PropertyGroup>
+
+  <!-- Los hosts de composición y los proyectos de pruebas no generan paquete -->
+  <PropertyGroup Condition="'$(IsPackable)' == ''">
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+</Project>

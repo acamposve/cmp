@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cmp.example.com/schemas/events/v1/UserRoleChanged.v1.json",
+  "title": "UserRoleChanged payload v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["companyId", "userId", "membershipId", "changeType", "occurredAt"],
+  "properties": {
+    "companyId": { "type": "string", "format": "uuid" },
+    "userId": { "type": "string", "format": "uuid", "description": "UserId UUID v7 (sin PII)." },
+    "membershipId": { "type": "string", "format": "uuid" },
+    "changeType": {
+      "type": "string",
+      "enum": ["RoleAssigned", "RoleRemoved", "OverrideAdded", "OverrideRevoked", "RolePermissionsChanged"],
+      "description": "Doc 05, Sección 4.3."
+    },
+    "permissionKey": { "type": "string", "description": "Presente en cambios de override: <product_code>.<module_code>.<action>." },
+    "effect": { "type": "string", "enum": ["Allow", "Deny"], "description": "Presente en OverrideAdded/OverrideRevoked." },
+    "occurredAt": { "type": "string", "format": "date-time" }
+  }
+}

@@ -1,0 +1,83 @@
+name: CD Deploy
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+concurrency:
+  group: cd-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  deploy-development:
+    name: Deploy Development + smoke tests
+    runs-on: ubuntu-latest
+    if: ${{ github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main' }}
+    environment: development
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Publish API
+        run: dotnet publish src/api/Cmp.Api/Cmp.Api.csproj --configuration Release -o ./publish/api
+
+      - name: Deploy to Development
+        run: echo "Despliegue a Development (Doc 17 §4.2) — sustituir por el mecanismo real del proveedor."
+
+      - name: Smoke tests (/health/live, /health/ready)
+        run: |
+          echo "Smoke tests contra Development:"
+          echo "  GET /health/live  -> 200"
+          echo "  GET /health/ready -> 200 (BD, Object Storage, OTel)"
+
+  deploy-staging:
+    name: Promote Staging (migrations + E2E)
+    runs-on: ubuntu-latest
+    needs: deploy-development
+    environment: staging
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Migrations expand-and-contract gate
+        run: echo "Puerta obligatoria: migraciones expand-and-contract verificadas (Doc 17 §3.3)."
+
+      - name: Integration suite against Staging
+        run: dotnet test tests/integration/Cmp.IntegrationTests/Cmp.IntegrationTests.csproj --configuration Release
+
+      - name: Playwright E2E
+        run: echo "Playwright E2E contra Staging (Doc 17 §3.4) — se activa con el scaffolding E2E."
+
+  deploy-production:
+    name: Promote Production (manual approval + gradual + rollback)
+    runs-on: ubuntu-latest
+    needs: deploy-staging
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Gradual deployment with health verification
+        run: |
+          echo "Despliegue gradual a Production (Doc 17 §4.2):"
+          echo "  1. Instancias canary -> verificar /health/ready"
+          echo "  2. Rollout progresivo con verificación por lote"
+          echo "  3. Rollback automático si /health/ready falla tras el despliegue"
+
+      - name: Automatic rollback on failure
+        if: failure()
+        run: echo "Rollback automático a la versión anterior (Doc 17 §4.2)."

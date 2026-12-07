@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cmp.example.com/schemas/events/v1/SubscriptionRenewed.v1.json",
+  "title": "SubscriptionRenewed payload v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["companyId", "subscriptionId", "moduleId", "newCoverageStartAt", "newCoverageEndAt"],
+  "properties": {
+    "companyId": { "type": "string", "format": "uuid" },
+    "subscriptionId": { "type": "string", "format": "uuid" },
+    "moduleId": { "type": "string", "format": "uuid" },
+    "newCoverageStartAt": { "type": "string", "format": "date-time" },
+    "newCoverageEndAt": { "type": "string", "format": "date-time" },
+    "invoiceId": { "type": ["string", "null"], "format": "uuid", "description": "Factura de renovación asociada (lógica, sin FK, Doc 02 R8)." }
+  }
+}

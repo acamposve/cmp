@@ -1,0 +1,332 @@
+openapi: 3.1.0
+info:
+  title: CMP — Central Management Platform API
+  version: 1.0.0
+  description: |
+    API raíz de CMP bajo /api/v1/ (constitution.md v0.2.1, Doc 09). Contrato escrito a mano:
+    el código lo implementa y Cmp.ContractTests verifica la conformidad bidireccional
+    (Doc 01 §6.2). Cambios incompatibles exigen nueva versión (/api/v2/).
+  contact:
+    name: CMP Platform Team
+servers:
+  - url: https://api.cmp.example.com
+    description: Producción
+  - url: https://staging-api.cmp.example.com
+    description: Staging
+  - url: http://localhost:8080
+    description: Desarrollo local
+tags:
+  - name: Health
+    description: Sondas de vida y preparación (Doc 15 §5).
+  - name: Auth
+    description: Operaciones de autenticación base (Doc 04 §4).
+  - name: Administration
+    description: Administración de la plataforma CMP.
+  - name: Audit
+    description: Auditoría inmutable y consultas de trazabilidad.
+  - name: Authorization
+    description: Roles, permisos efectivos y autorizaciones.
+  - name: BillingDocuments
+    description: Registro de facturas externas y documentos asociados; sin importes.
+  - name: Companies
+    description: Empresas y su ciclo de vida.
+  - name: Documents
+    description: Metadatos y acceso seguro a documentos en Object Storage.
+  - name: Events
+    description: Outbox, eventos y entregas de integración.
+  - name: Identity
+    description: Identidad global, membresías, sesiones y autenticación.
+  - name: Integrations
+    description: Credenciales M2M, capacidades e integración con productos.
+  - name: Licenses
+    description: Licencias y leases firmados.
+  - name: Modules
+    description: Catálogo y ciclo de vida de módulos.
+  - name: Notifications
+    description: Notificaciones operativas.
+  - name: Privacy
+    description: Consentimientos y solicitudes de privacidad.
+  - name: Products
+    description: Catálogo y ciclo de vida de productos.
+  - name: SecurityIncidents
+    description: Incidentes y operaciones de respuesta de seguridad.
+  - name: Subscriptions
+    description: Suscripciones y renovaciones.
+security:
+  - BearerAuth: []
+paths:
+  /health/live:
+    get:
+      tags: [Health]
+      operationId: getHealthLive
+      summary: Sonda de vida (liveness).
+      security: []
+      responses:
+        '200':
+          description: El proceso está vivo.
+          headers:
+            X-Correlation-Id:
+              $ref: '#/components/headers/X-Correlation-Id'
+        '503':
+          $ref: '#/components/responses/Problem'
+  /health/ready:
+    get:
+      tags: [Health]
+      operationId: getHealthReady
+      summary: "Sonda de preparación (readiness: BD, Object Storage, OTel)."
+      security: []
+      responses:
+        '200':
+          description: El servicio está listo para recibir tráfico.
+          headers:
+            X-Correlation-Id:
+              $ref: '#/components/headers/X-Correlation-Id'
+        '503':
+          $ref: '#/components/responses/Problem'
+  /api/v1/auth/login:
+    post:
+      tags: [Identity, Auth]
+      operationId: login
+      summary: Autenticación de usuario humano y emisión de tokens (Doc 04 §4.1).
+      description: |
+        Autentica credenciales del Principal de Identidad Global y emite un par
+        access token contextual (JWT 5–15 min) + refresh token. El access token
+        incluye sub, company_id, membership_id, role, amr y jti.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: Tokens emitidos.
+          headers:
+            X-Correlation-Id:
+              $ref: '#/components/headers/X-Correlation-Id'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthTokensResponse'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '429':
+          $ref: '#/components/responses/Problem'
+  /api/v1/auth/select-context:
+    post:
+      tags: [Identity, Auth]
+      operationId: selectContext
+      summary: Selección de contexto de empresa (Doc 04 §4.2).
+      description: |
+        Con la sesión base global activa, el usuario elige la empresa de trabajo;
+        se emite un access token contextual con company_id y membership_id.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SelectContextRequest'
+      responses:
+        '200':
+          description: Access token contextual emitido.
+          headers:
+            X-Correlation-Id:
+              $ref: '#/components/headers/X-Correlation-Id'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthTokensResponse'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+  /api/v1/auth/switch-context:
+    post:
+      tags: [Identity, Auth]
+      operationId: switchContext
+      summary: Cambio de contexto de empresa sin reautenticación (Doc 04 §4.2).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SelectContextRequest'
+      responses:
+        '200':
+          description: Nuevo access token contextual emitido.
+          headers:
+            X-Correlation-Id:
+              $ref: '#/components/headers/X-Correlation-Id'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthTokensResponse'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+  /api/v1/auth/refresh:
+    post:
+      tags: [Identity, Auth]
+      operationId: refreshToken
+      summary: Rotación de refresh token (Doc 04 §2.3).
+      description: |
+        Intercambia un refresh token válido por un nuevo par de tokens.
+        Rotación con detección de reuso: un refresh token ya consumido revoca la familia.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefreshRequest'
+      responses:
+        '200':
+          description: Nuevo par de tokens.
+          headers:
+            X-Correlation-Id:
+              $ref: '#/components/headers/X-Correlation-Id'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthTokensResponse'
+        '401':
+          $ref: '#/components/responses/Problem'
+  /api/v1/auth/logout:
+    post:
+      tags: [Identity, Auth]
+      operationId: logout
+      summary: Cierre de sesión y revocación de tokens (Doc 04 §3.3).
+      description: Revoca la sesión base y emite SessionRevoked (HighPriorityRevocation).
+      responses:
+        '204':
+          description: Sesión revocada.
+          headers:
+            X-Correlation-Id:
+              $ref: '#/components/headers/X-Correlation-Id'
+        '401':
+          $ref: '#/components/responses/Problem'
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: |
+        JWT contextual de usuario humano (Modo 1, Doc 09 §4.1): sub, company_id,
+        membership_id, role, amr, jti. Emitido por Identity; 5–15 min de vida.
+    M2mBasicAuth:
+      type: http
+      scheme: basic
+      description: |
+        Modo 2 (Doc 09 §4.2): Authorization: Basic base64(client_id:client_secret)
+        sobre HTTPS estricto; verificación HMAC-SHA256 con pepper en tiempo constante.
+    M2mBearerAuth:
+      type: http
+      scheme: bearer
+      description: |
+        Token M2M opaco de corta duración (10 min) intercambiado previamente por
+        POST /api/v1/integrations/token (Doc 09 §4.2).
+    UserContextHeader:
+      type: apiKey
+      in: header
+      name: X-CMP-User-Context
+      description: |
+        Modo 3 dual (Doc 09 §4.1): cabecera X-CMP-User-Context: Bearer <jwt_contextual>
+        transportada simultáneamente con la identidad M2M. Ambas identidades se validan
+        y auditan; si cualquiera falla, el request se rechaza.
+  headers:
+    X-Correlation-Id:
+      description: Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3).
+      schema:
+        type: string
+        format: uuid
+  responses:
+    Problem:
+      description: Error RFC 9457 (application/problem+json) con correlationId obligatorio y code estable (Doc 09 §6.3).
+      headers:
+        X-Correlation-Id:
+          $ref: '#/components/headers/X-Correlation-Id'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+  schemas:
+    ProblemDetails:
+      type: object
+      description: Problema RFC 9457 (Doc 09 §6.3). Sin stack traces ni PII.
+      required: [type, title, status, correlationId, code]
+      properties:
+        type:
+          type: string
+          format: uri-reference
+          description: "URI estable del tipo de problema (p. ej. https://cmp.example.com/errors/capability-not-approved)."
+        title:
+          type: string
+          description: Resumen humano agnóstico y estable.
+        status:
+          type: integer
+          description: Código HTTP. 404 anti-enumeración para aislamiento (nunca 403).
+        detail:
+          type: string
+          description: Detalle humano; sin datos técnicos ni PII.
+        instance:
+          type: string
+          format: uri-reference
+          description: Ruta del request que originó el problema.
+        correlationId:
+          type: string
+          format: uuid
+          description: Correlación obligatoria end-to-end (logs, auditoría, eventos).
+        code:
+          type: string
+          description: Código de error estable (p. ej. capability_not_approved, company_suspended, isolation_violation). Los productos programan contra code.
+      additionalProperties: false
+    LoginRequest:
+      type: object
+      required: [identifier, password]
+      properties:
+        identifier:
+          type: string
+          description: Identificador de login del usuario (sin PII en logs).
+        password:
+          type: string
+          format: password
+          description: Contraseña; nunca se registra ni se telemetriza.
+      additionalProperties: false
+    RefreshRequest:
+      type: object
+      required: [refreshToken]
+      properties:
+        refreshToken:
+          type: string
+          description: Refresh Token global de un solo uso; se almacena solo su hash.
+      additionalProperties: false
+    SelectContextRequest:
+      type: object
+      required: [companyId]
+      properties:
+        companyId:
+          type: string
+          format: uuid
+          description: Empresa de trabajo elegida entre las membresías activas del usuario.
+      additionalProperties: false
+    AuthTokensResponse:
+      type: object
+      required: [accessToken, refreshToken, expiresAtUtc]
+      properties:
+        accessToken:
+          type: string
+          description: JWT contextual (5–15 min) con company_id y membership_id.
+        refreshToken:
+          type: string
+          description: Token opaco de rotación; se almacena solo su hash.
+        expiresAtUtc:
+          type: string
+          format: date-time
+          description: Expiración del access token en UTC ISO 8601.
+      additionalProperties: false
