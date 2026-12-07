@@ -139,6 +139,218 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/mfa/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Verificación de desafío MFA (Doc 04 §6.4).
+         * @description Verifica TOTP (RFC 6238), WebAuthn o EmailCode (CSPRNG 6 dígitos, TTL ≤ 5
+         *     min, máx. 5 intentos). Al verificar emite el access token contextual.
+         */
+        post: operations["verifyMfa"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/mfa/enroll": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Inscripción de factor MFA (Doc 04 §3.1).
+         * @description Requiere token restringido mfa_enrollment (TTL ≤ 5 min, un solo propósito).
+         *     TOTP devuelve la semilla Base32 para el QR; exige verificar un código.
+         */
+        post: operations["enrollMfa"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/password-recovery": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Solicitud de recuperación de contraseña (Doc 04 §5.2).
+         * @description Respuesta neutra 202 (también para cuentas Deactivated, anti-enumeración).
+         */
+        post: operations["passwordRecovery"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/password-reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restablecimiento de contraseña (Doc 04 §5.2).
+         * @description Consume el token opaco y revoca TODAS las sesiones activas del usuario.
+         */
+        post: operations["passwordReset"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/break-glass": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Login de emergencia break-glass (Doc 04 §4.4).
+         * @description Ensambla el secreto dual exclusivamente en memoria, emite alerta crítica
+         *     obligatoria y exige rotación tras cada uso (un uso sin rotar bloquea el
+         *     siguiente acceso).
+         */
+        post: operations["breakGlassLogin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/invitations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Crea una invitación con control de cupo de usuarios (Doc 04 §5.1, Doc 07 §6.1). */
+        post: operations["createInvitation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/invitations/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Aceptación de invitación (Doc 04 §5.1).
+         * @description Crea GlobalUser + CompanyMembership, o solo la membresía si el usuario ya existe.
+         */
+        post: operations["acceptInvitation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/invitations/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Cancela una invitación Pending (Doc 04 §5.1). */
+        delete: operations["cancelInvitation"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Sesiones activas del usuario (Doc 04 §4.3). */
+        get: operations["listSessions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sessions/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Revoca una sesión (Doc 04 §4.3). */
+        delete: operations["revokeSession"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/.well-known/jwks.json": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * JSON Web Key Set público (Doc 04 §4.2).
+         * @description Claves públicas ES256 vigentes (activa + retirada hasta expirar tokens). Cacheable.
+         */
+        get: operations["getJwks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/companies": {
         parameters: {
             query?: never;
@@ -270,6 +482,88 @@ export interface components {
              */
             expiresAtUtc: string;
         };
+        ContextTokenResponse: {
+            /** @description JWT contextual (5–15 min) con company_id y membership_id. */
+            accessToken: string;
+            /**
+             * Format: date-time
+             * @description Expiración del access token en UTC ISO 8601.
+             */
+            expiresAtUtc: string;
+        };
+        VerifyMfaRequest: {
+            /** Format: uuid */
+            sessionId: string;
+            /** @enum {string} */
+            factorType: "Totp" | "WebAuthn" | "EmailCode";
+            code: string;
+        };
+        EnrollMfaRequest: {
+            /** Format: uuid */
+            userId: string;
+            /** @enum {string} */
+            factorType: "Totp" | "WebAuthn" | "EmailCode";
+            totpCode?: string;
+            webAuthnAttestation?: string;
+            emailCode?: string;
+        };
+        EnrollMfaResponse: {
+            /** @description Semilla TOTP en Base32 para el QR (solo en la primera fase). */
+            totpSecretBase32?: string;
+            enrolled: boolean;
+        };
+        PasswordRecoveryRequest: {
+            /** Format: email */
+            email: string;
+        };
+        ResetPasswordRequest: {
+            /** @description Token opaco de recuperación (un solo uso, 15 min). */
+            token: string;
+            /** Format: password */
+            newPassword: string;
+        };
+        BreakGlassRequest: {
+            /** @description Primera mitad del secreto dual (custodio 1). */
+            secretHalf1: string;
+            /** @description Segunda mitad del secreto dual (custodio 2). */
+            secretHalf2: string;
+        };
+        CreateInvitationRequest: {
+            /** Format: uuid */
+            companyId: string;
+            /** Format: email */
+            email: string;
+            role: string;
+        };
+        InvitationResponse: {
+            /** Format: uuid */
+            invitationId: string;
+            status: string;
+            /** Format: date-time */
+            expiresAtUtc: string;
+        };
+        AcceptInvitationRequest: {
+            /** @description Token opaco de la invitación. */
+            token: string;
+            /** Format: password */
+            password: string;
+            displayName: string;
+        };
+        AcceptInvitationResponse: {
+            /** Format: uuid */
+            userId: string;
+            /** Format: uuid */
+            companyId: string;
+            /** Format: uuid */
+            membershipId: string;
+        };
+        SessionInfo: {
+            /** Format: uuid */
+            sessionId: string;
+            /** Format: date-time */
+            startedAtUtc: string;
+            isActive: boolean;
+        };
         RegisterCompanyRequest: {
             /** @description Identificación fiscal; se normaliza sin espacios/guiones/puntos (Doc 03 §2.3). */
             taxIdentification: string;
@@ -333,10 +627,7 @@ export interface components {
             };
         };
     };
-    parameters: {
-        /** @description Identificador opcional de correlación suministrado por el cliente (UUID v7). */
-        "X-Correlation-Id": string;
-    };
+    parameters: never;
     requestBodies: never;
     headers: {
         /** @description Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3). */
@@ -515,6 +806,282 @@ export interface operations {
             401: components["responses"]["Problem"];
         };
     };
+    verifyMfa: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VerifyMfaRequest"];
+            };
+        };
+        responses: {
+            /** @description Access token contextual emitido. */
+            200: {
+                headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContextTokenResponse"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            423: components["responses"]["Problem"];
+        };
+    };
+    enrollMfa: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EnrollMfaRequest"];
+            };
+        };
+        responses: {
+            /** @description Factor inscrito o semilla TOTP para el QR. */
+            200: {
+                headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnrollMfaResponse"];
+                };
+            };
+            400: components["responses"]["Problem"];
+        };
+    };
+    passwordRecovery: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasswordRecoveryRequest"];
+            };
+        };
+        responses: {
+            /** @description Solicitud aceptada (respuesta neutra). */
+            202: {
+                headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    passwordReset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResetPasswordRequest"];
+            };
+        };
+        responses: {
+            /** @description Contraseña restablecida; sesiones revocadas. */
+            204: {
+                headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Problem"];
+        };
+    };
+    breakGlassLogin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BreakGlassRequest"];
+            };
+        };
+        responses: {
+            /** @description Acceso de emergencia concedido (alerta crítica emitida). */
+            200: {
+                headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthTokensResponse"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            423: components["responses"]["Problem"];
+        };
+    };
+    createInvitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateInvitationRequest"];
+            };
+        };
+        responses: {
+            /** @description Invitación Pending creada. */
+            201: {
+                headers: {
+                    /** @description URL del recurso creado. */
+                    Location?: string;
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvitationResponse"];
+                };
+            };
+            403: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+        };
+    };
+    acceptInvitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AcceptInvitationRequest"];
+            };
+        };
+        responses: {
+            /** @description Invitación aceptada; usuario y membresía resueltos. */
+            200: {
+                headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AcceptInvitationResponse"];
+                };
+            };
+            404: components["responses"]["Problem"];
+        };
+    };
+    cancelInvitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Invitación cancelada. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["Problem"];
+        };
+    };
+    listSessions: {
+        parameters: {
+            query: {
+                userId: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Lista de sesiones activas. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionInfo"][];
+                };
+            };
+        };
+    };
+    revokeSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Sesión revocada. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["Problem"];
+        };
+    };
+    getJwks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description JWKS RFC 7517. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        keys: {
+                            kty: string;
+                            crv: string;
+                            kid: string;
+                            use: string;
+                            alg: string;
+                            x: string;
+                            y: string;
+                        }[];
+                    };
+                };
+            };
+        };
+    };
     listCompanies: {
         parameters: {
             query?: {
@@ -523,10 +1090,7 @@ export interface operations {
                 page?: number;
                 pageSize?: number;
             };
-            header?: {
-                /** @description Identificador opcional de correlación suministrado por el cliente (UUID v7). */
-                "X-Correlation-Id"?: components["parameters"]["X-Correlation-Id"];
-            };
+            header?: never;
             path?: never;
             cookie?: never;
         };
@@ -548,10 +1112,7 @@ export interface operations {
     registerCompany: {
         parameters: {
             query?: never;
-            header?: {
-                /** @description Identificador opcional de correlación suministrado por el cliente (UUID v7). */
-                "X-Correlation-Id"?: components["parameters"]["X-Correlation-Id"];
-            };
+            header?: never;
             path?: never;
             cookie?: never;
         };
@@ -583,10 +1144,7 @@ export interface operations {
     getCompanyById: {
         parameters: {
             query?: never;
-            header?: {
-                /** @description Identificador opcional de correlación suministrado por el cliente (UUID v7). */
-                "X-Correlation-Id"?: components["parameters"]["X-Correlation-Id"];
-            };
+            header?: never;
             path: {
                 id: string;
             };
@@ -610,10 +1168,7 @@ export interface operations {
     updateCompanyProfile: {
         parameters: {
             query?: never;
-            header?: {
-                /** @description Identificador opcional de correlación suministrado por el cliente (UUID v7). */
-                "X-Correlation-Id"?: components["parameters"]["X-Correlation-Id"];
-            };
+            header?: never;
             path: {
                 id: string;
             };
@@ -641,10 +1196,7 @@ export interface operations {
     deactivateCompany: {
         parameters: {
             query?: never;
-            header?: {
-                /** @description Identificador opcional de correlación suministrado por el cliente (UUID v7). */
-                "X-Correlation-Id"?: components["parameters"]["X-Correlation-Id"];
-            };
+            header?: never;
             path: {
                 id: string;
             };
@@ -671,10 +1223,7 @@ export interface operations {
     administrativelyReactivateCompany: {
         parameters: {
             query?: never;
-            header?: {
-                /** @description Identificador opcional de correlación suministrado por el cliente (UUID v7). */
-                "X-Correlation-Id"?: components["parameters"]["X-Correlation-Id"];
-            };
+            header?: never;
             path: {
                 id: string;
             };

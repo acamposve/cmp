@@ -71,3 +71,17 @@ public sealed record InvitationAcceptedDomainEvent(
     Guid InvitationId,
     Guid CompanyId,
     Guid UserId) : IDomainEvent;
+
+/// <summary>Se revocó una sesión base global (Doc 04 §4.3): logout, robo de token, desactivación o revocación administrativa. Dispara SessionRevoked (Push Revocation, Doc 04 §5.4).</summary>
+public sealed record SessionRevokedDomainEvent(
+    Guid EventId,
+    DateTimeOffset OccurredAtUtc,
+    Guid UserId,
+    Guid SessionId,
+    string Reason) : IDomainEvent;
+
+/// <summary>Se restableció la contraseña: todas las sesiones activas quedaron revocadas (Doc 04 §5.2).</summary>
+public sealed record PasswordChangedDomainEvent(
+    Guid EventId,
+    DateTimeOffset OccurredAtUtc,
+    Guid UserId) : IDomainEvent;

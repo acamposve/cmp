@@ -26,6 +26,8 @@ public sealed class IdentityDbContext(DbContextOptions<IdentityDbContext> option
 
     public DbSet<Invitation> Invitations => Set<Invitation>();
 
+    public DbSet<PasswordRecoveryToken> PasswordRecoveryTokens => Set<PasswordRecoveryToken>();
+
     protected override string SchemaName => "cmp_identity";
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -210,6 +212,23 @@ public sealed class IdentityDbContext(DbContextOptions<IdentityDbContext> option
 
             builder.HasIndex(i => i.TokenHash).HasDatabaseName("ux_invitations_token_hash").IsUnique();
             builder.Ignore(i => i.DomainEvents);
+        });
+
+        // Token de recuperación de contraseña (Doc 04 §5.2): tabla global sin RLS;
+        // en BD solo el hash SHA-256 del token opaco.
+        modelBuilder.Entity<PasswordRecoveryToken>(builder =>
+        {
+            builder.ToTable("password_recovery_tokens");
+            builder.HasKey(t => t.Id);
+            builder.Property(t => t.Id).HasColumnName("id").HasConversion(id => id.Value, value => new PasswordRecoveryTokenId(value));
+            builder.Property(t => t.UserId).HasColumnName("user_id").IsRequired()
+                .HasConversion(id => id.Value, value => new UserId(value));
+            builder.Property(t => t.TokenHash).HasColumnName("token_hash").IsRequired();
+            builder.Property(t => t.ExpiresAt).HasColumnName("expires_at").IsRequired();
+            builder.Property(t => t.UsedAt).HasColumnName("used_at");
+
+            builder.HasIndex(t => t.TokenHash).HasDatabaseName("ux_password_recovery_token_hash").IsUnique();
+            // Entity base no expone DomainEvents en esta entidad.
         });
 
         base.OnModelCreating(modelBuilder);

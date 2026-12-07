@@ -64,6 +64,16 @@ CREATE TABLE IF NOT EXISTS cmp_identity.refresh_tokens
     CONSTRAINT pk_refresh_tokens PRIMARY KEY (id)
 );
 
+CREATE TABLE IF NOT EXISTS cmp_identity.password_recovery_tokens
+(
+    id         uuid         NOT NULL,
+    user_id    uuid         NOT NULL,
+    token_hash bytea        NOT NULL,
+    expires_at timestamptz  NOT NULL,
+    used_at    timestamptz  NULL,
+    CONSTRAINT pk_password_recovery_tokens PRIMARY KEY (id)
+);
+
 -- ============================================================
 -- 2. Tablas multi-tenant (RLS, Doc 02 §3.2)
 -- ============================================================
@@ -110,6 +120,8 @@ CREATE UNIQUE INDEX IF NOT EXISTS ux_refresh_tokens_token_hash
     ON cmp_identity.refresh_tokens (token_hash);
 CREATE INDEX IF NOT EXISTS ix_refresh_tokens_session_id
     ON cmp_identity.refresh_tokens (session_id);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_password_recovery_token_hash
+    ON cmp_identity.password_recovery_tokens (token_hash);
 CREATE INDEX IF NOT EXISTS ix_company_memberships_company_id
     ON cmp_identity.company_memberships (company_id);
 CREATE INDEX IF NOT EXISTS ix_company_memberships_user_id

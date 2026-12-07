@@ -22,8 +22,14 @@ public sealed class InvitationRepository(IdentityDbContext dbContext) : IInvitat
             i.EmailHash == emailHash &&
             i.Status == InvitationStatus.Pending, ct);
 
+    public Task<int> CountPendingAsync(Guid companyId, CancellationToken ct = default)
+        => dbSet().CountAsync(i => i.CompanyId == companyId && i.Status == InvitationStatus.Pending, ct);
+
     public async Task AddAsync(Invitation invitation, CancellationToken ct = default)
         => await dbSet().AddAsync(invitation, ct);
+
+    public Task UpdateAsync(Invitation invitation, CancellationToken ct = default)
+        => Task.FromResult(dbContext.Invitations.Update(invitation));
 
     private DbSet<Invitation> dbSet() => dbContext.Invitations;
 }

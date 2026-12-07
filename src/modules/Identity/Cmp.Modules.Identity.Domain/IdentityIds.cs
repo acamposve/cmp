@@ -34,3 +34,10 @@ public readonly record struct MfaFactorId(Guid Value)
     public static MfaFactorId New() => new(Guid.CreateVersion7());
     public override string ToString() => Value.ToString();
 }
+
+/// <summary>Identificador de un token de recuperación de contraseña (UUID v7, Doc 04 §5.2).</summary>
+public readonly record struct PasswordRecoveryTokenId(Guid Value)
+{
+    public static PasswordRecoveryTokenId New() => new(Guid.CreateVersion7());
+    public override string ToString() => Value.ToString();
+}

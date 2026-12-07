@@ -210,6 +210,276 @@ paths:
               $ref: '#/components/headers/X-Correlation-Id'
         '401':
           $ref: '#/components/responses/Problem'
+  /api/v1/auth/mfa/verify:
+    post:
+      tags: [Identity, Auth]
+      operationId: verifyMfa
+      summary: Verificación de desafío MFA (Doc 04 §6.4).
+      description: |
+        Verifica TOTP (RFC 6238), WebAuthn o EmailCode (CSPRNG 6 dígitos, TTL ≤ 5
+        min, máx. 5 intentos). Al verificar emite el access token contextual.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VerifyMfaRequest'
+      responses:
+        '200':
+          description: Access token contextual emitido.
+          headers:
+            X-Correlation-Id:
+              $ref: '#/components/headers/X-Correlation-Id'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContextTokenResponse'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '423':
+          $ref: '#/components/responses/Problem'
+  /api/v1/auth/mfa/enroll:
+    post:
+      tags: [Identity, Auth]
+      operationId: enrollMfa
+      summary: Inscripción de factor MFA (Doc 04 §3.1).
+      description: |
+        Requiere token restringido mfa_enrollment (TTL ≤ 5 min, un solo propósito).
+        TOTP devuelve la semilla Base32 para el QR; exige verificar un código.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EnrollMfaRequest'
+      responses:
+        '200':
+          description: Factor inscrito o semilla TOTP para el QR.
+          headers:
+            X-Correlation-Id:
+              $ref: '#/components/headers/X-Correlation-Id'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnrollMfaResponse'
+        '400':
+          $ref: '#/components/responses/Problem'
+  /api/v1/auth/password-recovery:
+    post:
+      tags: [Identity, Auth]
+      operationId: passwordRecovery
+      summary: Solicitud de recuperación de contraseña (Doc 04 §5.2).
+      description: Respuesta neutra 202 (también para cuentas Deactivated, anti-enumeración).
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasswordRecoveryRequest'
+      responses:
+        '202':
+          description: Solicitud aceptada (respuesta neutra).
+          headers:
+            X-Correlation-Id:
+              $ref: '#/components/headers/X-Correlation-Id'
+  /api/v1/auth/password-reset:
+    post:
+      tags: [Identity, Auth]
+      operationId: passwordReset
+      summary: Restablecimiento de contraseña (Doc 04 §5.2).
+      description: Consume el token opaco y revoca TODAS las sesiones activas del usuario.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResetPasswordRequest'
+      responses:
+        '204':
+          description: Contraseña restablecida; sesiones revocadas.
+          headers:
+            X-Correlation-Id:
+              $ref: '#/components/headers/X-Correlation-Id'
+        '400':
+          $ref: '#/components/responses/Problem'
+  /api/v1/auth/break-glass:
+    post:
+      tags: [Identity, Auth]
+      operationId: breakGlassLogin
+      summary: Login de emergencia break-glass (Doc 04 §4.4).
+      description: |
+        Ensambla el secreto dual exclusivamente en memoria, emite alerta crítica
+        obligatoria y exige rotación tras cada uso (un uso sin rotar bloquea el
+        siguiente acceso).
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BreakGlassRequest'
+      responses:
+        '200':
+          description: Acceso de emergencia concedido (alerta crítica emitida).
+          headers:
+            X-Correlation-Id:
+              $ref: '#/components/headers/X-Correlation-Id'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthTokensResponse'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '423':
+          $ref: '#/components/responses/Problem'
+  /api/v1/invitations:
+    post:
+      tags: [Identity, Invitations]
+      operationId: createInvitation
+      summary: Crea una invitación con control de cupo de usuarios (Doc 04 §5.1, Doc 07 §6.1).
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateInvitationRequest'
+      responses:
+        '201':
+          description: Invitación Pending creada.
+          headers:
+            Location:
+              description: URL del recurso creado.
+              schema:
+                type: string
+            X-Correlation-Id:
+              $ref: '#/components/headers/X-Correlation-Id'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InvitationResponse'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+  /api/v1/invitations/accept:
+    post:
+      tags: [Identity, Invitations]
+      operationId: acceptInvitation
+      summary: Aceptación de invitación (Doc 04 §5.1).
+      description: Crea GlobalUser + CompanyMembership, o solo la membresía si el usuario ya existe.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AcceptInvitationRequest'
+      responses:
+        '200':
+          description: Invitación aceptada; usuario y membresía resueltos.
+          headers:
+            X-Correlation-Id:
+              $ref: '#/components/headers/X-Correlation-Id'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AcceptInvitationResponse'
+        '404':
+          $ref: '#/components/responses/Problem'
+  /api/v1/invitations/{id}:
+    delete:
+      tags: [Identity, Invitations]
+      operationId: cancelInvitation
+      summary: Cancela una invitación Pending (Doc 04 §5.1).
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Invitación cancelada.
+        '404':
+          $ref: '#/components/responses/Problem'
+  /api/v1/sessions:
+    get:
+      tags: [Identity, Sessions]
+      operationId: listSessions
+      summary: Sesiones activas del usuario (Doc 04 §4.3).
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: userId
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Lista de sesiones activas.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SessionInfo'
+  /api/v1/sessions/{id}:
+    delete:
+      tags: [Identity, Auth]
+      operationId: revokeSession
+      summary: Revoca una sesión (Doc 04 §4.3).
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Sesión revocada.
+        '404':
+          $ref: '#/components/responses/Problem'
+  /.well-known/jwks.json:
+    get:
+      tags: [Identity, Auth]
+      operationId: getJwks
+      summary: JSON Web Key Set público (Doc 04 §4.2).
+      description: Claves públicas ES256 vigentes (activa + retirada hasta expirar tokens). Cacheable.
+      security: []
+      responses:
+        '200':
+          description: JWKS RFC 7517.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [keys]
+                properties:
+                  keys:
+                    type: array
+                    items:
+                      type: object
+                      required: [kty, crv, kid, use, alg, x, y]
+                      properties:
+                        kty: { type: string }
+                        crv: { type: string }
+                        kid: { type: string }
+                        use: { type: string }
+                        alg: { type: string }
+                        x: { type: string }
+                        y: { type: string }
   /api/v1/companies:
     post:
       tags: [Companies]
@@ -218,7 +488,7 @@ paths:
       security:
         - BearerAuth: []
       parameters:
-        - $ref: '#/components/parameters/X-Correlation-Id'
+        - $ref: '#/components/headers/X-Correlation-Id'
       requestBody:
         required: true
         content:
@@ -254,7 +524,7 @@ paths:
       security:
         - BearerAuth: []
       parameters:
-        - $ref: '#/components/parameters/X-Correlation-Id'
+        - $ref: '#/components/headers/X-Correlation-Id'
         - name: status
           in: query
           schema:
@@ -296,7 +566,7 @@ paths:
       security:
         - BearerAuth: []
       parameters:
-        - $ref: '#/components/parameters/X-Correlation-Id'
+        - $ref: '#/components/headers/X-Correlation-Id'
         - name: id
           in: path
           required: true
@@ -322,7 +592,7 @@ paths:
       security:
         - BearerAuth: []
       parameters:
-        - $ref: '#/components/parameters/X-Correlation-Id'
+        - $ref: '#/components/headers/X-Correlation-Id'
         - name: id
           in: path
           required: true
@@ -355,7 +625,7 @@ paths:
       security:
         - BearerAuth: []
       parameters:
-        - $ref: '#/components/parameters/X-Correlation-Id'
+        - $ref: '#/components/headers/X-Correlation-Id'
         - name: id
           in: path
           required: true
@@ -386,7 +656,7 @@ paths:
       security:
         - BearerAuth: []
       parameters:
-        - $ref: '#/components/parameters/X-Correlation-Id'
+        - $ref: '#/components/headers/X-Correlation-Id'
         - name: id
           in: path
           required: true
@@ -438,19 +708,9 @@ components:
         Modo 3 dual (Doc 09 §4.1): cabecera X-CMP-User-Context: Bearer <jwt_contextual>
         transportada simultáneamente con la identidad M2M. Ambas identidades se validan
         y auditan; si cualquiera falla, el request se rechaza.
-  parameters:
-    X-Correlation-Id:
-      name: X-Correlation-Id
-      in: header
-      description: Identificador opcional de correlación suministrado por el cliente (UUID v7).
-      required: false
-      schema:
-        type: string
-        format: uuid
   headers:
     X-Correlation-Id:
       description: Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3).
-      required: true
       schema:
         type: string
         format: uuid
@@ -538,6 +798,154 @@ components:
           type: string
           format: date-time
           description: Expiración del access token en UTC ISO 8601.
+      additionalProperties: false
+    ContextTokenResponse:
+      type: object
+      required: [accessToken, expiresAtUtc]
+      properties:
+        accessToken:
+          type: string
+          description: JWT contextual (5–15 min) con company_id y membership_id.
+        expiresAtUtc:
+          type: string
+          format: date-time
+          description: Expiración del access token en UTC ISO 8601.
+      additionalProperties: false
+    VerifyMfaRequest:
+      type: object
+      required: [sessionId, factorType, code]
+      properties:
+        sessionId:
+          type: string
+          format: uuid
+        factorType:
+          type: string
+          enum: [Totp, WebAuthn, EmailCode]
+        code:
+          type: string
+      additionalProperties: false
+    EnrollMfaRequest:
+      type: object
+      required: [userId, factorType]
+      properties:
+        userId:
+          type: string
+          format: uuid
+        factorType:
+          type: string
+          enum: [Totp, WebAuthn, EmailCode]
+        totpCode:
+          type: string
+        webAuthnAttestation:
+          type: string
+        emailCode:
+          type: string
+      additionalProperties: false
+    EnrollMfaResponse:
+      type: object
+      required: [enrolled]
+      properties:
+        totpSecretBase32:
+          type: string
+          description: Semilla TOTP en Base32 para el QR (solo en la primera fase).
+        enrolled:
+          type: boolean
+      additionalProperties: false
+    PasswordRecoveryRequest:
+      type: object
+      required: [email]
+      properties:
+        email:
+          type: string
+          format: email
+      additionalProperties: false
+    ResetPasswordRequest:
+      type: object
+      required: [token, newPassword]
+      properties:
+        token:
+          type: string
+          description: Token opaco de recuperación (un solo uso, 15 min).
+        newPassword:
+          type: string
+          format: password
+      additionalProperties: false
+    BreakGlassRequest:
+      type: object
+      required: [secretHalf1, secretHalf2]
+      properties:
+        secretHalf1:
+          type: string
+          description: Primera mitad del secreto dual (custodio 1).
+        secretHalf2:
+          type: string
+          description: Segunda mitad del secreto dual (custodio 2).
+      additionalProperties: false
+    CreateInvitationRequest:
+      type: object
+      required: [companyId, email, role]
+      properties:
+        companyId:
+          type: string
+          format: uuid
+        email:
+          type: string
+          format: email
+        role:
+          type: string
+      additionalProperties: false
+    InvitationResponse:
+      type: object
+      required: [invitationId, status, expiresAtUtc]
+      properties:
+        invitationId:
+          type: string
+          format: uuid
+        status:
+          type: string
+        expiresAtUtc:
+          type: string
+          format: date-time
+      additionalProperties: false
+    AcceptInvitationRequest:
+      type: object
+      required: [token, password, displayName]
+      properties:
+        token:
+          type: string
+          description: Token opaco de la invitación.
+        password:
+          type: string
+          format: password
+        displayName:
+          type: string
+      additionalProperties: false
+    AcceptInvitationResponse:
+      type: object
+      required: [userId, companyId, membershipId]
+      properties:
+        userId:
+          type: string
+          format: uuid
+        companyId:
+          type: string
+          format: uuid
+        membershipId:
+          type: string
+          format: uuid
+      additionalProperties: false
+    SessionInfo:
+      type: object
+      required: [sessionId, startedAtUtc, isActive]
+      properties:
+        sessionId:
+          type: string
+          format: uuid
+        startedAtUtc:
+          type: string
+          format: date-time
+        isActive:
+          type: boolean
       additionalProperties: false
     RegisterCompanyRequest:
       type: object
