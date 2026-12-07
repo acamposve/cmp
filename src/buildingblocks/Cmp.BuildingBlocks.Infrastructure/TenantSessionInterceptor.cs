@@ -1,4 +1,5 @@
 using System.Data.Common;
+using Cmp.BuildingBlocks.Application;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Npgsql;
 using NpgsqlTypes;
@@ -44,6 +45,14 @@ public sealed class TenantSessionInterceptor(ITenantContextAccessor tenantAccess
 
         if (tenant.IsPlatformAdmin)
         {
+            if (tenant.CorrelationId == Guid.Empty)
+            {
+                // Bypass sin marca de auditoría posible: fail-closed (Doc 03 §4.2 punto 4:
+                // "un bypass sin registro de auditoría asociado hace fallar la prueba").
+                throw new InvalidOperationException(
+                    "Bypass RLS sin correlationId de auditoría: transacción rechazada (Doc 03 §4.2).");
+            }
+
             // CMP Admin: bypass explícito, siempre auditado (constitution §14, Doc 03 §4.2).
             // is_local = true: el valor muere con la transacción.
             Execute(transaction, "SELECT set_config('app.bypass_rls', 'on', true)");

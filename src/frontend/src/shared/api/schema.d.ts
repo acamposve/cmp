@@ -139,6 +139,76 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/companies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Lista paginada de empresas (CMP Admin, operación global con bypass auditado). */
+        get: operations["listCompanies"];
+        put?: never;
+        /** Registra una nueva empresa (CMP Admin, Doc 03 §5.1). */
+        post: operations["registerCompany"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/companies/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Obtiene una empresa por Id (404 si está fuera del contexto, anti-enumeración). */
+        get: operations["getCompanyById"];
+        /** Actualiza el perfil (prohibido en Deactivated, Doc 03 §2.1). */
+        put: operations["updateCompanyProfile"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/companies/{id}/deactivate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Baja lógica administrativa (motivo obligatorio, Doc 03 §2.2). */
+        post: operations["deactivateCompany"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/companies/{id}/administrative-reactivation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reactivación administrativa excepcional (auditada, Doc 03 §2.2). */
+        post: operations["administrativelyReactivateCompany"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -199,6 +269,56 @@ export interface components {
              * @description Expiración del access token en UTC ISO 8601.
              */
             expiresAtUtc: string;
+        };
+        RegisterCompanyRequest: {
+            /** @description Identificación fiscal; se normaliza sin espacios/guiones/puntos (Doc 03 §2.3). */
+            taxIdentification: string;
+            legalName: string;
+            tradeName: string;
+            /** @description ISO 3166-1 alpha-2. */
+            country: string;
+            street: string;
+            postalCode: string;
+            city: string;
+            addressCountry: string;
+            /** @description E.164 (+ y 8-15 dígitos). */
+            phone: string;
+            /** Format: email */
+            contactEmail: string;
+        };
+        UpdateCompanyRequest: {
+            legalName: string;
+            tradeName: string;
+            street: string;
+            postalCode: string;
+            city: string;
+            addressCountry: string;
+            phone: string;
+            /** Format: email */
+            contactEmail: string;
+        };
+        CompanyResponse: {
+            /** Format: uuid */
+            id: string;
+            taxIdentification: string;
+            legalName: string;
+            tradeName: string;
+            country: string;
+            address: string;
+            phone: string;
+            contactEmail: string;
+            /** @enum {string} */
+            status: "Active" | "Suspended" | "Deactivated";
+            /** Format: date-time */
+            registeredAtUtc: string;
+        };
+        DeactivateCompanyRequest: {
+            /** @description Motivo obligatorio de la baja lógica (Doc 03 §2.2). */
+            reason: string;
+        };
+        AdministrativeReactivationRequest: {
+            /** @description Motivo obligatorio de la reactivación administrativa excepcional. */
+            reason: string;
         };
     };
     responses: {
@@ -390,6 +510,171 @@ export interface operations {
                 content?: never;
             };
             401: components["responses"]["Problem"];
+        };
+    };
+    listCompanies: {
+        parameters: {
+            query?: {
+                status?: "Active" | "Suspended" | "Deactivated";
+                search?: string;
+                page?: number;
+                pageSize?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Lista paginada. */
+            200: {
+                headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompanyResponse"][];
+                };
+            };
+            403: components["responses"]["Problem"];
+        };
+    };
+    registerCompany: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegisterCompanyRequest"];
+            };
+        };
+        responses: {
+            /** @description Empresa registrada en estado Active. */
+            201: {
+                headers: {
+                    /** @description URL del recurso creado. */
+                    Location?: string;
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id?: string;
+                    };
+                };
+            };
+            400: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+        };
+    };
+    getCompanyById: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Empresa del contexto. */
+            200: {
+                headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompanyResponse"];
+                };
+            };
+            404: components["responses"]["Problem"];
+        };
+    };
+    updateCompanyProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateCompanyRequest"];
+            };
+        };
+        responses: {
+            /** @description Perfil actualizado. */
+            200: {
+                headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+        };
+    };
+    deactivateCompany: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeactivateCompanyRequest"];
+            };
+        };
+        responses: {
+            /** @description Empresa dada de baja (baja lógica, sin eliminación física). */
+            200: {
+                headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+        };
+    };
+    administrativelyReactivateCompany: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdministrativeReactivationRequest"];
+            };
+        };
+        responses: {
+            /** @description Empresa reactivada. */
+            200: {
+                headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
         };
     };
 }

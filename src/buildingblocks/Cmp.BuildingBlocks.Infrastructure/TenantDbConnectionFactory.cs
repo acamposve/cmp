@@ -1,3 +1,4 @@
+using Cmp.BuildingBlocks.Application;
 using Npgsql;
 using NpgsqlTypes;
 

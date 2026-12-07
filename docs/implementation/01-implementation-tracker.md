@@ -11,7 +11,7 @@
 | Wave | Fase / Dominio | Tareas Totales | Completadas | Estado |
 | :--- | :--- | :---: | :---: | :--- |
 | **Wave 0** | Cimientos, BuildingBlocks y Contratos Base | 6 | 6 | Completada |
-| **Wave 1** | Núcleo: Companies, Identity & Authorization | 6 | 0 | Pendiente |
+| **Wave 1** | Núcleo: Companies, Identity & Authorization | 6 | 1 | En progreso |
 | **Wave 2** | Transversales: Audit, Events & Documents | 6 | 0 | Pendiente |
 | **Wave 3** | Comercial: Products, Subscriptions, Billing & Integrations | 8 | 0 | Pendiente |
 | **Wave 4** | Cumplimiento, Operación, Frontend & Staging | 8 | 0 | Pendiente |
@@ -40,7 +40,7 @@
 
 | ID | Tarea | Spec Ref. | Criterio de Terminación (DoD) | Estado |
 | :--- | :--- | :--- | :--- | :---: |
-| **W1-T1** | **Módulo `Companies` (Dominio, App y Persistencia RLS)** | Doc 02 §3.1, Doc 03 §2-3 | Entidad `Company`, Value Objects (`TaxIdentification`, `CountryCode`, `PhoneE164`, etc.), máquina de estados (`Active`, `Suspended`, `Deactivated`), `ICompaniesApi`, esquema `cmp_companies` y pruebas `U1–U10`. | [ ] |
+| **W1-T1** | **Módulo `Companies` (Dominio, App y Persistencia RLS)** | Doc 02 §3.1, Doc 03 §2-3 | Entidad `Company`, Value Objects (`TaxIdentification`, `CountryCode`, `PhoneE164`, etc.), máquina de estados (`Active`, `Suspended`, `Deactivated`), `ICompaniesApi`, esquema `cmp_companies` y pruebas `U1–U10`. | [x] |
 | **W1-T2** | **Endpoints `Companies` y Pruebas de Aislamiento RLS** | Doc 03 §4-5 | `MapCompaniesEndpoints` (`/api/v1/companies`), bypass auditado de `CMP Admin`, 404 anti-enumeración y pruebas Testcontainers `I1–I15` verificando las 5 capas de aislamiento. | [ ] |
 | **W1-T3** | **Módulo `Identity` Core (GlobalUser, Criptografía y MFA)** | Doc 02 §3.2, Doc 04 §2-3 | `GlobalUser`, `CompanyMembership`, `UserSession`, `RefreshToken`, `UserMfaFactor`, hashing Argon2id, cifrado PII AES-256-GCM con claves individuales + HMAC pepper, `IIdentityApi`. | [ ] |
 | **W1-T4** | **Flujos de Autenticación, JWT ES256, JWKS y Break-Glass** | Doc 04 §3-6 | Endpoints `/api/v1/auth/*`, `/invitations/*`, `/sessions/*`, firma ES256 con `kid` + `/.well-known/jwks.json`, `switch-context`, detección de robo de refresh token, cuenta break-glass y pruebas `U1–U12`, `I1–I15`. | [ ] |

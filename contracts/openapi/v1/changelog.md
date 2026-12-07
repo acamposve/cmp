@@ -31,3 +31,16 @@ incompatibles exigen nueva versión (`/api/v2/`, Doc 09 §6.2).
 - La línea base `v1.0.0` no tiene una versión anterior para comparar con `oasdiff`;
   la compatibilidad de cambios posteriores se comprobará contra la última versión publicada
   cuando se configure `OASDIFF_BASE_SPEC` y esté instalado `oasdiff`.
+
+## [1.1.0] — 2026-12-07 (W1-T1)
+
+### Añadido
+- Endpoints del módulo Companies (Doc 03 §5.1):
+  - `POST /api/v1/companies` — registro (CMP Admin), 201 + Location; 409 por TaxIdentification duplicada.
+  - `GET /api/v1/companies` — listado paginado global (CMP Admin, bypass auditado).
+  - `GET /api/v1/companies/{id}` — 404 anti-enumeración fuera de contexto.
+  - `PUT /api/v1/companies/{id}` — actualización de perfil (prohibida en Deactivated).
+  - `POST /api/v1/companies/{id}/deactivate` — baja lógica con motivo obligatorio.
+  - `POST /api/v1/companies/{id}/administrative-reactivation` — reactivación excepcional auditada.
+- Esquemas: `RegisterCompanyRequest`, `UpdateCompanyRequest`, `CompanyResponse`, `DeactivateCompanyRequest`, `AdministrativeReactivationRequest`.
+- Nota normativa: `SuspendCompanyForDelinquency` y `ReactivateFromDelinquency` NO tienen endpoint HTTP (solo Worker, Doc 03 §5.1).

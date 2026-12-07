@@ -1,3 +1,4 @@
+using Cmp.BuildingBlocks.Application;
 using Cmp.BuildingBlocks.Infrastructure;
 using Dapper;
 using Npgsql;
