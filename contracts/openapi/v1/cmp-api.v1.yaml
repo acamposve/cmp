@@ -218,7 +218,7 @@ paths:
       security:
         - BearerAuth: []
       parameters:
-        - $ref: '#/components/headers/X-Correlation-Id'
+        - $ref: '#/components/parameters/X-Correlation-Id'
       requestBody:
         required: true
         content:
@@ -254,7 +254,7 @@ paths:
       security:
         - BearerAuth: []
       parameters:
-        - $ref: '#/components/headers/X-Correlation-Id'
+        - $ref: '#/components/parameters/X-Correlation-Id'
         - name: status
           in: query
           schema:
@@ -296,7 +296,7 @@ paths:
       security:
         - BearerAuth: []
       parameters:
-        - $ref: '#/components/headers/X-Correlation-Id'
+        - $ref: '#/components/parameters/X-Correlation-Id'
         - name: id
           in: path
           required: true
@@ -322,7 +322,7 @@ paths:
       security:
         - BearerAuth: []
       parameters:
-        - $ref: '#/components/headers/X-Correlation-Id'
+        - $ref: '#/components/parameters/X-Correlation-Id'
         - name: id
           in: path
           required: true
@@ -355,7 +355,7 @@ paths:
       security:
         - BearerAuth: []
       parameters:
-        - $ref: '#/components/headers/X-Correlation-Id'
+        - $ref: '#/components/parameters/X-Correlation-Id'
         - name: id
           in: path
           required: true
@@ -386,7 +386,7 @@ paths:
       security:
         - BearerAuth: []
       parameters:
-        - $ref: '#/components/headers/X-Correlation-Id'
+        - $ref: '#/components/parameters/X-Correlation-Id'
         - name: id
           in: path
           required: true
@@ -438,9 +438,19 @@ components:
         Modo 3 dual (Doc 09 §4.1): cabecera X-CMP-User-Context: Bearer <jwt_contextual>
         transportada simultáneamente con la identidad M2M. Ambas identidades se validan
         y auditan; si cualquiera falla, el request se rechaza.
+  parameters:
+    X-Correlation-Id:
+      name: X-Correlation-Id
+      in: header
+      description: Identificador opcional de correlación suministrado por el cliente (UUID v7).
+      required: false
+      schema:
+        type: string
+        format: uuid
   headers:
     X-Correlation-Id:
       description: Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3).
+      required: true
       schema:
         type: string
         format: uuid

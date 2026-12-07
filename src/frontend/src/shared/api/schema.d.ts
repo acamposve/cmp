@@ -333,7 +333,10 @@ export interface components {
             };
         };
     };
-    parameters: never;
+    parameters: {
+        /** @description Identificador opcional de correlación suministrado por el cliente (UUID v7). */
+        "X-Correlation-Id": string;
+    };
     requestBodies: never;
     headers: {
         /** @description Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3). */
@@ -520,7 +523,10 @@ export interface operations {
                 page?: number;
                 pageSize?: number;
             };
-            header?: never;
+            header?: {
+                /** @description Identificador opcional de correlación suministrado por el cliente (UUID v7). */
+                "X-Correlation-Id"?: components["parameters"]["X-Correlation-Id"];
+            };
             path?: never;
             cookie?: never;
         };
@@ -542,7 +548,10 @@ export interface operations {
     registerCompany: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Identificador opcional de correlación suministrado por el cliente (UUID v7). */
+                "X-Correlation-Id"?: components["parameters"]["X-Correlation-Id"];
+            };
             path?: never;
             cookie?: never;
         };
@@ -574,7 +583,10 @@ export interface operations {
     getCompanyById: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Identificador opcional de correlación suministrado por el cliente (UUID v7). */
+                "X-Correlation-Id"?: components["parameters"]["X-Correlation-Id"];
+            };
             path: {
                 id: string;
             };
@@ -598,7 +610,10 @@ export interface operations {
     updateCompanyProfile: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Identificador opcional de correlación suministrado por el cliente (UUID v7). */
+                "X-Correlation-Id"?: components["parameters"]["X-Correlation-Id"];
+            };
             path: {
                 id: string;
             };
@@ -626,7 +641,10 @@ export interface operations {
     deactivateCompany: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Identificador opcional de correlación suministrado por el cliente (UUID v7). */
+                "X-Correlation-Id"?: components["parameters"]["X-Correlation-Id"];
+            };
             path: {
                 id: string;
             };
@@ -653,7 +671,10 @@ export interface operations {
     administrativelyReactivateCompany: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Identificador opcional de correlación suministrado por el cliente (UUID v7). */
+                "X-Correlation-Id"?: components["parameters"]["X-Correlation-Id"];
+            };
             path: {
                 id: string;
             };
