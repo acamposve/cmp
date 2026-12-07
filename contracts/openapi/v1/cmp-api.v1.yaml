@@ -66,7 +66,10 @@ paths:
           description: El proceso está vivo.
           headers:
             X-Correlation-Id:
-              $ref: '#/components/headers/X-Correlation-Id'
+              description: Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3).
+              schema:
+                type: string
+                format: uuid
         '503':
           $ref: '#/components/responses/Problem'
   /health/ready:
@@ -80,7 +83,10 @@ paths:
           description: El servicio está listo para recibir tráfico.
           headers:
             X-Correlation-Id:
-              $ref: '#/components/headers/X-Correlation-Id'
+              description: Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3).
+              schema:
+                type: string
+                format: uuid
         '503':
           $ref: '#/components/responses/Problem'
   /api/v1/auth/login:
@@ -104,7 +110,10 @@ paths:
           description: Tokens emitidos.
           headers:
             X-Correlation-Id:
-              $ref: '#/components/headers/X-Correlation-Id'
+              description: Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3).
+              schema:
+                type: string
+                format: uuid
           content:
             application/json:
               schema:
@@ -134,7 +143,10 @@ paths:
           description: Access token contextual emitido.
           headers:
             X-Correlation-Id:
-              $ref: '#/components/headers/X-Correlation-Id'
+              description: Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3).
+              schema:
+                type: string
+                format: uuid
           content:
             application/json:
               schema:
@@ -161,7 +173,10 @@ paths:
           description: Nuevo access token contextual emitido.
           headers:
             X-Correlation-Id:
-              $ref: '#/components/headers/X-Correlation-Id'
+              description: Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3).
+              schema:
+                type: string
+                format: uuid
           content:
             application/json:
               schema:
@@ -189,7 +204,10 @@ paths:
           description: Nuevo par de tokens.
           headers:
             X-Correlation-Id:
-              $ref: '#/components/headers/X-Correlation-Id'
+              description: Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3).
+              schema:
+                type: string
+                format: uuid
           content:
             application/json:
               schema:
@@ -207,7 +225,10 @@ paths:
           description: Sesión revocada.
           headers:
             X-Correlation-Id:
-              $ref: '#/components/headers/X-Correlation-Id'
+              description: Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3).
+              schema:
+                type: string
+                format: uuid
         '401':
           $ref: '#/components/responses/Problem'
   /api/v1/auth/mfa/verify:
@@ -229,7 +250,10 @@ paths:
           description: Access token contextual emitido.
           headers:
             X-Correlation-Id:
-              $ref: '#/components/headers/X-Correlation-Id'
+              description: Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3).
+              schema:
+                type: string
+                format: uuid
           content:
             application/json:
               schema:
@@ -257,7 +281,10 @@ paths:
           description: Factor inscrito o semilla TOTP para el QR.
           headers:
             X-Correlation-Id:
-              $ref: '#/components/headers/X-Correlation-Id'
+              description: Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3).
+              schema:
+                type: string
+                format: uuid
           content:
             application/json:
               schema:
@@ -282,7 +309,10 @@ paths:
           description: Solicitud aceptada (respuesta neutra).
           headers:
             X-Correlation-Id:
-              $ref: '#/components/headers/X-Correlation-Id'
+              description: Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3).
+              schema:
+                type: string
+                format: uuid
   /api/v1/auth/password-reset:
     post:
       tags: [Identity, Auth]
@@ -301,7 +331,10 @@ paths:
           description: Contraseña restablecida; sesiones revocadas.
           headers:
             X-Correlation-Id:
-              $ref: '#/components/headers/X-Correlation-Id'
+              description: Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3).
+              schema:
+                type: string
+                format: uuid
         '400':
           $ref: '#/components/responses/Problem'
   /api/v1/auth/break-glass:
@@ -325,7 +358,10 @@ paths:
           description: Acceso de emergencia concedido (alerta crítica emitida).
           headers:
             X-Correlation-Id:
-              $ref: '#/components/headers/X-Correlation-Id'
+              description: Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3).
+              schema:
+                type: string
+                format: uuid
           content:
             application/json:
               schema:
@@ -356,7 +392,10 @@ paths:
               schema:
                 type: string
             X-Correlation-Id:
-              $ref: '#/components/headers/X-Correlation-Id'
+              description: Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3).
+              schema:
+                type: string
+                format: uuid
           content:
             application/json:
               schema:
@@ -383,7 +422,10 @@ paths:
           description: Invitación aceptada; usuario y membresía resueltos.
           headers:
             X-Correlation-Id:
-              $ref: '#/components/headers/X-Correlation-Id'
+              description: Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3).
+              schema:
+                type: string
+                format: uuid
           content:
             application/json:
               schema:
@@ -488,7 +530,13 @@ paths:
       security:
         - BearerAuth: []
       parameters:
-        - $ref: '#/components/headers/X-Correlation-Id'
+        - name: X-Correlation-Id
+          in: header
+          required: false
+          description: Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3).
+          schema:
+            type: string
+            format: uuid
       requestBody:
         required: true
         content:
@@ -504,7 +552,10 @@ paths:
               schema:
                 type: string
             X-Correlation-Id:
-              $ref: '#/components/headers/X-Correlation-Id'
+              description: Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3).
+              schema:
+                type: string
+                format: uuid
           content:
             application/json:
               schema:
@@ -524,7 +575,13 @@ paths:
       security:
         - BearerAuth: []
       parameters:
-        - $ref: '#/components/headers/X-Correlation-Id'
+        - name: X-Correlation-Id
+          in: header
+          required: false
+          description: Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3).
+          schema:
+            type: string
+            format: uuid
         - name: status
           in: query
           schema:
@@ -549,7 +606,10 @@ paths:
           description: Lista paginada.
           headers:
             X-Correlation-Id:
-              $ref: '#/components/headers/X-Correlation-Id'
+              description: Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3).
+              schema:
+                type: string
+                format: uuid
           content:
             application/json:
               schema:
@@ -566,7 +626,13 @@ paths:
       security:
         - BearerAuth: []
       parameters:
-        - $ref: '#/components/headers/X-Correlation-Id'
+        - name: X-Correlation-Id
+          in: header
+          required: false
+          description: Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3).
+          schema:
+            type: string
+            format: uuid
         - name: id
           in: path
           required: true
@@ -578,7 +644,10 @@ paths:
           description: Empresa del contexto.
           headers:
             X-Correlation-Id:
-              $ref: '#/components/headers/X-Correlation-Id'
+              description: Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3).
+              schema:
+                type: string
+                format: uuid
           content:
             application/json:
               schema:
@@ -592,7 +661,13 @@ paths:
       security:
         - BearerAuth: []
       parameters:
-        - $ref: '#/components/headers/X-Correlation-Id'
+        - name: X-Correlation-Id
+          in: header
+          required: false
+          description: Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3).
+          schema:
+            type: string
+            format: uuid
         - name: id
           in: path
           required: true
@@ -610,7 +685,10 @@ paths:
           description: Perfil actualizado.
           headers:
             X-Correlation-Id:
-              $ref: '#/components/headers/X-Correlation-Id'
+              description: Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3).
+              schema:
+                type: string
+                format: uuid
         '400':
           $ref: '#/components/responses/Problem'
         '404':
@@ -625,7 +703,13 @@ paths:
       security:
         - BearerAuth: []
       parameters:
-        - $ref: '#/components/headers/X-Correlation-Id'
+        - name: X-Correlation-Id
+          in: header
+          required: false
+          description: Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3).
+          schema:
+            type: string
+            format: uuid
         - name: id
           in: path
           required: true
@@ -643,7 +727,10 @@ paths:
           description: Empresa dada de baja (baja lógica, sin eliminación física).
           headers:
             X-Correlation-Id:
-              $ref: '#/components/headers/X-Correlation-Id'
+              description: Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3).
+              schema:
+                type: string
+                format: uuid
         '400':
           $ref: '#/components/responses/Problem'
         '404':
@@ -656,7 +743,13 @@ paths:
       security:
         - BearerAuth: []
       parameters:
-        - $ref: '#/components/headers/X-Correlation-Id'
+        - name: X-Correlation-Id
+          in: header
+          required: false
+          description: Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3).
+          schema:
+            type: string
+            format: uuid
         - name: id
           in: path
           required: true
@@ -674,7 +767,10 @@ paths:
           description: Empresa reactivada.
           headers:
             X-Correlation-Id:
-              $ref: '#/components/headers/X-Correlation-Id'
+              description: Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3).
+              schema:
+                type: string
+                format: uuid
         '400':
           $ref: '#/components/responses/Problem'
         '404':
@@ -708,18 +804,15 @@ components:
         Modo 3 dual (Doc 09 §4.1): cabecera X-CMP-User-Context: Bearer <jwt_contextual>
         transportada simultáneamente con la identidad M2M. Ambas identidades se validan
         y auditan; si cualquiera falla, el request se rechaza.
-  headers:
-    X-Correlation-Id:
-      description: Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3).
-      schema:
-        type: string
-        format: uuid
   responses:
     Problem:
       description: Error RFC 9457 (application/problem+json) con correlationId obligatorio y code estable (Doc 09 §6.3).
       headers:
         X-Correlation-Id:
-          $ref: '#/components/headers/X-Correlation-Id'
+          description: Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3).
+          schema:
+            type: string
+            format: uuid
       content:
         application/problem+json:
           schema:
