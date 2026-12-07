@@ -21,7 +21,11 @@ public class ConstitutionalProhibitionsTests
     /// <summary>Hashes criptográficos permitidos como byte[] (Doc 12 §2.2, constitution §13.1).</summary>
     private static readonly string[] AllowedHashProperties =
     [
-        "SecretHash", "RotatedSecretHash", "EmailHash", "Sha256Hash", "PasswordHash", "Hash"
+        "SecretHash", "RotatedSecretHash", "EmailHash", "Sha256Hash", "PasswordHash", "Hash",
+        // Doc 04 §2.2: PII cifrada (AES-256-GCM) y hashes de tokens en Identity.
+        // El ciphertext es la única forma permitida de persistir PII (Doc 04 §2.2);
+        // el contenido descifrado jamás se persiste (Doc 04 §6.2).
+        "EmailCiphertext", "DisplayNameCiphertext", "SecretCiphertext", "TokenHash"
     ];
 
     private static string FormatOffenders(IEnumerable<string> offenders) => string.Join(", ", offenders);

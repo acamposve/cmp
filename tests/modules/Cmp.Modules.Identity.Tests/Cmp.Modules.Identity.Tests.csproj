@@ -13,5 +13,6 @@
   <ItemGroup>
     <ProjectReference Include="..\..\..\src\modules\Identity\Cmp.Modules.Identity.Application\Cmp.Modules.Identity.Application.csproj" />
     <ProjectReference Include="..\..\..\src\modules\Identity\Cmp.Modules.Identity.Domain\Cmp.Modules.Identity.Domain.csproj" />
+    <ProjectReference Include="..\..\..\src\modules\Identity\Cmp.Modules.Identity.Infrastructure\Cmp.Modules.Identity.Infrastructure.csproj" />
   </ItemGroup>
 </Project>
