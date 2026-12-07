@@ -108,7 +108,11 @@ public class ConstitutionalProhibitionsTests
             var assembly = Assembly.Load($"Cmp.Modules.{module}.PublicApi");
             foreach (var type in assembly.GetTypes().Where(t => t.IsVisible && t.IsClass))
             {
-                var isSealedRecord = type.IsSealed && type.GetMethod("<Clone>$", BindingFlags.NonPublic | BindingFlags.Instance) is not null;
+                // Detección de record: el compilador genera get_EqualityContract (y
+                // <Clone>$ solo si el assembly usa 'with'); get_EqualityContract es
+                // estable para records posicionales y con propiedades init.
+                var isSealedRecord = type.IsSealed
+                    && type.GetMethod("get_EqualityContract", BindingFlags.NonPublic | BindingFlags.Instance) is not null;
 
                 if (isSealedRecord)
                 {

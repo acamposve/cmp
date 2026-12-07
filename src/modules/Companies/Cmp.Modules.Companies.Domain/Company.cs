@@ -6,10 +6,18 @@ namespace Cmp.Modules.Companies.Domain;
 /// Agregado raíz del módulo Companies (Doc 03 §2.1). Toda transición de estado
 /// genera un evento de dominio; la baja es siempre lógica (constitution §10.4).
 /// </summary>
-public sealed class Company : AggregateRoot<CompanyId>
+public sealed class Company : AggregateRoot<CompanyId>, ITenantEntity
 {
     /// <summary>Empresa propietaria de la entidad. Para el agregado raíz coincide con Id (RLS, Doc 01 §5.1).</summary>
     public Guid CompanyId { get; private set; }
+
+    /// <summary>Implementación de ITenantEntity: permite a CmpDbContextBase asignar
+    /// el CompanyId del contexto en entidades nuevas sin exponer un setter público.</summary>
+    Guid ITenantEntity.CompanyId
+    {
+        get => CompanyId;
+        set => CompanyId = value;
+    }
 
     public TaxIdentification TaxIdentification { get; private set; } = null!;
 
