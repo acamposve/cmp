@@ -1,7 +1,7 @@
 using System.Reflection;
+using Cmp.BuildingBlocks.Domain;
 using FluentValidation;
 using MediatR;
-using Cmp.BuildingBlocks.Domain;
 
 namespace Cmp.BuildingBlocks.Application;
 

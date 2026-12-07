@@ -2,10 +2,10 @@ using Cmp.BuildingBlocks.Application;
 using Cmp.BuildingBlocks.Domain;
 using Cmp.Modules.Companies.Application;
 using MediatR;
-using Mediator = MediatR.IMediator;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
+using Mediator = MediatR.IMediator;
 
 namespace Cmp.Modules.Companies.Infrastructure;
 

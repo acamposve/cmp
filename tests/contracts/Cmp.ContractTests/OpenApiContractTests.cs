@@ -1,7 +1,7 @@
 using System.Text.Json;
 using Shouldly;
-using YamlDotNet.RepresentationModel;
 using Xunit;
+using YamlDotNet.RepresentationModel;
 
 namespace Cmp.ContractTests;
 

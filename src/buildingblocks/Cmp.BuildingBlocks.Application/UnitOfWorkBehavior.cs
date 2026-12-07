@@ -1,6 +1,6 @@
 using System.Reflection;
-using MediatR;
 using Cmp.BuildingBlocks.Domain;
+using MediatR;
 
 namespace Cmp.BuildingBlocks.Application;
 

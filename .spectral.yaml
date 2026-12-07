@@ -1,0 +1,17 @@
+# Ruleset de Spectral para el contrato OpenAPI de CMP (Doc 09 §6).
+# Extiende spectral:oas; las reglas de documentación se relajan a warn para no
+# bloquear CI mientras el contrato evoluciona (los errores sí bloquean).
+extends: ["spectral:oas"]
+rules:
+  oas3-api-servers: warn
+  info-contact: warn
+  info-description: warn
+  license-url: warn
+  openapi-tags: warn
+  openapi-tags-alphabetical: warn
+  operation-description: warn
+  operation-operationId: warn
+  operation-singular-tag: warn
+  operation-tag-defined: warn
+  no-$ref-siblings: warn
+  oas3-unused-component: warn

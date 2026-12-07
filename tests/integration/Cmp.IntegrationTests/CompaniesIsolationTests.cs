@@ -1,6 +1,6 @@
 using Cmp.BuildingBlocks.Application;
-using Cmp.Modules.Companies.Domain;
 using Cmp.BuildingBlocks.Infrastructure;
+using Cmp.Modules.Companies.Domain;
 using Dapper;
 using Npgsql;
 using Shouldly;
