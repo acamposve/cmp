@@ -1,6 +1,6 @@
 using Cmp.Modules.Authorization.Application;
-using Cmp.Modules.Authorization.PublicApi;
 using Cmp.Modules.Authorization.Domain;
+using Cmp.Modules.Authorization.PublicApi;
 using Microsoft.EntityFrameworkCore;
 
 namespace Cmp.Modules.Authorization.Infrastructure;
