@@ -3,6 +3,8 @@ using Cmp.Api;
 using Cmp.BuildingBlocks.Application;
 using Cmp.BuildingBlocks.Domain;
 using Cmp.BuildingBlocks.Infrastructure;
+using Cmp.Modules.Audit.Application;
+using Cmp.Modules.Audit.Infrastructure;
 using Cmp.Modules.Authorization.Application;
 using Cmp.Modules.Authorization.Application.Handlers;
 using Cmp.Modules.Authorization.Infrastructure;
@@ -41,16 +43,20 @@ builder.Services.AddDbContext<IdentityDbContext>((sp, options) =>
     options.UseNpgsql(connectionString).AddInterceptors(sp.GetRequiredService<TenantSessionInterceptor>()));
 builder.Services.AddDbContext<AuthorizationDbContext>((sp, options) =>
     options.UseNpgsql(connectionString).AddInterceptors(sp.GetRequiredService<TenantSessionInterceptor>()));
+builder.Services.AddDbContext<AuditDbContext>((sp, options) =>
+    options.UseNpgsql(connectionString).AddInterceptors(sp.GetRequiredService<TenantSessionInterceptor>()));
 
 // AddDbContext registra cada contexto con su tipo concreto: para que EfUnitOfWork
 // los reciba vía IEnumerable<DbContext> se exponen también como DbContext.
 builder.Services.AddScoped<DbContext>(sp => sp.GetRequiredService<CompaniesDbContext>());
 builder.Services.AddScoped<DbContext>(sp => sp.GetRequiredService<IdentityDbContext>());
 builder.Services.AddScoped<DbContext>(sp => sp.GetRequiredService<AuthorizationDbContext>());
+builder.Services.AddScoped<DbContext>(sp => sp.GetRequiredService<AuditDbContext>());
 
 builder.Services.AddCompaniesModule();
 builder.Services.AddIdentityModule();
 builder.Services.AddAuthorizationModule();
+builder.Services.AddAuditModule();
 
 // ==== MediatR (Doc 01 §4.3): pipeline con logging, validación y UnitOfWork ====
 builder.Services.AddMediatR(cfg =>
@@ -58,6 +64,7 @@ builder.Services.AddMediatR(cfg =>
     cfg.RegisterServicesFromAssemblyContaining<RegisterCompanyCommandHandler>();
     cfg.RegisterServicesFromAssemblyContaining<LoginCommandHandler>();
     cfg.RegisterServicesFromAssemblyContaining<CreateCustomRoleCommandHandler>();
+    cfg.RegisterServicesFromAssemblyContaining<RecordAuditEntryCommandHandler>();
     cfg.RegisterServicesFromAssemblyContaining<LoggingBehavior<RegisterCompanyCommand, Guid>>();
     cfg.AddOpenBehavior(typeof(UnitOfWorkBehavior<,>));
     cfg.AddOpenBehavior(typeof(ValidationBehavior<,>));
@@ -143,7 +150,7 @@ app.Use(async (context, next) =>
             CompanyId: string.IsNullOrEmpty(companyId) ? null : Guid.Parse(companyId),
             UserId: string.IsNullOrEmpty(sub) ? null : Guid.Parse(sub),
             MembershipId: string.IsNullOrEmpty(membershipId) ? null : Guid.Parse(membershipId),
-            IsPlatformAdmin: context.User.IsInRole("cmp-admin-full"),
+            IsPlatformAdmin: context.User.FindFirstValue("role") == "cmp-admin-full",
             CorrelationId: Guid.CreateVersion7()));
     }
 
@@ -155,6 +162,7 @@ app.MapGet("/health", () => Results.Ok(new { status = "Healthy" }));
 app.MapIdentityEndpoints();
 app.MapCompaniesEndpoints();
 app.MapAuthorizationEndpoints();
+app.MapAuditEndpoints();
 
 // Inicialización de claves de firma ES256 (Doc 04 §4.2): genera la clave activa
 // si no existe (rotación multi-kid con claves retiradas conservadas en el vault).

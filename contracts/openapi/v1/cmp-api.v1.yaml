@@ -1104,6 +1104,162 @@ paths:
           $ref: '#/components/responses/Problem'
         '404':
           $ref: '#/components/responses/Problem'
+  /api/v1/audit/entries:
+    get:
+      tags: [Audit]
+      operationId: listAuditEntries
+      summary: Consulta paginada de auditoría (solo CMP Admin, Doc 11 §6.3; el acceso se auto-audita, Doc 11 §5).
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: X-Correlation-Id
+          in: header
+          required: false
+          description: Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3).
+          schema:
+            type: string
+            format: uuid
+        - name: companyId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: category
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/AuditCategory'
+        - name: actorId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: entity
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: entityId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: fromUtc
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date-time
+        - name: toUtc
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date-time
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 1
+        - name: pageSize
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 50
+      responses:
+        '200':
+          description: Página de entradas de auditoría (sin PII, Doc 11 §3.2).
+          headers:
+            X-Correlation-Id:
+              description: Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3).
+              schema:
+                type: string
+                format: uuid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditQueryResult'
+        '403':
+          $ref: '#/components/responses/Problem'
+  /api/v1/audit/entries/{id}:
+    get:
+      tags: [Audit]
+      operationId: getAuditEntry
+      summary: Entrada individual de auditoría (solo CMP Admin, Doc 11 §6.3).
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: X-Correlation-Id
+          in: header
+          required: false
+          description: Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3).
+          schema:
+            type: string
+            format: uuid
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Entrada de auditoría.
+          headers:
+            X-Correlation-Id:
+              description: Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3).
+              schema:
+                type: string
+                format: uuid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditEntry'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+  /api/v1/audit/verify-chain:
+    post:
+      tags: [Audit]
+      operationId: verifyAuditChain
+      summary: Verificación de la cadena criptográfica bajo demanda (solo CMP Admin, Doc 11 §6.3; el resultado se auto-audita, Doc 11 §5).
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: X-Correlation-Id
+          in: header
+          required: false
+          description: Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3).
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VerifyChainRequest'
+      responses:
+        '200':
+          description: Resultado de la verificación (ventana, estado, primer bloque inválido).
+          headers:
+            X-Correlation-Id:
+              description: Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3).
+              schema:
+                type: string
+                format: uuid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChainVerificationResult'
+        '403':
+          $ref: '#/components/responses/Problem'
 components:
   securitySchemes:
     BearerAuth:
@@ -1580,4 +1736,128 @@ components:
           type: array
           items:
             type: string
+      additionalProperties: false
+    AuditCategory:
+      type: string
+      enum: [Identity, Users, Authorization, Commercial, Billing, Licenses, Security, System]
+    AuditActorType:
+      type: string
+      enum: [User, Process, System]
+    AuditOrigin:
+      type: object
+      required: [host]
+      properties:
+        ipAddress:
+          type: string
+          nullable: true
+        userAgent:
+          type: string
+          nullable: true
+        host:
+          type: string
+      additionalProperties: false
+    AuditEntry:
+      type: object
+      required: [id, sequenceNumber, occurredAt, category, actorType, actorId, operation, entity, entityId, originHost, previousHash, entryHash]
+      properties:
+        id:
+          type: string
+          format: uuid
+        sequenceNumber:
+          type: integer
+          format: int64
+        occurredAt:
+          type: string
+          format: date-time
+        category:
+          $ref: '#/components/schemas/AuditCategory'
+        actorType:
+          $ref: '#/components/schemas/AuditActorType'
+        actorId:
+          type: string
+          format: uuid
+        companyId:
+          type: string
+          format: uuid
+          nullable: true
+        operation:
+          type: string
+        entity:
+          type: string
+        entityId:
+          type: string
+          format: uuid
+        beforeState:
+          type: object
+          additionalProperties: true
+          nullable: true
+        afterState:
+          type: object
+          additionalProperties: true
+          nullable: true
+        ipAddress:
+          type: string
+          nullable: true
+        userAgent:
+          type: string
+          nullable: true
+        originHost:
+          type: string
+        correlationId:
+          type: string
+          format: uuid
+          nullable: true
+        previousHash:
+          type: string
+          minLength: 64
+          maxLength: 64
+        entryHash:
+          type: string
+          minLength: 64
+          maxLength: 64
+      additionalProperties: false
+    AuditQueryResult:
+      type: object
+      required: [items, page, pageSize, totalCount]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/AuditEntry'
+        page:
+          type: integer
+        pageSize:
+          type: integer
+        totalCount:
+          type: integer
+          format: int64
+      additionalProperties: false
+    ChainVerificationResult:
+      type: object
+      required: [isValid, entriesVerified]
+      properties:
+        isValid:
+          type: boolean
+        entriesVerified:
+          type: integer
+          format: int64
+        brokenAtAuditId:
+          type: string
+          format: uuid
+          nullable: true
+        failureReason:
+          type: string
+          nullable: true
+      additionalProperties: false
+    VerifyChainRequest:
+      type: object
+      properties:
+        fromMonth:
+          type: string
+          format: date
+          nullable: true
+        toMonth:
+          type: string
+          format: date
+          nullable: true
       additionalProperties: false

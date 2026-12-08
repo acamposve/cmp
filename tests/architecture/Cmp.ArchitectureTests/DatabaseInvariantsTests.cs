@@ -45,6 +45,10 @@ public class DatabaseInvariantsTests
                 // Los eventos de dominio llevan CompanyId como payload del evento
                 // (Doc 10 §2.2), no como discriminador RLS: no son entidades persistentes.
                 .Where(t => !typeof(Cmp.BuildingBlocks.Domain.IDomainEvent).IsAssignableFrom(t))
+                // AuditEntry es tabla GLOBAL (Doc 11 §2.2): la escritura es global y
+                // la lectura por empresa la aplica el RLS de PostgreSQL; CompanyId es
+                // un atributo de la entrada, no un discriminador de tenant EF.
+                .Where(t => t.Name != "AuditEntry")
                 .Where(t => t.GetProperty("CompanyId", BindingFlags.Public | BindingFlags.Instance) is not null)
                 .Where(t => !tenantEntityInterface.IsAssignableFrom(t))
                 .Select(t => t.Name)

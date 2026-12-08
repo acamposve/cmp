@@ -525,6 +525,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/audit/entries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Consulta paginada de auditoría (solo CMP Admin, Doc 11 §6.3; el acceso se auto-audita, Doc 11 §5). */
+        get: operations["listAuditEntries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/audit/entries/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Entrada individual de auditoría (solo CMP Admin, Doc 11 §6.3). */
+        get: operations["getAuditEntry"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/audit/verify-chain": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Verificación de la cadena criptográfica bajo demanda (solo CMP Admin, Doc 11 §6.3; el resultado se auto-audita, Doc 11 §5). */
+        post: operations["verifyAuditChain"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -769,6 +820,67 @@ export interface components {
             /** Format: uuid */
             membershipId: string;
             permissions: string[];
+        };
+        /** @enum {string} */
+        AuditCategory: "Identity" | "Users" | "Authorization" | "Commercial" | "Billing" | "Licenses" | "Security" | "System";
+        /** @enum {string} */
+        AuditActorType: "User" | "Process" | "System";
+        AuditOrigin: {
+            ipAddress?: string | null;
+            userAgent?: string | null;
+            host: string;
+        };
+        AuditEntry: {
+            /** Format: uuid */
+            id: string;
+            /** Format: int64 */
+            sequenceNumber: number;
+            /** Format: date-time */
+            occurredAt: string;
+            category: components["schemas"]["AuditCategory"];
+            actorType: components["schemas"]["AuditActorType"];
+            /** Format: uuid */
+            actorId: string;
+            /** Format: uuid */
+            companyId?: string | null;
+            operation: string;
+            entity: string;
+            /** Format: uuid */
+            entityId: string;
+            beforeState?: {
+                [key: string]: unknown;
+            } | null;
+            afterState?: {
+                [key: string]: unknown;
+            } | null;
+            ipAddress?: string | null;
+            userAgent?: string | null;
+            originHost: string;
+            /** Format: uuid */
+            correlationId?: string | null;
+            previousHash: string;
+            entryHash: string;
+        };
+        AuditQueryResult: {
+            items: components["schemas"]["AuditEntry"][];
+            page: number;
+            pageSize: number;
+            /** Format: int64 */
+            totalCount: number;
+        };
+        ChainVerificationResult: {
+            isValid: boolean;
+            /** Format: int64 */
+            entriesVerified: number;
+            /** Format: uuid */
+            brokenAtAuditId?: string | null;
+            failureReason?: string | null;
+        };
+        VerifyChainRequest: {
+            /** Format: date */
+            fromMonth?: string | null;
+            /** Format: date */
+            toMonth?: string | null;
         };
     };
     responses: {
@@ -1680,6 +1792,101 @@ export interface operations {
             };
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
+        };
+    };
+    listAuditEntries: {
+        parameters: {
+            query?: {
+                companyId?: string;
+                category?: components["schemas"]["AuditCategory"];
+                actorId?: string;
+                entity?: string;
+                entityId?: string;
+                fromUtc?: string;
+                toUtc?: string;
+                page?: number;
+                pageSize?: number;
+            };
+            header?: {
+                /** @description Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3). */
+                "X-Correlation-Id"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Página de entradas de auditoría (sin PII, Doc 11 §3.2). */
+            200: {
+                headers: {
+                    /** @description Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3). */
+                    "X-Correlation-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditQueryResult"];
+                };
+            };
+            403: components["responses"]["Problem"];
+        };
+    };
+    getAuditEntry: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3). */
+                "X-Correlation-Id"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Entrada de auditoría. */
+            200: {
+                headers: {
+                    /** @description Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3). */
+                    "X-Correlation-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditEntry"];
+                };
+            };
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+        };
+    };
+    verifyAuditChain: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3). */
+                "X-Correlation-Id"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["VerifyChainRequest"];
+            };
+        };
+        responses: {
+            /** @description Resultado de la verificación (ventana, estado, primer bloque inválido). */
+            200: {
+                headers: {
+                    /** @description Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3). */
+                    "X-Correlation-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChainVerificationResult"];
+                };
+            };
+            403: components["responses"]["Problem"];
         };
     };
 }
