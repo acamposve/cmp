@@ -619,7 +619,8 @@ export interface components {
         /** @description Error RFC 9457 (application/problem+json) con correlationId obligatorio y code estable (Doc 09 §6.3). */
         Problem: {
             headers: {
-                "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
+                /** @description Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3). */
+                "X-Correlation-Id"?: string;
                 [name: string]: unknown;
             };
             content: {
@@ -629,10 +630,7 @@ export interface components {
     };
     parameters: never;
     requestBodies: never;
-    headers: {
-        /** @description Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3). */
-        "X-Correlation-Id": string;
-    };
+    headers: never;
     pathItems: never;
 }
 export type $defs = Record<string, never>;
@@ -649,7 +647,8 @@ export interface operations {
             /** @description El proceso está vivo. */
             200: {
                 headers: {
-                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
+                    /** @description Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3). */
+                    "X-Correlation-Id"?: string;
                     [name: string]: unknown;
                 };
                 content?: never;
@@ -669,7 +668,8 @@ export interface operations {
             /** @description El servicio está listo para recibir tráfico. */
             200: {
                 headers: {
-                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
+                    /** @description Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3). */
+                    "X-Correlation-Id"?: string;
                     [name: string]: unknown;
                 };
                 content?: never;
@@ -693,7 +693,8 @@ export interface operations {
             /** @description Tokens emitidos. */
             200: {
                 headers: {
-                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
+                    /** @description Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3). */
+                    "X-Correlation-Id"?: string;
                     [name: string]: unknown;
                 };
                 content: {
@@ -721,7 +722,8 @@ export interface operations {
             /** @description Access token contextual emitido. */
             200: {
                 headers: {
-                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
+                    /** @description Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3). */
+                    "X-Correlation-Id"?: string;
                     [name: string]: unknown;
                 };
                 content: {
@@ -749,7 +751,8 @@ export interface operations {
             /** @description Nuevo access token contextual emitido. */
             200: {
                 headers: {
-                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
+                    /** @description Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3). */
+                    "X-Correlation-Id"?: string;
                     [name: string]: unknown;
                 };
                 content: {
@@ -776,7 +779,8 @@ export interface operations {
             /** @description Nuevo par de tokens. */
             200: {
                 headers: {
-                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
+                    /** @description Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3). */
+                    "X-Correlation-Id"?: string;
                     [name: string]: unknown;
                 };
                 content: {
@@ -798,7 +802,8 @@ export interface operations {
             /** @description Sesión revocada. */
             204: {
                 headers: {
-                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
+                    /** @description Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3). */
+                    "X-Correlation-Id"?: string;
                     [name: string]: unknown;
                 };
                 content?: never;
@@ -822,7 +827,8 @@ export interface operations {
             /** @description Access token contextual emitido. */
             200: {
                 headers: {
-                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
+                    /** @description Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3). */
+                    "X-Correlation-Id"?: string;
                     [name: string]: unknown;
                 };
                 content: {
@@ -849,7 +855,8 @@ export interface operations {
             /** @description Factor inscrito o semilla TOTP para el QR. */
             200: {
                 headers: {
-                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
+                    /** @description Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3). */
+                    "X-Correlation-Id"?: string;
                     [name: string]: unknown;
                 };
                 content: {
@@ -875,7 +882,8 @@ export interface operations {
             /** @description Solicitud aceptada (respuesta neutra). */
             202: {
                 headers: {
-                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
+                    /** @description Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3). */
+                    "X-Correlation-Id"?: string;
                     [name: string]: unknown;
                 };
                 content?: never;
@@ -898,7 +906,8 @@ export interface operations {
             /** @description Contraseña restablecida; sesiones revocadas. */
             204: {
                 headers: {
-                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
+                    /** @description Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3). */
+                    "X-Correlation-Id"?: string;
                     [name: string]: unknown;
                 };
                 content?: never;
@@ -922,7 +931,8 @@ export interface operations {
             /** @description Acceso de emergencia concedido (alerta crítica emitida). */
             200: {
                 headers: {
-                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
+                    /** @description Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3). */
+                    "X-Correlation-Id"?: string;
                     [name: string]: unknown;
                 };
                 content: {
@@ -951,7 +961,8 @@ export interface operations {
                 headers: {
                     /** @description URL del recurso creado. */
                     Location?: string;
-                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
+                    /** @description Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3). */
+                    "X-Correlation-Id"?: string;
                     [name: string]: unknown;
                 };
                 content: {
@@ -978,7 +989,8 @@ export interface operations {
             /** @description Invitación aceptada; usuario y membresía resueltos. */
             200: {
                 headers: {
-                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
+                    /** @description Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3). */
+                    "X-Correlation-Id"?: string;
                     [name: string]: unknown;
                 };
                 content: {
@@ -1090,7 +1102,10 @@ export interface operations {
                 page?: number;
                 pageSize?: number;
             };
-            header?: never;
+            header?: {
+                /** @description Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3). */
+                "X-Correlation-Id"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -1099,7 +1114,8 @@ export interface operations {
             /** @description Lista paginada. */
             200: {
                 headers: {
-                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
+                    /** @description Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3). */
+                    "X-Correlation-Id"?: string;
                     [name: string]: unknown;
                 };
                 content: {
@@ -1112,7 +1128,10 @@ export interface operations {
     registerCompany: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3). */
+                "X-Correlation-Id"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -1127,7 +1146,8 @@ export interface operations {
                 headers: {
                     /** @description URL del recurso creado. */
                     Location?: string;
-                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
+                    /** @description Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3). */
+                    "X-Correlation-Id"?: string;
                     [name: string]: unknown;
                 };
                 content: {
@@ -1144,7 +1164,10 @@ export interface operations {
     getCompanyById: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3). */
+                "X-Correlation-Id"?: string;
+            };
             path: {
                 id: string;
             };
@@ -1155,7 +1178,8 @@ export interface operations {
             /** @description Empresa del contexto. */
             200: {
                 headers: {
-                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
+                    /** @description Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3). */
+                    "X-Correlation-Id"?: string;
                     [name: string]: unknown;
                 };
                 content: {
@@ -1168,7 +1192,10 @@ export interface operations {
     updateCompanyProfile: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3). */
+                "X-Correlation-Id"?: string;
+            };
             path: {
                 id: string;
             };
@@ -1183,7 +1210,8 @@ export interface operations {
             /** @description Perfil actualizado. */
             200: {
                 headers: {
-                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
+                    /** @description Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3). */
+                    "X-Correlation-Id"?: string;
                     [name: string]: unknown;
                 };
                 content?: never;
@@ -1196,7 +1224,10 @@ export interface operations {
     deactivateCompany: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3). */
+                "X-Correlation-Id"?: string;
+            };
             path: {
                 id: string;
             };
@@ -1211,7 +1242,8 @@ export interface operations {
             /** @description Empresa dada de baja (baja lógica, sin eliminación física). */
             200: {
                 headers: {
-                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
+                    /** @description Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3). */
+                    "X-Correlation-Id"?: string;
                     [name: string]: unknown;
                 };
                 content?: never;
@@ -1223,7 +1255,10 @@ export interface operations {
     administrativelyReactivateCompany: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3). */
+                "X-Correlation-Id"?: string;
+            };
             path: {
                 id: string;
             };
@@ -1238,7 +1273,8 @@ export interface operations {
             /** @description Empresa reactivada. */
             200: {
                 headers: {
-                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
+                    /** @description Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3). */
+                    "X-Correlation-Id"?: string;
                     [name: string]: unknown;
                 };
                 content?: never;
