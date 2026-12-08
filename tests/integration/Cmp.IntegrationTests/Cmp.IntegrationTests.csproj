@@ -20,5 +20,8 @@
     <ProjectReference Include="..\..\..\src\modules\Identity\Cmp.Modules.Identity.Application\Cmp.Modules.Identity.Application.csproj" />
     <ProjectReference Include="..\..\..\src\modules\Identity\Cmp.Modules.Identity.Domain\Cmp.Modules.Identity.Domain.csproj" />
     <ProjectReference Include="..\..\..\src\modules\Identity\Cmp.Modules.Identity.Infrastructure\Cmp.Modules.Identity.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\..\src\modules\Authorization\Cmp.Modules.Authorization.Application\Cmp.Modules.Authorization.Application.csproj" />
+    <ProjectReference Include="..\..\..\src\modules\Authorization\Cmp.Modules.Authorization.Domain\Cmp.Modules.Authorization.Domain.csproj" />
+    <ProjectReference Include="..\..\..\src\modules\Authorization\Cmp.Modules.Authorization.Infrastructure\Cmp.Modules.Authorization.Infrastructure.csproj" />
   </ItemGroup>
 </Project>

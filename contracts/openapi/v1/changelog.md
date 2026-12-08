@@ -4,6 +4,26 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 Cada PR que toca contratos actualiza este archivo (Doc 01 §6.1). Los cambios
 incompatibles exigen nueva versión (`/api/v2/`, Doc 09 §6.2).
 
+## [1.2.0] — 2026-12-08
+
+### Added (W1-T5 — Módulo Authorization: RBAC + PBAC, Deny-overrides y techo del plan)
+
+- Gestión de roles (Doc 05 §5.2): `GET /api/v1/roles` (estándar + personalizados),
+  `POST /api/v1/roles` (valida techo de capacidades contratadas),
+  `PUT /api/v1/roles/{id}`, `DELETE /api/v1/roles/{id}` (409 si tiene asignaciones).
+- Asignación de rol principal por producto (Doc 05 §7.4):
+  `PUT /api/v1/memberships/{id}/roles` — un rol por producto por membresía.
+- Overrides de permisos individuales (Doc 05 §7.5):
+  `POST /api/v1/memberships/{id}/permissions/overrides` (Allow/Deny, temporal o
+  permanente) y `DELETE /api/v1/memberships/{id}/permissions/overrides/{overrideId}`.
+- Permisos efectivos (Doc 05 §2.2): `GET /api/v1/memberships/{id}/effective-permissions`
+  — fórmula determinista con Deny-overrides y techo del plan.
+- Esquemas nuevos: `RoleSummary`, `CreateRoleRequest`, `RoleCreated`,
+  `UpdateRoleRequest`, `AssignRoleRequest`, `AddOverrideRequest`,
+  `OverrideCreated`, `EffectivePermissions`.
+- Aislamiento: recursos de otra empresa responden `404` (anti-enumeración,
+  Doc 05 §5.2); todo cambio de rol/override emite `UserRoleChanged` (Doc 10 §3.2).
+
 ## [1.1.0] — 2026-12-07
 
 ### Added (W1-T4 — Identity Parte 2: Autenticación, MFA, JWT ES256/JWKS, Invitaciones)

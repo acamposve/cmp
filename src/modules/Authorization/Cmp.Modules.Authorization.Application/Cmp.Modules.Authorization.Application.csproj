@@ -5,7 +5,10 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Cmp.Modules.Authorization.Domain\Cmp.Modules.Authorization.Domain.csproj" />
+    <ProjectReference Include="..\Cmp.Modules.Authorization.PublicApi\Cmp.Modules.Authorization.PublicApi.csproj" />
     <ProjectReference Include="..\..\..\buildingblocks\Cmp.BuildingBlocks.Application\Cmp.BuildingBlocks.Application.csproj" />
     <ProjectReference Include="..\..\..\buildingblocks\Cmp.BuildingBlocks.Contracts\Cmp.BuildingBlocks.Contracts.csproj" />
+    <ProjectReference Include="..\..\..\buildingblocks\Cmp.BuildingBlocks.EventContracts\Cmp.BuildingBlocks.EventContracts.csproj" />
+    <ProjectReference Include="..\..\..\buildingblocks\Cmp.BuildingBlocks.Infrastructure\Cmp.BuildingBlocks.Infrastructure.csproj" />
   </ItemGroup>
 </Project>
