@@ -1,6 +1,0 @@
-<Project>
-  <!-- Anula el CPM del repo para este proyecto de inspección temporal. -->
-  <PropertyGroup>
-    <ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
-  </PropertyGroup>
-</Project>

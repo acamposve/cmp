@@ -4,6 +4,21 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 Cada PR que toca contratos actualiza este archivo (Doc 01 §6.1). Los cambios
 incompatibles exigen nueva versión (`/api/v2/`, Doc 09 §6.2).
 
+## [1.3.0] — 2026-12-08
+
+### Added (W2-T1 — Módulo Audit: cadena criptográfica inmutable, Doc 11)
+
+- Consulta de auditoría (Doc 11 §6.3, solo CMP Admin, acceso auto-auditado Doc 11 §5):
+  `GET /api/v1/audit/entries` (paginada, filtros por empresa/categoría/actor/entidad/rango)
+  y `GET /api/v1/audit/entries/{id}`.
+- Verificación de la cadena criptográfica bajo demanda (runbook de incidentes):
+  `POST /api/v1/audit/verify-chain` — recalcula cada `EntryHash` con la serialización
+  canónica (Doc 11 §2.3) y devuelve el primer bloque inválido, si existe.
+- Esquemas nuevos: `AuditCategory`, `AuditActorType`, `AuditOrigin`, `AuditEntry`,
+  `AuditQueryResult`, `ChainVerificationResult`, `VerifyChainRequest`.
+- Sin PII en ningún registro (Doc 11 §3.1: sanitizador fail-closed); las personas se
+  referencian solo por UUID v7 (compatibilidad con Crypto-Shredding, Doc 11 §3.2).
+
 ## [1.2.0] — 2026-12-08
 
 ### Added (W1-T5 — Módulo Authorization: RBAC + PBAC, Deny-overrides y techo del plan)
