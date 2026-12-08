@@ -7,8 +7,8 @@ using Dapper;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Npgsql;
 using Shouldly;
 using Testcontainers.PostgreSql;
@@ -147,8 +147,12 @@ public sealed class Wave1CoreIntegrationTests : IAsyncLifetime
         var payload = parts[1].Replace('-', '+').Replace('_', '/');
         switch (payload.Length % 4)
         {
-            case 2: payload += "=="; break;
-            case 3: payload += "="; break;
+            case 2:
+                payload += "==";
+                break;
+            case 3:
+                payload += "=";
+                break;
         }
 
         return JsonSerializer.Deserialize<JsonElement>(Convert.FromBase64String(payload));
