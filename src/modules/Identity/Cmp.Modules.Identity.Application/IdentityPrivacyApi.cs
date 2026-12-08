@@ -21,8 +21,12 @@ public sealed class IdentityPrivacyApi(
         }
 
         // 1. Destrucción irreversible de la clave individual (Doc 04 §2.2).
-        await userKeyManager.DestroyUserKeysAsync(
-            user.Id.Value, user.EmailKeyId, user.DisplayNameKeyId, ct);
+        // Idempotente: si los key_id ya son NULL (shredding previo), no hay nada que destruir.
+        if (user.EmailKeyId is not null || user.DisplayNameKeyId is not null)
+        {
+            await userKeyManager.DestroyUserKeysAsync(
+                user.Id.Value, user.EmailKeyId ?? string.Empty, user.DisplayNameKeyId ?? string.Empty, ct);
+        }
 
         // 2. Purga de columnas cifradas y factores MFA en el agregado.
         user.ExecuteCryptoShredding(DateTimeOffset.UtcNow);

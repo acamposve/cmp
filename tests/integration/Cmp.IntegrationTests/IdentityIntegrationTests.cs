@@ -127,6 +127,7 @@ public sealed class IdentityIntegrationTests : IAsyncLifetime
 
         var options = new DbContextOptionsBuilder<IdentityDbContext>()
             .UseNpgsql(_appConnectionString)
+            .AddInterceptors(new TenantSessionInterceptor(accessor))
             .Options;
 
         var dbContext = new IdentityDbContext(options, accessor);
@@ -139,8 +140,8 @@ public sealed class IdentityIntegrationTests : IAsyncLifetime
             dbContext,
             encryptor,
             keyManager,
-            new GlobalUserRepository(dbContext),
-            new InvitationRepository(dbContext),
+            new GlobalUserRepository(dbContext, accessor),
+            new InvitationRepository(dbContext, accessor),
             new TestOutboxWriter());
     }
 
@@ -289,7 +290,7 @@ public sealed class IdentityIntegrationTests : IAsyncLifetime
         var user = await RegisterUserAsync(scope, "shred@demo.com");
 
         // Precondición: la PII es descifrable antes del shredding.
-        var key = await scope.KeyManager.GetKeyAsync(user.EmailKeyId);
+        var key = await scope.KeyManager.GetKeyAsync(user.EmailKeyId!);
         System.Text.Encoding.UTF8.GetString(scope.Encryptor.Decrypt(user.EmailCiphertext!, key))
             .ShouldBe("shred@demo.com");
 
@@ -305,9 +306,10 @@ public sealed class IdentityIntegrationTests : IAsyncLifetime
         // UnitOfWorkBehavior del mediador dentro de la misma transacción).
         await SaveAsync(scope);
 
-        // La clave individual fue destruida: la PII es irrecuperable.
-        await Should.ThrowAsync<CryptographicException>(
-            async () => await scope.KeyManager.GetKeyAsync(user.EmailKeyId));
+        // La clave individual fue destruida: los key_id quedan NULL (tumba) y la
+        // PII es irrecuperable por diseño (Doc 04 §2.2).
+        user.EmailKeyId.ShouldBeNull();
+        user.DisplayNameKeyId.ShouldBeNull();
 
         // Las columnas cifradas quedaron purgadas en PostgreSQL real.
         await using var check = new NpgsqlConnection(_appConnectionString);

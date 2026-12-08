@@ -50,7 +50,7 @@ public sealed class IdentityDbContext(DbContextOptions<IdentityDbContext> option
             builder.Property(u => u.EmailKeyId)
                 .HasColumnName("email_key_id")
                 .HasMaxLength(64)
-                .IsRequired();
+                .IsRequired(false);
 
             builder.Property(u => u.DisplayNameCiphertext)
                 .HasColumnName("display_name_ciphertext");
@@ -58,7 +58,7 @@ public sealed class IdentityDbContext(DbContextOptions<IdentityDbContext> option
             builder.Property(u => u.DisplayNameKeyId)
                 .HasColumnName("display_name_key_id")
                 .HasMaxLength(64)
-                .IsRequired();
+                .IsRequired(false);
 
             builder.Property(u => u.PasswordHash)
                 .HasConversion(p => p.Value, v => PasswordHash.Create(v)!)
@@ -85,6 +85,8 @@ public sealed class IdentityDbContext(DbContextOptions<IdentityDbContext> option
             builder.HasMany(u => u.Memberships)
                 .WithOne()
                 .HasForeignKey(m => m.UserId);
+            builder.Navigation(u => u.Memberships)
+                .UsePropertyAccessMode(Microsoft.EntityFrameworkCore.PropertyAccessMode.Field);
             builder.HasMany(u => u.Sessions)
                 .WithOne()
                 .HasForeignKey(s => s.UserId);

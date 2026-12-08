@@ -72,6 +72,6 @@ public sealed class CreateInvitationCommandHandler(
         await invitations.AddAsync(invitation, cancellationToken);
 
         return Result.Success(new InvitationResponse(
-            invitation.Id.Value, invitation.Status.ToString(), invitation.ExpiresAt));
+            invitation.Id.Value, invitation.Status.ToString(), invitation.ExpiresAt, opaque));
     }
 }

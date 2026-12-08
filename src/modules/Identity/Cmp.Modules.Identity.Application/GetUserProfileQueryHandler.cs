@@ -33,7 +33,7 @@ public sealed class GetUserProfileQueryHandler(
         }
 
         // Descifrado en memoria con la clave individual resuelta del Secret Manager.
-        var key = await userKeyManager.GetKeyAsync(user.EmailKeyId, cancellationToken);
+        var key = await userKeyManager.GetKeyAsync(user.EmailKeyId!, cancellationToken);
         var email = System.Text.Encoding.UTF8.GetString(piiEncryptor.Decrypt(user.EmailCiphertext, key));
 
         string? displayName = null;

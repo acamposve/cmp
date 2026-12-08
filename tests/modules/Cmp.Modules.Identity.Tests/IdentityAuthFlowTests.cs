@@ -286,7 +286,7 @@ public class IdentityAuthFlowTests
 
         var handler = new RefreshTokenCommandHandler(
             Substitute.For<IGlobalUserRepository>(), sessions, refreshTokens, tokenService,
-            Substitute.For<IOutboxWriter>(), new FixedTimeClock(Now));
+            Substitute.For<IOutboxWriter>(), Substitute.For<Cmp.BuildingBlocks.Application.IUnitOfWork>(), new FixedTimeClock(Now));
 
         var result = await handler.Handle(new RefreshTokenCommand(opaque), CancellationToken.None);
 

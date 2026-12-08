@@ -12,8 +12,10 @@
     <PackageReference Include="Dapper" />
     <PackageReference Include="Shouldly" />
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="..\..\..\src\api\Cmp.Api\Cmp.Api.csproj" />
     <ProjectReference Include="..\..\..\src\buildingblocks\Cmp.BuildingBlocks.Infrastructure\Cmp.BuildingBlocks.Infrastructure.csproj" />
     <ProjectReference Include="..\..\..\src\buildingblocks\Cmp.BuildingBlocks.EventContracts\Cmp.BuildingBlocks.EventContracts.csproj" />
     <ProjectReference Include="..\..\..\src\modules\Companies\Cmp.Modules.Companies.Domain\Cmp.Modules.Companies.Domain.csproj" />

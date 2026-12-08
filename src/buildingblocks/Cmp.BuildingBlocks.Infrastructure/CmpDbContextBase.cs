@@ -21,7 +21,9 @@ public abstract class CmpDbContextBase(DbContextOptions options, ITenantContextA
 
     protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
     {
-        optionsBuilder.AddInterceptors(new TenantSessionInterceptor(_tenantAccessor));
+        // El TenantSessionInterceptor lo registra el host vía AddDbContext
+        // (singleton compartido con ITenantContextAccessor del scope). Registrarlo
+        // aquí también duplicaría los hooks de transacción/SaveChanges.
         base.OnConfiguring(optionsBuilder);
     }
 
@@ -43,11 +45,11 @@ public abstract class CmpDbContextBase(DbContextOptions options, ITenantContextA
                 var tenantCompanyId = Expression.Property(tenantCompany, nameof(TenantContext.CompanyId));
 
                 // e.CompanyId == tenantAccessor.Current.CompanyId
-                // (conversión al tipo de la propiedad: Guid para entidades multi-tenant,
-                // Guid? para agregados con empresa opcional como Role, Doc 05 §2.1).
+                // (ambos lados elevados a Guid?: cuando el contexto no tiene empresa
+                // —login/registro— la comparación es simplemente false, nunca lanza).
                 var companyMatches = Expression.Equal(
-                    companyIdProperty,
-                    Expression.Convert(tenantCompanyId, companyIdProperty.Type));
+                    Expression.Convert(companyIdProperty, typeof(Guid?)),
+                    tenantCompanyId);
 
                 // || tenantAccessor.Current.IsPlatformAdmin
                 var isPlatformAdmin = Expression.Property(tenantCompany, nameof(TenantContext.IsPlatformAdmin));

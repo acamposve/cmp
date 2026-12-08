@@ -4,17 +4,20 @@ using Cmp.BuildingBlocks.Domain;
 using Cmp.BuildingBlocks.EventContracts;
 using Cmp.BuildingBlocks.Infrastructure;
 using Cmp.Modules.Authorization.Domain;
+using Cmp.Modules.Identity.PublicApi;
 
 namespace Cmp.Modules.Authorization.Application.Handlers;
 
 /// <summary>
-/// Agrega un override de permiso individual (Doc 05 §5.2, §7.5). Valida el techo
+/// Agrega un override de permiso individual (Doc 05 §5.2, §7.5). Valida que la
+/// membresía exista y esté activa en la empresa vía IIdentityApi (W1-T6), el techo
 /// del plan para Allow (un Allow fuera del techo nunca sería efectivo) y emite
 /// UserRoleChanged (OverrideAdded) vía Outbox.
 /// </summary>
 public sealed class AddPermissionOverrideCommandHandler(
     IMembershipPermissionOverrideRepository overrides,
     IContractedCapabilitiesProvider capabilities,
+    IIdentityApi identityApi,
     IOutboxWriter outbox) : ICommandHandler<AddPermissionOverrideCommand, AddPermissionOverrideResponse>
 {
     public async Task<Result<AddPermissionOverrideResponse>> Handle(AddPermissionOverrideCommand command, CancellationToken cancellationToken)
@@ -37,6 +40,14 @@ public sealed class AddPermissionOverrideCommandHandler(
         {
             return Result.Failure<AddPermissionOverrideResponse>(Error.Validation(
                 "override_expires_in_past", "La expiración debe ser futura."));
+        }
+
+        // Pertenencia de la membresía a la empresa activa (Doc 05 §7.5).
+        var membership = await identityApi.GetMembershipStatusAsync(command.UserId, command.CompanyId, cancellationToken);
+        if (membership.MembershipId == Guid.Empty || membership.Status != "Active")
+        {
+            return Result.Failure<AddPermissionOverrideResponse>(Error.Validation(
+                "membership_not_active", "La membresía no pertenece a la empresa o no está activa."));
         }
 
         // Techo del plan: un Allow fuera del techo nunca sería efectivo (invariante 3).

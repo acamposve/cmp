@@ -25,15 +25,42 @@ public static class IdentityEndpoints
         MapSessionEndpoints(app);
         MapJwksEndpoint(app);
 
+        // POST /api/v1/users — registro de usuario global (Doc 04 §2.1).
+        app.MapPost("/api/v1/users", async (RegisterUserRequest request, MediatR.IMediator mediator, CancellationToken ct) =>
+        {
+            var result = await mediator.Send(new RegisterGlobalUserCommand(request.Email, request.DisplayName, request.Password), ct);
+            return result.IsSuccess ? Results.Created($"/api/v1/users/{result.Value}", new { userId = result.Value }) : MapError(result.Error);
+        })
+        .WithName("registerGlobalUser")
+        .AllowAnonymous();
+
         return app;
     }
 
     private static void MapAuthEndpoints(IEndpointRouteBuilder app)
     {
-        var auth = app.MapGroup("/api/v1/auth");
+        // El parámetro ya es el grupo /api/v1/auth (creado en MapIdentityEndpoints):
+        // no se vuelve a anidar el prefijo.
+        var auth = app;
 
-        auth.MapPost("/login", async (LoginRequest request, MediatR.IMediator mediator, CancellationToken ct) =>
+        auth.MapPost("/login", async (
+            LoginRequest request,
+            MediatR.IMediator mediator,
+            ITenantContextAccessor tenantAccessor,
+            IHttpContextAccessor httpContextAccessor,
+            CancellationToken ct) =>
         {
+            // Login global (Doc 04 §6.1): operación sin contexto de empresa. Se
+            // ejecuta con bypass RLS auditado para leer las membresías del usuario
+            // (la validación de estado de empresa ocurre después, por negocio).
+            var correlationId = Guid.TryParse(
+                httpContextAccessor.HttpContext?.Request.Headers["X-Correlation-Id"].ToString(),
+                out var parsed) ? parsed : Guid.CreateVersion7();
+
+            tenantAccessor.SetContext(new TenantContext(
+                CompanyId: null, UserId: null, MembershipId: null,
+                IsPlatformAdmin: true, CorrelationId: correlationId));
+
             var result = await mediator.Send(new LoginCommand(request.Email, request.Password, request.CompanyId), ct);
             return result.IsSuccess ? Results.Ok(result.Value) : MapError(result.Error);
         })
@@ -41,15 +68,47 @@ public static class IdentityEndpoints
         .WithSummary("Autenticación de usuario humano y emisión de tokens (Doc 04 §4.1).")
         .AllowAnonymous();
 
-        auth.MapPost("/select-context", async (SelectContextRequest request, MediatR.IMediator mediator, CancellationToken ct) =>
+        auth.MapPost("/select-context", async (
+            SelectContextRequest request,
+            MediatR.IMediator mediator,
+            ITenantContextAccessor tenantAccessor,
+            IHttpContextAccessor httpContextAccessor,
+            CancellationToken ct) =>
         {
+            // Selección de contexto (Doc 04 §6.2): valida la membresía activa del
+            // usuario en la empresa objetivo; requiere bypass RLS auditado para leer
+            // las membresías del usuario (operación de sesión, no de tenant).
+            var correlationId = Guid.TryParse(
+                httpContextAccessor.HttpContext?.Request.Headers["X-Correlation-Id"].ToString(),
+                out var parsed) ? parsed : Guid.CreateVersion7();
+
+            tenantAccessor.SetContext(new TenantContext(
+                CompanyId: null, UserId: null, MembershipId: null,
+                IsPlatformAdmin: true, CorrelationId: correlationId));
+
             var result = await mediator.Send(new SelectContextCommand(request.SessionId, request.CompanyId), ct);
             return result.IsSuccess ? Results.Ok(result.Value) : MapError(result.Error);
         })
         .WithName("selectContext");
 
-        auth.MapPost("/switch-context", async (SelectContextRequest request, MediatR.IMediator mediator, CancellationToken ct) =>
+        auth.MapPost("/switch-context", async (
+            SelectContextRequest request,
+            MediatR.IMediator mediator,
+            ITenantContextAccessor tenantAccessor,
+            IHttpContextAccessor httpContextAccessor,
+            CancellationToken ct) =>
         {
+            // Cambio de contexto (Doc 04 §6.2): valida la membresía activa del usuario
+            // en la empresa objetivo; requiere bypass RLS auditado para leer las
+            // membresías del usuario (operación de sesión, no de tenant).
+            var correlationId = Guid.TryParse(
+                httpContextAccessor.HttpContext?.Request.Headers["X-Correlation-Id"].ToString(),
+                out var parsed) ? parsed : Guid.CreateVersion7();
+
+            tenantAccessor.SetContext(new TenantContext(
+                CompanyId: null, UserId: null, MembershipId: null,
+                IsPlatformAdmin: true, CorrelationId: correlationId));
+
             var result = await mediator.Send(new SwitchContextCommand(request.SessionId, request.CompanyId), ct);
             return result.IsSuccess ? Results.Ok(result.Value) : MapError(result.Error);
         })
@@ -115,15 +174,48 @@ public static class IdentityEndpoints
     {
         var invitations = app.MapGroup("/api/v1/invitations");
 
-        invitations.MapPost("/", async (CreateInvitationRequest request, MediatR.IMediator mediator, CancellationToken ct) =>
+        invitations.MapPost("/", async (
+            CreateInvitationRequest request,
+            MediatR.IMediator mediator,
+            ITenantContextAccessor tenantAccessor,
+            IHttpContextAccessor httpContextAccessor,
+            CancellationToken ct) =>
         {
+            // Invitación inicial de onboarding (Doc 04 §5.1): si el request no lleva
+            // token contextual de la empresa, se ejecuta con bypass RLS auditado.
+            if (tenantAccessor.Current.CompanyId is null && !tenantAccessor.Current.IsPlatformAdmin)
+            {
+                var correlationId = Guid.TryParse(
+                    httpContextAccessor.HttpContext?.Request.Headers["X-Correlation-Id"].ToString(),
+                    out var parsed) ? parsed : Guid.CreateVersion7();
+
+                tenantAccessor.SetContext(new TenantContext(
+                    CompanyId: request.CompanyId, UserId: null, MembershipId: null,
+                    IsPlatformAdmin: false, CorrelationId: correlationId));
+            }
+
             var result = await mediator.Send(new CreateInvitationCommand(request.CompanyId, request.Email, request.Role), ct);
             return result.IsSuccess ? Results.Created($"/api/v1/invitations/{result.Value.InvitationId}", result.Value) : MapError(result.Error);
         })
         .WithName("createInvitation");
 
-        invitations.MapPost("/accept", async (AcceptInvitationRequest request, MediatR.IMediator mediator, CancellationToken ct) =>
+        invitations.MapPost("/accept", async (
+            AcceptInvitationRequest request,
+            MediatR.IMediator mediator,
+            ITenantContextAccessor tenantAccessor,
+            IHttpContextAccessor httpContextAccessor,
+            CancellationToken ct) =>
         {
+            // Onboarding anónimo (Doc 04 §5.1): el token opaco es la credencial. El
+            // acceso a la invitación requiere bypass RLS auditado con correlation id.
+            var correlationId = Guid.TryParse(
+                httpContextAccessor.HttpContext?.Request.Headers["X-Correlation-Id"].ToString(),
+                out var parsed) ? parsed : Guid.CreateVersion7();
+
+            tenantAccessor.SetContext(new TenantContext(
+                CompanyId: null, UserId: null, MembershipId: null,
+                IsPlatformAdmin: true, CorrelationId: correlationId));
+
             var result = await mediator.Send(new AcceptInvitationCommand(request.Token, request.Password, request.DisplayName), ct);
             return result.IsSuccess ? Results.Ok(result.Value) : MapError(result.Error);
         })
@@ -199,6 +291,8 @@ public sealed record PasswordRecoveryRequest(string Email);
 public sealed record ResetPasswordRequest(string Token, string NewPassword);
 
 public sealed record BreakGlassRequest(string SecretHalf1, string SecretHalf2);
+
+public sealed record RegisterUserRequest(string Email, string DisplayName, string Password);
 
 public sealed record CreateInvitationRequest(Guid CompanyId, string Email, string Role);
 

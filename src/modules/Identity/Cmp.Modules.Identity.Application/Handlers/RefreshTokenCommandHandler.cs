@@ -19,6 +19,7 @@ public sealed class RefreshTokenCommandHandler(
     IRefreshTokenRepository refreshTokens,
     IJwtTokenService tokenService,
     IOutboxWriter outbox,
+    Cmp.BuildingBlocks.Application.IUnitOfWork unitOfWork,
     TimeProvider clock) : ICommandHandler<RefreshTokenCommand, RefreshResponse>
 {
     public async Task<Result<RefreshResponse>> Handle(RefreshTokenCommand command, CancellationToken cancellationToken)
@@ -35,6 +36,8 @@ public sealed class RefreshTokenCommandHandler(
 
         // Detección de robo: un token ya rotado presentado de nuevo revoca TODA
         // la sesión y emite SessionRevoked (HighPriorityRevocation, Doc 04 §3.3).
+        // La revocación se persiste explícitamente: el UnitOfWorkBehavior no
+        // persiste resultados fallidos (Doc 04 §3.3, fail-closed).
         if (stored.RotatedAt is not null)
         {
             var theftUser = await users.GetByIdAsync(stored.UserId, cancellationToken);
@@ -57,6 +60,8 @@ public sealed class RefreshTokenCommandHandler(
                     revokedAt = now,
                     reason = "TokenTheftDetected"
                 })), cancellationToken);
+
+            await unitOfWork.SaveChangesAsync(cancellationToken);
 
             return Result.Failure<RefreshResponse>(Error.Unauthorized("refresh_reuse_detected", "Refresh token reutilizado: sesión revocada."));
         }

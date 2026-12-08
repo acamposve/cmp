@@ -23,13 +23,14 @@ public sealed class GlobalUser : AggregateRoot<UserId>
     /// <summary>Email cifrado AES-256-GCM con la clave individual del usuario.</summary>
     public byte[]? EmailCiphertext { get; private set; }
 
-    /// <summary>Referencia a la clave individual en el Secret Manager (la BD nunca guarda la clave).</summary>
-    public string EmailKeyId { get; private set; } = null!;
+    /// <summary>Referencia a la clave individual en el Secret Manager (la BD nunca guarda la clave).
+    /// NULL tras Crypto-Shredding: la clave fue destruida y es irrecuperable (Doc 04 §2.2).</summary>
+    public string? EmailKeyId { get; private set; }
 
     /// <summary>Nombre visible cifrado AES-256-GCM con la misma clave individual.</summary>
     public byte[]? DisplayNameCiphertext { get; private set; }
 
-    public string DisplayNameKeyId { get; private set; } = null!;
+    public string? DisplayNameKeyId { get; private set; }
 
     /// <summary>Hash Argon2id codificado PHC (Doc 04 §2.3).</summary>
     public PasswordHash PasswordHash { get; private set; } = null!;
@@ -59,8 +60,6 @@ public sealed class GlobalUser : AggregateRoot<UserId>
         : base(default)
     {
         EmailHash = [];
-        EmailKeyId = string.Empty;
-        DisplayNameKeyId = string.Empty;
         PasswordHash = null!;
     }
 
@@ -237,6 +236,8 @@ public sealed class GlobalUser : AggregateRoot<UserId>
 
         EmailCiphertext = null;
         DisplayNameCiphertext = null;
+        EmailKeyId = null;
+        DisplayNameKeyId = null;
         _mfaFactors.Clear();
         CryptoShreddedAt = occurredAtUtc;
 

@@ -162,7 +162,7 @@ public sealed class IdentityDomainTests
         var user = BuildRegisteredUser(encryptor, keyManager, emailHash)!;
 
         // Precondición: la PII es descifrable antes del shredding.
-        var keyBefore = await keyManager.GetKeyAsync(user.EmailKeyId);
+        var keyBefore = await keyManager.GetKeyAsync(user.EmailKeyId!);
         System.Text.Encoding.UTF8.GetString(encryptor.Decrypt(user.EmailCiphertext!, keyBefore))
             .ShouldBe("shred@demo.com");
 
@@ -170,12 +170,13 @@ public sealed class IdentityDomainTests
 
         // Destrucción irreversible de la clave individual (orquestación de
         // aplicación, Doc 04 §2.2) + purga de columnas cifradas en el agregado.
-        await keyManager.DestroyUserKeysAsync(user.Id.Value, user.EmailKeyId, user.DisplayNameKeyId);
+        await keyManager.DestroyUserKeysAsync(user.Id.Value, user.EmailKeyId!, user.DisplayNameKeyId!);
         user.ExecuteCryptoShredding(FixedNow.AddMinutes(1));
 
-        // La clave individual fue destruida: la PII es irrecuperable.
-        await Should.ThrowAsync<CryptographicException>(
-            async () => await keyManager.GetKeyAsync(user.EmailKeyId));
+        // La clave individual fue destruida: los key_id quedan NULL (tumba) y la
+        // PII es irrecuperable por diseño (Doc 04 §2.2).
+        user.EmailKeyId.ShouldBeNull();
+        user.DisplayNameKeyId.ShouldBeNull();
 
         // Columnas cifradas purgadas; email_hash conservado como tumba.
         user.EmailCiphertext.ShouldBeNull();
@@ -242,7 +243,7 @@ public sealed class IdentityDomainTests
 
         user.MfaEnrollmentState.ShouldBe(MfaEnrollmentState.None);
 
-        var key = await keyManager.GetKeyAsync(user.EmailKeyId);
+        var key = await keyManager.GetKeyAsync(user.EmailKeyId!);
         user.EnrollMfaFactor(MfaFactorType.EmailCode, encryptor.Encrypt("123456"u8.ToArray(), key), FixedNow);
         user.MfaEnrollmentState.ShouldBe(MfaEnrollmentState.Partial);
 

@@ -3,6 +3,7 @@ using Cmp.BuildingBlocks.Infrastructure;
 using Cmp.Modules.Authorization.Application;
 using Cmp.Modules.Authorization.Application.Handlers;
 using Cmp.Modules.Authorization.Domain;
+using Cmp.Modules.Identity.PublicApi;
 using NSubstitute;
 using Shouldly;
 using Xunit;
@@ -16,6 +17,17 @@ namespace Cmp.Modules.Authorization.Tests;
 public sealed class AuthorizationHandlerTests
 {
     private static readonly DateTimeOffset Now = new(2026, 12, 8, 12, 0, 0, TimeSpan.Zero);
+
+    /// <summary>IIdentityApi sustituto: la membresía de prueba siempre está activa.</summary>
+    private readonly IIdentityApi identityApi = CreateIdentityApi();
+
+    private static IIdentityApi CreateIdentityApi()
+    {
+        var api = Substitute.For<IIdentityApi>();
+        api.GetMembershipStatusAsync(Arg.Any<Guid>(), Arg.Any<Guid>(), Arg.Any<CancellationToken>())
+            .Returns(new MembershipStatusDto(Guid.NewGuid(), "Active"));
+        return api;
+    }
 
     private static PermissionKey Key(string value) => PermissionKey.Create(value)!;
 
@@ -112,7 +124,7 @@ public sealed class AuthorizationHandlerTests
         roles.GetByIdAsync(role.Id, Arg.Any<CancellationToken>()).Returns(role);
         var outbox = Substitute.For<IOutboxWriter>();
 
-        var handler = new AssignMembershipProductRoleCommandHandler(assignments, roles, outbox);
+        var handler = new AssignMembershipProductRoleCommandHandler(assignments, roles, identityApi, outbox);
         var result = await handler.Handle(
             new AssignMembershipProductRoleCommand(companyId, membershipId, productId, role.Id.Value, Guid.NewGuid()),
             CancellationToken.None);
@@ -138,7 +150,7 @@ public sealed class AuthorizationHandlerTests
         roles.GetByIdAsync(customRole.Id, Arg.Any<CancellationToken>()).Returns(customRole);
         var outbox = Substitute.For<IOutboxWriter>();
 
-        var handler = new AssignMembershipProductRoleCommandHandler(assignments, roles, outbox);
+        var handler = new AssignMembershipProductRoleCommandHandler(assignments, roles, identityApi, outbox);
         var result = await handler.Handle(
             new AssignMembershipProductRoleCommand(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), customRole.Id.Value, Guid.NewGuid()),
             CancellationToken.None);
@@ -157,7 +169,7 @@ public sealed class AuthorizationHandlerTests
         var capabilities = new FixedCapabilities(new HashSet<PermissionKey> { Key("licenses.core.view") });
         var outbox = Substitute.For<IOutboxWriter>();
 
-        var handler = new AddPermissionOverrideCommandHandler(overrides, capabilities, outbox);
+        var handler = new AddPermissionOverrideCommandHandler(overrides, capabilities, identityApi, outbox);
         var result = await handler.Handle(
             new AddPermissionOverrideCommand(
                 Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), "premium.feature.use", "Allow", null, Guid.NewGuid()),
@@ -175,7 +187,7 @@ public sealed class AuthorizationHandlerTests
         var capabilities = new FixedCapabilities(new HashSet<PermissionKey>());
         var outbox = Substitute.For<IOutboxWriter>();
 
-        var handler = new AddPermissionOverrideCommandHandler(overrides, capabilities, outbox);
+        var handler = new AddPermissionOverrideCommandHandler(overrides, capabilities, identityApi, outbox);
         var result = await handler.Handle(
             new AddPermissionOverrideCommand(
                 Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), "premium.feature.use", "Deny", null, Guid.NewGuid()),
@@ -197,7 +209,7 @@ public sealed class AuthorizationHandlerTests
         var capabilities = new FixedCapabilities(new HashSet<PermissionKey>());
         var outbox = Substitute.For<IOutboxWriter>();
 
-        var handler = new AddPermissionOverrideCommandHandler(overrides, capabilities, outbox);
+        var handler = new AddPermissionOverrideCommandHandler(overrides, capabilities, identityApi, outbox);
         var result = await handler.Handle(
             new AddPermissionOverrideCommand(
                 Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), "a.b.c", "Maybe", null, Guid.NewGuid()),
