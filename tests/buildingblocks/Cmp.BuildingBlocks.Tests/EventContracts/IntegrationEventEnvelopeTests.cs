@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Cmp.BuildingBlocks.Contracts;
+using Cmp.BuildingBlocks.Domain;
 using Cmp.BuildingBlocks.EventContracts;
 using Shouldly;
 using Xunit;

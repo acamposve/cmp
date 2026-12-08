@@ -49,6 +49,11 @@ public class DatabaseInvariantsTests
                 // la lectura por empresa la aplica el RLS de PostgreSQL; CompanyId es
                 // un atributo de la entrada, no un discriminador de tenant EF.
                 .Where(t => t.Name != "AuditEntry")
+                // OutboxMessage y WebhookDelivery son tablas GLOBALES del outbox
+                // (Doc 02 §3.6, Doc 10 §4.1): el Worker las consume cross-tenant con
+                // FOR UPDATE SKIP LOCKED y CompanyId (nullable) es solo contexto RLS
+                // de la unidad de trabajo, no discriminador de tenant EF.
+                .Where(t => t.Name is not ("OutboxMessage" or "WebhookDelivery"))
                 .Where(t => t.GetProperty("CompanyId", BindingFlags.Public | BindingFlags.Instance) is not null)
                 .Where(t => !tenantEntityInterface.IsAssignableFrom(t))
                 .Select(t => t.Name)

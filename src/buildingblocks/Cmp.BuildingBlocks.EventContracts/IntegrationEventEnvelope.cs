@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Cmp.BuildingBlocks.Domain;
 
 namespace Cmp.BuildingBlocks.EventContracts;
 

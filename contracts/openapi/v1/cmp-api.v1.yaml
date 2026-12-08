@@ -1260,6 +1260,193 @@ paths:
                 $ref: '#/components/schemas/ChainVerificationResult'
         '403':
           $ref: '#/components/responses/Problem'
+  /api/v1/webhooks/subscriptions:
+    get:
+      tags: [Events]
+      operationId: listWebhookSubscriptions
+      summary: Lista las suscripciones webhook (CMP Admin, Doc 10 §7.2).
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: X-Correlation-Id
+          in: header
+          required: false
+          description: Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3).
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Suscripciones webhook registradas (sin secretos).
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/WebhookSubscription'
+        '403':
+          $ref: '#/components/responses/Problem'
+    post:
+      tags: [Events]
+      operationId: createWebhookSubscription
+      summary: Registra una suscripción webhook; el secreto HMAC se muestra UNA sola vez (Doc 10 §7.2).
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateWebhookSubscriptionRequest'
+      responses:
+        '201':
+          description: Suscripción creada + secreto HMAC (única visualización).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebhookSecretReveal'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+  /api/v1/webhooks/subscriptions/{id}/rotate-secret:
+    post:
+      tags: [Events]
+      operationId: rotateWebhookSecret
+      summary: Rota el secreto HMAC sin downtime (ventana de gracia 24 h, Doc 10 §5.1).
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Nuevo secreto (única visualización).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebhookSecretReveal'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+  /api/v1/webhooks/subscriptions/{id}:
+    delete:
+      tags: [Events]
+      operationId: deactivateWebhookSubscription
+      summary: Desactiva la suscripción (deja de recibir entregas, Doc 10 §7.2).
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Suscripción desactivada.
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+  /api/v1/events/dead-letter:
+    get:
+      tags: [Events]
+      operationId: listDeadLetters
+      summary: Dead Letter abierta (CMP Admin, Doc 10 §5.5).
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Entregas en Dead Letter.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/DeadLetterDelivery'
+        '403':
+          $ref: '#/components/responses/Problem'
+  /api/v1/events/dead-letter/{deliveryId}/reprocess:
+    post:
+      tags: [Events]
+      operationId: reprocessDeadLetter
+      summary: Reprocesa una entrega de Dead Letter conservando el eventId (Doc 10 §5.5).
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: deliveryId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Entrega re-encolada.
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+  /api/v1/events/dead-letter/reprocess-batch:
+    post:
+      tags: [Events]
+      operationId: reprocessDeadLetterBatch
+      summary: Reprocesamiento masivo por eventType (Doc 10 §7.2).
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: eventType
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Lote re-encolado.
+        '403':
+          $ref: '#/components/responses/Problem'
+  /api/v1/sync/digest:
+    get:
+      tags: [Events]
+      operationId: getSyncDigest
+      summary: Sync Digest para reconciliación pull de productos (Doc 10 §6.4, Doc 09 §5).
+      security:
+        - M2mBearerAuth: []
+      parameters:
+        - name: companyId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: fromUtc
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date-time
+        - name: toUtc
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date-time
+      responses:
+        '200':
+          description: Eventos recientes por empresa y rango temporal, sin PII.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SyncDigest'
+        '403':
+          $ref: '#/components/responses/Problem'
 components:
   securitySchemes:
     BearerAuth:
@@ -1860,4 +2047,137 @@ components:
           type: string
           format: date
           nullable: true
+      additionalProperties: false
+    WebhookSubscription:
+      type: object
+      required: [subscriptionId, productId, targetUrl, eventTypesFilter, signingSecretKeyId, isActive, createdAt]
+      properties:
+        subscriptionId:
+          type: string
+          format: uuid
+        productId:
+          type: string
+          format: uuid
+        targetUrl:
+          type: string
+        eventTypesFilter:
+          type: array
+          items:
+            type: string
+        signingSecretKeyId:
+          type: string
+        rotatedSecretKeyId:
+          type: string
+          nullable: true
+        rotatedSecretExpiresAt:
+          type: string
+          format: date-time
+          nullable: true
+        isActive:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+      additionalProperties: false
+    CreateWebhookSubscriptionRequest:
+      type: object
+      required: [productId, targetUrl, eventTypesFilter]
+      properties:
+        productId:
+          type: string
+          format: uuid
+        targetUrl:
+          type: string
+        eventTypesFilter:
+          type: array
+          items:
+            type: string
+      additionalProperties: false
+    WebhookSecretReveal:
+      type: object
+      required: [subscriptionId, signingSecretKeyId, signingSecretPlaintext, createdAtUtc]
+      properties:
+        subscriptionId:
+          type: string
+          format: uuid
+        signingSecretKeyId:
+          type: string
+        signingSecretPlaintext:
+          type: string
+        createdAtUtc:
+          type: string
+          format: date-time
+      additionalProperties: false
+    DeadLetterDelivery:
+      type: object
+      required: [deliveryId, eventId, eventType, subscriptionId, attemptCount, maxAttempts, createdAt]
+      properties:
+        deliveryId:
+          type: string
+          format: uuid
+        eventId:
+          type: string
+          format: uuid
+        eventType:
+          type: string
+        subscriptionId:
+          type: string
+          format: uuid
+        attemptCount:
+          type: integer
+        maxAttempts:
+          type: integer
+        lastHttpStatus:
+          type: integer
+          nullable: true
+        lastErrorCode:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+      additionalProperties: false
+    SyncDigest:
+      type: object
+      required: [companyId, fromUtc, toUtc, events]
+      properties:
+        companyId:
+          type: string
+          format: uuid
+          nullable: true
+        fromUtc:
+          type: string
+          format: date-time
+        toUtc:
+          type: string
+          format: date-time
+        events:
+          type: array
+          items:
+            $ref: '#/components/schemas/SyncDigestEvent'
+      additionalProperties: false
+    SyncDigestEvent:
+      type: object
+      required: [eventId, eventType, occurredAt, schemaVersion, status]
+      properties:
+        eventId:
+          type: string
+          format: uuid
+        eventType:
+          type: string
+        occurredAt:
+          type: string
+          format: date-time
+        companyId:
+          type: string
+          format: uuid
+          nullable: true
+        productId:
+          type: string
+          format: uuid
+          nullable: true
+        schemaVersion:
+          type: string
+        status:
+          type: string
       additionalProperties: false
