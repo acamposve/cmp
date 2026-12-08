@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cmp.example.com/schemas/events/v1/LicenseSuspended.v1.json",
+  "title": "LicenseSuspended payload v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["companyId", "licenseId", "moduleId", "suspendedAt", "reason"],
+  "properties": {
+    "companyId": { "type": "string", "format": "uuid" },
+    "licenseId": { "type": "string", "format": "uuid" },
+    "moduleId": { "type": "string", "format": "uuid" },
+    "suspendedAt": { "type": "string", "format": "date-time" },
+    "reason": { "type": "string", "enum": ["DelinquencyGraceExpired", "CompanySuspension", "InvoiceVoidedCoverageGap", "CommercialRetirement", "AdministrativeRevocation"] }
+  }
+}

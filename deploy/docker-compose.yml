@@ -1,0 +1,65 @@
+# Entorno local de CMP (Doc 15 §3, Doc 17 §3.1).
+# Uso: cp .env.example .env  &&  docker compose -f deploy/docker-compose.yml up -d
+# Sin secretos reales: este compose es solo para desarrollo local.
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: cmp-postgres
+    environment:
+      POSTGRES_USER: cmp_admin
+      POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:-cmp_local_dev}
+      POSTGRES_DB: cmp
+    ports:
+      - "5432:5432"
+    volumes:
+      - cmp_pgdata:/var/lib/postgresql/data
+      - ../scripts/init-db-roles.sql:/docker-entrypoint-initdb.d/01-init-db-roles.sql:ro
+      - ../scripts/seed-dev.sql:/docker-entrypoint-initdb.d/02-seed-dev.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U cmp_admin -d cmp"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  minio:
+    image: minio/minio:latest
+    container_name: cmp-minio
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-cmp_minio_admin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-cmp_local_dev_minio}
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - cmp_miniodata:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:latest
+    container_name: cmp-otel-collector
+    command: ["--config=/etc/otel/config.yaml"]
+    ports:
+      - "4317:4317"   # OTLP gRPC
+      - "4318:4318"   # OTLP HTTP
+    volumes:
+      - ./otel-collector-config.yaml:/etc/otel/config.yaml:ro
+    depends_on:
+      - jaeger
+
+  jaeger:
+    image: jaegertracing/all-in-one:latest
+    container_name: cmp-jaeger
+    environment:
+      COLLECTOR_OTLP_ENABLED: "true"
+    ports:
+      - "16686:16686" # UI de Jaeger
+      - "14268:14268"
+
+volumes:
+  cmp_pgdata:
+  cmp_miniodata:

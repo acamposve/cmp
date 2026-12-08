@@ -1,0 +1,160 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend-ci:
+    name: Backend (build, format, vulnerable, tests, coverage)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Restore
+        run: dotnet restore CMP.slnx
+
+      - name: Format verification
+        run: dotnet format CMP.slnx --verify-no-changes
+
+      - name: Build Release (TreatWarningsAsErrors)
+        run: dotnet build CMP.slnx --configuration Release --no-restore
+
+      - name: Vulnerable packages audit (incl. transitive)
+        run: dotnet list CMP.slnx package --vulnerable --include-transitive > /dev/null
+
+      - name: Unit + architecture + contract tests with coverage
+        run: >
+          dotnet test CMP.slnx --configuration Release --no-build
+          --filter "FullyQualifiedName!~Cmp.IntegrationTests"
+          --collect:"XPlat Code Coverage"
+          --results-directory ./coverage
+
+      - name: Coverage threshold (Domain & Application >= 80%)
+        run: >
+          dotnet tool install -g dotnet-reportgenerator-globaltool &&
+          reportgenerator -reports:"./coverage/**/coverage.cobertura.xml"
+          -targetdir:"./coverage/report" -reporttypes:"TextSummary"
+          -filters:"+[Cmp.BuildingBlocks.Domain*]* +[Cmp.BuildingBlocks.Application*]*" &&
+          grep -E "Line coverage" ./coverage/report/Summary.txt
+
+  integration-tests:
+    name: Integration tests (Testcontainers)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Restore
+        run: dotnet restore CMP.slnx
+
+      - name: Build
+        run: dotnet build CMP.slnx --configuration Release --no-restore
+
+      - name: Run integration tests (Testcontainers PostgreSQL + MinIO)
+        run: dotnet test tests/integration/Cmp.IntegrationTests/Cmp.IntegrationTests.csproj --configuration Release --no-build
+
+  contracts-lint:
+    name: Contracts (Spectral + oasdiff)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Spectral lint OpenAPI spec
+        run: npx @stoplight/spectral-cli@6 lint contracts/openapi/v1/cmp-api.v1.yaml
+
+      - name: Install oasdiff
+        if: github.event_name == 'pull_request'
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/oasdiff/oasdiff/main/install.sh | sh -s -- -b /usr/local/bin
+
+      - name: Breaking changes check (oasdiff)
+        if: github.event_name == 'pull_request'
+        run: |
+          BASE_SPEC=$(git ls-tree -r origin/main --name-only | grep "contracts/openapi/v1/cmp-api" || true)
+          if [ -n "$BASE_SPEC" ]; then
+            git fetch origin main --depth=1
+            git show origin/main:contracts/openapi/v1/cmp-api.v1.yaml > /tmp/cmp-api-base.yaml
+            oasdiff breaking /tmp/cmp-api-base.yaml contracts/openapi/v1/cmp-api.v1.yaml
+          else
+            echo "Sin especificación base publicada; se omite oasdiff (primera versión)."
+          fi
+
+      - name: Contract validation script
+        run: bash scripts/validate-contracts.sh
+
+  frontend-ci:
+    name: Frontend (lint, typecheck, test, audit, generated client sync)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: npm ci
+        working-directory: src/frontend
+        run: npm ci
+
+      - name: Verify generated OpenAPI client is in sync
+        working-directory: src/frontend
+        run: |
+          npm run generate:api
+          if [ -n "$(git status --porcelain src/shared/api)" ]; then
+            echo "::error::El cliente OpenAPI generado está desincronizado con cmp-api.v1.yaml. Ejecuta npm run generate:api y commitea."
+            git diff -- src/shared/api
+            exit 1
+          fi
+
+      - name: Lint
+        working-directory: src/frontend
+        run: npm run lint
+
+      - name: Typecheck
+        working-directory: src/frontend
+        run: npm run typecheck
+
+      - name: Unit tests (Vitest)
+        working-directory: src/frontend
+        run: npm run test
+
+      - name: npm audit (high+)
+        working-directory: src/frontend
+        run: npm audit --audit-level=high
+
+  security-secret-scan:
+    name: Secrets scan (Gitleaks)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Gitleaks
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -1,0 +1,107 @@
+# Central Management Platform (CMP) — Tracker Maestro de Implementación
+
+**Base Normativa:** `constitution.md` v0.2.1 | Documentos de Arquitectura `01` al `17`  
+**Playbook:** `docs/implementation/00-implementation-playbook.md`  
+**Última actualización:** 07/12/2026
+
+---
+
+## Resumen de Progreso Global
+
+| Wave | Fase / Dominio | Tareas Totales | Completadas | Estado |
+| :--- | :--- | :---: | :---: | :--- |
+| **Wave 0** | Cimientos, BuildingBlocks y Contratos Base | 6 | 6 | Completada |
+| **Wave 1** | Núcleo: Companies, Identity & Authorization | 6 | 6 | **Completada (100 %)** |
+| **Wave 2** | Transversales: Audit, Events & Documents | 6 | 1 | En progreso |
+| **Wave 3** | Comercial: Products, Subscriptions, Billing & Integrations | 8 | 0 | Pendiente |
+| **Wave 4** | Cumplimiento, Operación, Frontend & Staging | 8 | 0 | Pendiente |
+| **TOTAL** | **Proyecto CMP v1.0** | **34** | **13** | **38 %** |
+
+---
+
+## Wave 0 — Cimientos del Monorepo, BuildingBlocks y Contratos Base
+
+*Objetivo:* Establecer la estructura física del monorepo, paquetes compartidos, interceptor transaccional RLS, infraestructura local y contratos raíz.
+
+| ID | Tarea | Spec Ref. | Criterio de Terminación (DoD) | Estado |
+| :--- | :--- | :--- | :--- | :---: |
+| **W0-T1** | **Scaffolding del Monorepo y Solución .NET 10** | Doc 01 §3 | Árbol de directorios completo (`/src`, `/contracts`, `/docs`, `/tests`, `/deploy`, `/scripts`), `Directory.Build.props`, `Directory.Packages.props`, `.editorconfig` y proyectos vacíos de los 16 módulos + `Cmp.Api` + `Cmp.Worker`. | [x] |
+| **W0-T2** | **BuildingBlocks Core (`Domain`, `Application`, `Contracts`)** | Doc 01 §3.2, §4 | `AggregateRoot`, `Entity`, `ValueObject`, `IDomainEvent`, `Result`, generador `UUID v7`, `TimeProvider` UTC, behaviors de mediador (validación, logging sanitizado, unidad de trabajo). | [x] |
+| **W0-T3** | **BuildingBlocks Infrastructure (RLS Interceptor & OTel)** | Doc 01 §5.4, Doc 15 §4 | `TenantSessionInterceptor` (`DbTransactionInterceptor` con `set_config` parametrizado), `CmpDbContextBase`, `TenantDbConnectionFactory`, configuración OpenTelemetry (métricas, logs JSON sanitizados, trazas `X-Correlation-Id`). | [x] |
+| **W0-T4** | **Suite `Cmp.ArchitectureTests` (`NetArchTest`)** | Doc 01 §4.5, Doc 17 §2.1 | Pruebas de frontera entre los 16 módulos, aislamiento de capas, prohibición de `BYTEA`, prohibición de campos monetarios y verificación de `ITenantEntity`. | [x] |
+| **W0-T5** | **Contratos Raíz OpenAPI, JSON Schema y ADRs** | Doc 01 §6, Doc 09 §6, Doc 10 §2 | `contracts/openapi/v1/cmp-api.v1.yaml` (RFC 9457, auth schemes), `contracts/events/v1/envelope.v1.json`, `scripts/validate-contracts.sh` y ADRs `0000` al `0009`. | [x] |
+| **W0-T6** | **Entorno Local (`docker-compose`) y Pipeline CI Base** | Doc 15, Doc 17 §3-4 | `deploy/compose/docker-compose.yml` (PostgreSQL 17, MinIO, OTel Collector), roles SQL (`cmp_app`, `cmp_worker`, `cmp_admin_bypass`, `cmp_migrator`) y workflow CI de PR. | [x] |
+
+---
+
+## Wave 1 — Núcleo de Aislamiento, Identidad y Autorización
+
+*Objetivo:* Habilitar empresas multi-tenant con RLS real, identidad global con Crypto-Shredding, MFA, sesiones y motor de permisos efectivos.
+
+| ID | Tarea | Spec Ref. | Criterio de Terminación (DoD) | Estado |
+| :--- | :--- | :--- | :--- | :---: |
+| **W1-T1** | **Módulo `Companies` (Dominio, App y Persistencia RLS)** | Doc 02 §3.1, Doc 03 §2-3 | Entidad `Company`, Value Objects (`TaxIdentification`, `CountryCode`, `PhoneE164`, etc.), máquina de estados (`Active`, `Suspended`, `Deactivated`), `ICompaniesApi`, esquema `cmp_companies` y pruebas `U1–U10`. | [x] |
+| **W1-T2** | **Endpoints `Companies` y Pruebas de Aislamiento RLS** | Doc 03 §4-5 | `MapCompaniesEndpoints` (`/api/v1/companies`), bypass auditado de `CMP Admin`, 404 anti-enumeración y pruebas Testcontainers `I1–I15` verificando las 5 capas de aislamiento. | [x] |
+| **W1-T3** | **Módulo `Identity` Core (GlobalUser, Criptografía y MFA)** | Doc 02 §3.2, Doc 04 §2-3 | `GlobalUser`, `CompanyMembership`, `UserSession`, `RefreshToken`, `UserMfaFactor`, hashing Argon2id, cifrado PII AES-256-GCM con claves individuales + HMAC pepper, `IIdentityApi`. | [x] |
+| **W1-T4** | **Flujos de Autenticación, JWT ES256, JWKS y Break-Glass** | Doc 04 §3-6 | Endpoints `/api/v1/auth/*`, `/invitations/*`, `/sessions/*`, firma ES256 con `kid` + `/.well-known/jwks.json`, `switch-context`, detección de robo de refresh token, cuenta break-glass y pruebas `U1–U12`, `I1–I15`. | [x] |
+| **W1-T5** | **Módulo `Authorization` (Algoritmo EffectivePermissionResolver)** | Doc 02 §3.9bis, Doc 05 §2-3 | `Role` (estándar/personalizado), `MembershipProductRole`, `MembershipPermissionOverride`, algoritmo formal con *Deny-overrides*, expiración automática y techo de plan, separación `cmp-platform`, `IAuthorizationApi`. | [x] |
+| **W1-T6** | **Cierre de Wave 1: Integración End-to-End del Núcleo** | Doc 03/04/05, playbook W1-T6 | Cableado inter-módulo real en `Cmp.Api` (JWT ES256 + JWKS, middleware de tenant, RFC 9457 + `X-Correlation-Id`), suite E2E `Wave1CoreIntegrationTests` (6 flujos HTTP + PostgreSQL 17 real) y verificación completa 0 warnings / 0 errors. | [x] |
+
+---
+
+## Wave 2 — Infraestructura Transversal (Auditoría, Eventos y Documentos)
+
+*Objetivo:* Garantizar trazabilidad criptográfica inmutable, bus de eventos resiliente con webhooks HMAC y gestión documental PDF en S3/MinIO.
+
+| ID | Tarea | Spec Ref. | Criterio de Terminación (DoD) | Estado |
+| :--- | :--- | :--- | :--- | :---: |
+| **W2-T1** | **Módulo `Audit` (Hash Chaining, Particiones y Sanitizador)** | Doc 02 §3.8, Doc 11 §2-4 | `AuditEntry`, `AuditChain` (génesis + SHA-256 canónico), particionamiento mensual `PARTITION BY RANGE (occurred_at)`, `pg_advisory_xact_lock`, triggers anti-mutación, `AuditPayloadSanitizer` *fail-closed*, `IAuditRecorder`. | [x] |
+| **W2-T2** | **Verificación de Cadena, Retención y Endpoints `Audit`** | Doc 11 §4.3, §5-6 | `AuditChainVerificationJob`, `AuditPartitionManager` (`DETACH PARTITION` + checkpoints), script `verify-audit-chain.ps1`, auto-auditoría de consultas/exportaciones y pruebas `U1–U12`, `I1–I20`. | [ ] |
+| **W2-T3** | **Módulo `Events` (Transactional Outbox y Worker Poller)** | Doc 02 §3.7, Doc 10 §2-4 | `IOutboxWriter`, `OutboxPoller` con `FOR UPDATE SKIP LOCKED` y orden prioritario `HighPriorityRevocation`, `OutboxRecoverySweeper`, abstracción `IEventPublisher`/`IEventBus` y 11 JSON Schemas v1. | [ ] |
+| **W2-T4** | **Webhooks HMAC-SHA256, Push Revocation y Dead Letter** | Doc 10 §5-7 | `WebhookDispatcher` con *fan-out* multi-endpoint, firma HMAC con anti-replay ±5 min, backoff exponencial con jitter, clasificación errores transitorios vs. permanentes, Dead Letter y pruebas `U1–U15`, `I1–I20`. | [ ] |
+| **W2-T5** | **Módulo `Documents` (`IDocumentStorage` y Pipeline PDF)** | Doc 02 §3.9, Doc 12 §2-3 | `DocumentMetadata` (cero `BYTEA`), `MinIoDocumentStorage` / `S3DocumentStorage`, `StorageKey` aislado por tenant, `PdfValidationPipeline` en streaming (≤ 10 MB, firma `%PDF-`, `%%EOF`, bloqueo `/JS`/`/OpenAction`, SHA-256). | [ ] |
+| **W2-T6** | **Proxy PDF Seguro, Cuotas y Conservación Permanente** | Doc 12 §4-5 | Endpoints `/content`, `/download`, `/archive`, `/physical-delete` (solo `CMP Admin Full` + step-up MFA), inmunidad de `InvoiceOriginal`, `DocumentIntegrityReconciliationJob` y pruebas `U1–U13`, `I1–I26`. | [ ] |
+
+---
+
+## Wave 3 — Motor Comercial, Suscripciones, Facturación e Integraciones
+
+*Objetivo:* Implementar el catálogo comercial, el ciclo de vida de suscripciones/licencias, las facturas externas con motor de mora y la API M2M/Sync Digest.
+
+| ID | Tarea | Spec Ref. | Criterio de Terminación (DoD) | Estado |
+| :--- | :--- | :--- | :--- | :---: |
+| **W3-T1** | **Módulos `Products` y `Modules` (Catálogo y Retiro)** | Doc 02 §3.3, Doc 06 §2-5 | Agregados `Product` y `Module` (UUID v7, sin versiones técnicas ni infraestructura), retiro comercial irreversible respetando derechos adquiridos, flujo de aprobación de capacidades por `CMP Admin Full`, `IProductsApi`, `IModulesApi`, pruebas `U1–U10`, `I1–I15`. | [ ] |
+| **W3-T2** | **Módulo `Subscriptions` (Ciclo Mensual y Solicitudes)** | Doc 02 §3.4, Doc 07 §2-4 | Agregado `Subscription`, `ModuleRequest` (`cmp_subscriptions.module_requests`), `AnniversaryCalculator` en Zona Horaria Comercial Oficial, flujo de 7 pasos de solicitud de módulos, `ISubscriptionsApi`. | [ ] |
+| **W3-T3** | **Módulo `Licenses` y *Signed License Leases* (72h)** | Doc 02 §3.6, Doc 07 §2, §5-6 | Agregado `License`, job diario de renovaciones anticipadas (15 días) y períodos de gracia, emisión y firma JWS ES256 de `SignedLicenseLease` (72 h) con $\min(\text{lease.expires\_at}, \text{license.coverage\_end\_at})$, pruebas `U1–U12`, `I1–I17`. | [ ] |
+| **W3-T4** | **Módulo `BillingDocuments` (Facturas Externas y Cobertura)** | Doc 02 §3.5, Doc 08 §2-4 | Agregados `Invoice` (cero importes), `InvoiceItem` (períodos `[start, end)`), `InvoiceReplacement`, inmutabilidad, anulación de `Paid` exclusiva de `CMP Admin Full` + step-up MFA, `CoverageGapDetector` (solo facturas `Paid` sustentan cobertura). | [ ] |
+| **W3-T5** | **Motor de Estado Comercial y Política de Mora** | Doc 08 §5-7 | `CommercialStatusEngine` (`En mora > Pendiente > Al día > Sin actividad`), umbral 1 vs. 2+ facturas vencidas, eventos `CompanyDelinquencyThresholdExceeded` / `Regularized`, reactivación automática sin extensión gratuita y pruebas `U1–U18`, `I1–I16`. | [ ] |
+| **W3-T6** | **Módulo `Integrations` (Credenciales M2M y Rotación)** | Doc 02 §3.9ter, Doc 09 §2-4 | `M2mCredential` con `ClientId` estable y coexistencia de hasta 2 secretos activos (`SecretHash` + `RotatedSecretHash` HMAC-SHA256 con pepper), `CredentialRotationSweeper`, validación dual (Modo 3) y `CapabilityEnforcementMiddleware`. | [ ] |
+| **W3-T7** | **Endpoint `Sync Digest` y Gobernanza RFC 9457** | Doc 09 §5-6 | `GET /api/v1/companies/{id}/sync-digest` (hash SHA-256 canónico + `ETag`/`304 Not Modified`), manejador global de errores RFC 9457 (`application/problem+json`) con `X-Correlation-Id` y pruebas `U1–U13`, `I1–I20`. | [ ] |
+| **W3-T8** | **Contratos OpenAPI Completos de Waves 1–3** | Doc 09 §6.1, Doc 17 §2.1 | `cmp-api.v1.yaml` completo con todos los endpoints de backend documentados, validado con `Spectral` + `oasdiff` y cliente TypeScript regenerado. | [ ] |
+
+---
+
+## Wave 4 — Cumplimiento, Operación, Frontend SPA y Despliegue
+
+*Objetivo:* Completar privacidad/GDPR, incidentes de seguridad, notificaciones/dashboard, el frontend administrativo en React y la validación en Staging.
+
+| ID | Tarea | Spec Ref. | Criterio de Terminación (DoD) | Estado |
+| :--- | :--- | :--- | :--- | :---: |
+| **W4-T1** | **Módulo `Privacy` (Consentimientos y Solicitudes ARCO/GDPR)** | Doc 13 §2-3, §5 | `ConsentRecord` con historial append-only `consent_transitions`, `DataSubjectRequest` con SLA (`PrivacySlaJob`), política RLS dual (titular vs. `Company Administrator` vs. `Privacy Administrator`), `IPrivacyApi`. | [ ] |
+| **W4-T2** | **Orquestación de Crypto-Shredding y Bloqueos Legales** | Doc 13 §4-5 | Ejecución de `Erasure`/`Anonymization` coordinada con `Identity`, validación de bloqueos legales previos, verificación de irrecuperabilidad en respaldos y pruebas `U1–U10`, `I1–I24`. | [ ] |
+| **W4-T3** | **Módulo `SecurityIncidents` y Detección de Anomalías** | Doc 14 §2-5 | `SecurityIncident` con timeline append-only, distinción formal frente a `dead_letter_messages`, pipeline de detección de anomalías con contención acotada (sin suspender empresas), retención 90d logs / permanente incidentes, pruebas `U1–U10`, `I1–I24`. | [ ] |
+| **W4-T4** | **Módulos `Notifications` y `Administration` (Dashboard)** | Doc 15 §5-6 | Notificaciones transaccionales críticas obligatorias a todos los `Company Administrators` activos vía Outbox, preferencias operativas de `CMP Admin`, dashboard de solo lectura (contadores enteros, cero importes) y pruebas `U1–U10`, `I1–I26`. | [ ] |
+| **W4-T5** | **Frontend Base (Sesión Segura, Regionalización y Portales)** | Doc 16 §2-4 | App React + TS, cliente OpenAPI generado, Access Token solo en memoria + cookie Refresh HttpOnly con defensa CSRF, formateadores `DD/MM/YYYY`, `1.234,56`, español exclusivo, layouts `Portal de Plataforma` y `Portal de Empresa`. | [ ] |
+| **W4-T6** | **Frontend Vistas de Negocio, Visualizador PDF y Permisos** | Doc 16 §3.2-3.3, §4.3, §5 | Flujos UI de login multi-empresa, `switch-context`, step-up MFA, visualizador PDF integrado bajo CSP estricta, vistas de empresas/facturas/licencias/auditoría/privacidad/dashboard y pruebas unitarias `U1–U12`. | [ ] |
+| **W4-T7** | **Suite E2E Playwright y Puertas de Calidad CI/CD** | Doc 16 §5.2, Doc 17 §2, §4 | Pruebas E2E `E2E-1` a `E2E-15` en verde, pipeline completo en GitHub Actions (cobertura ≥ 80 %, Roslyn, Trivy, licencias, Gitleaks), despliegue automático a `Development`. | [ ] |
+| **W4-T8** | **Validación en `Staging`, Prueba de Restauración y Go-Live** | Doc 15 §3.2, Doc 17 §3-5 | Despliegue en `Staging`, migraciones *expand-and-contract* con `cmp_migrator`, ejecución de prueba de restauración PITR (verificando cadena de auditoría y Crypto-Shredding) y aprobación final para `Production`. | [ ] |
+
+---
+
+## Registro de Decisiones y Desviaciones Durante Implementación
+
+*(Cualquier ajuste técnico menor detectado durante la codificación se registra aquí; los cambios arquitectónicos, de seguridad o reglas de negocio requieren ADR formal en `docs/adr/` y aprobación explícita del propietario según `constitution.md` §21.4).*
+
+| Fecha | Tarea | Descripción del hallazgo / ajuste | ADR / Aprobación |
+| :--- | :--- | :--- | :--- |
+| — | — | — | — |

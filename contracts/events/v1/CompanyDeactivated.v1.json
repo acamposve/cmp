@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cmp.example.com/schemas/events/v1/CompanyDeactivated.v1.json",
+  "title": "CompanyDeactivated payload v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["companyId", "deactivatedAt", "reason"],
+  "properties": {
+    "companyId": { "type": "string", "format": "uuid" },
+    "deactivatedAt": { "type": "string", "format": "date-time" },
+    "reason": { "type": "string", "description": "Motivo administrativo (sin PII)." }
+  }
+}

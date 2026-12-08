@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <ExcludeByFile>**/obj/**</ExcludeByFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <PackageReference Include="Testcontainers.PostgreSql" />
+    <PackageReference Include="coverlet.collector" />
+    <PackageReference Include="Dapper" />
+    <PackageReference Include="Shouldly" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\src\api\Cmp.Api\Cmp.Api.csproj" />
+    <ProjectReference Include="..\..\..\src\buildingblocks\Cmp.BuildingBlocks.Infrastructure\Cmp.BuildingBlocks.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\..\src\buildingblocks\Cmp.BuildingBlocks.EventContracts\Cmp.BuildingBlocks.EventContracts.csproj" />
+    <ProjectReference Include="..\..\..\src\modules\Companies\Cmp.Modules.Companies.Domain\Cmp.Modules.Companies.Domain.csproj" />
+    <ProjectReference Include="..\..\..\src\modules\Identity\Cmp.Modules.Identity.Application\Cmp.Modules.Identity.Application.csproj" />
+    <ProjectReference Include="..\..\..\src\modules\Identity\Cmp.Modules.Identity.Domain\Cmp.Modules.Identity.Domain.csproj" />
+    <ProjectReference Include="..\..\..\src\modules\Identity\Cmp.Modules.Identity.Infrastructure\Cmp.Modules.Identity.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\..\src\modules\Authorization\Cmp.Modules.Authorization.Application\Cmp.Modules.Authorization.Application.csproj" />
+    <ProjectReference Include="..\..\..\src\modules\Authorization\Cmp.Modules.Authorization.Domain\Cmp.Modules.Authorization.Domain.csproj" />
+    <ProjectReference Include="..\..\..\src\modules\Authorization\Cmp.Modules.Authorization.Infrastructure\Cmp.Modules.Authorization.Infrastructure.csproj" />
+  </ItemGroup>
+</Project>

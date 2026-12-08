@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <PackageReference Include="MediatR" />
+    <PackageReference Include="FluentValidation" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Cmp.Modules.Integrations.Domain\Cmp.Modules.Integrations.Domain.csproj" />
+    <ProjectReference Include="..\..\..\buildingblocks\Cmp.BuildingBlocks.Application\Cmp.BuildingBlocks.Application.csproj" />
+    <ProjectReference Include="..\..\..\buildingblocks\Cmp.BuildingBlocks.Contracts\Cmp.BuildingBlocks.Contracts.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,1863 @@
+openapi: 3.1.0
+info:
+  title: CMP — Central Management Platform API
+  version: 1.2.0
+  description: |
+    API raíz de CMP bajo /api/v1/ (constitution.md v0.2.1, Doc 09). Contrato escrito a mano:
+    el código lo implementa y Cmp.ContractTests verifica la conformidad bidireccional
+    (Doc 01 §6.2). Cambios incompatibles exigen nueva versión (/api/v2/).
+  contact:
+    name: CMP Platform Team
+servers:
+  - url: https://api.cmp.example.com
+    description: Producción
+  - url: https://staging-api.cmp.example.com
+    description: Staging
+  - url: http://localhost:8080
+    description: Desarrollo local
+tags:
+  - name: Health
+    description: Sondas de vida y preparación (Doc 15 §5).
+  - name: Auth
+    description: Operaciones de autenticación base (Doc 04 §4).
+  - name: Administration
+    description: Administración de la plataforma CMP.
+  - name: Audit
+    description: Auditoría inmutable y consultas de trazabilidad.
+  - name: Authorization
+    description: Roles, permisos efectivos y autorizaciones.
+  - name: BillingDocuments
+    description: Registro de facturas externas y documentos asociados; sin importes.
+  - name: Companies
+    description: Empresas y su ciclo de vida.
+  - name: Documents
+    description: Metadatos y acceso seguro a documentos en Object Storage.
+  - name: Events
+    description: Outbox, eventos y entregas de integración.
+  - name: Identity
+    description: Identidad global, membresías, sesiones y autenticación.
+  - name: Integrations
+    description: Credenciales M2M, capacidades e integración con productos.
+  - name: Licenses
+    description: Licencias y leases firmados.
+  - name: Modules
+    description: Catálogo y ciclo de vida de módulos.
+  - name: Notifications
+    description: Notificaciones operativas.
+  - name: Privacy
+    description: Consentimientos y solicitudes de privacidad.
+  - name: Products
+    description: Catálogo y ciclo de vida de productos.
+  - name: SecurityIncidents
+    description: Incidentes y operaciones de respuesta de seguridad.
+  - name: Subscriptions
+    description: Suscripciones y renovaciones.
+security:
+  - BearerAuth: []
+paths:
+  /health/live:
+    get:
+      tags: [Health]
+      operationId: getHealthLive
+      summary: Sonda de vida (liveness).
+      security: []
+      responses:
+        '200':
+          description: El proceso está vivo.
+          headers:
+            X-Correlation-Id:
+              description: Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3).
+              schema:
+                type: string
+                format: uuid
+        '503':
+          $ref: '#/components/responses/Problem'
+  /health/ready:
+    get:
+      tags: [Health]
+      operationId: getHealthReady
+      summary: "Sonda de preparación (readiness: BD, Object Storage, OTel)."
+      security: []
+      responses:
+        '200':
+          description: El servicio está listo para recibir tráfico.
+          headers:
+            X-Correlation-Id:
+              description: Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3).
+              schema:
+                type: string
+                format: uuid
+        '503':
+          $ref: '#/components/responses/Problem'
+  /api/v1/auth/login:
+    post:
+      tags: [Identity, Auth]
+      operationId: login
+      summary: Autenticación de usuario humano y emisión de tokens (Doc 04 §4.1).
+      description: |
+        Autentica credenciales del Principal de Identidad Global y emite un par
+        access token contextual (JWT 5–15 min) + refresh token. El access token
+        incluye sub, company_id, membership_id, role, amr y jti.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: Tokens emitidos.
+          headers:
+            X-Correlation-Id:
+              description: Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3).
+              schema:
+                type: string
+                format: uuid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthTokensResponse'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '429':
+          $ref: '#/components/responses/Problem'
+  /api/v1/auth/select-context:
+    post:
+      tags: [Identity, Auth]
+      operationId: selectContext
+      summary: Selección de contexto de empresa (Doc 04 §4.2).
+      description: |
+        Con la sesión base global activa, el usuario elige la empresa de trabajo;
+        se emite un access token contextual con company_id y membership_id.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SelectContextRequest'
+      responses:
+        '200':
+          description: Access token contextual emitido.
+          headers:
+            X-Correlation-Id:
+              description: Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3).
+              schema:
+                type: string
+                format: uuid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthTokensResponse'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+  /api/v1/auth/switch-context:
+    post:
+      tags: [Identity, Auth]
+      operationId: switchContext
+      summary: Cambio de contexto de empresa sin reautenticación (Doc 04 §4.2).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SelectContextRequest'
+      responses:
+        '200':
+          description: Nuevo access token contextual emitido.
+          headers:
+            X-Correlation-Id:
+              description: Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3).
+              schema:
+                type: string
+                format: uuid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthTokensResponse'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+  /api/v1/auth/refresh:
+    post:
+      tags: [Identity, Auth]
+      operationId: refreshToken
+      summary: Rotación de refresh token (Doc 04 §2.3).
+      description: |
+        Intercambia un refresh token válido por un nuevo par de tokens.
+        Rotación con detección de reuso: un refresh token ya consumido revoca la familia.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefreshRequest'
+      responses:
+        '200':
+          description: Nuevo par de tokens.
+          headers:
+            X-Correlation-Id:
+              description: Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3).
+              schema:
+                type: string
+                format: uuid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthTokensResponse'
+        '401':
+          $ref: '#/components/responses/Problem'
+  /api/v1/auth/logout:
+    post:
+      tags: [Identity, Auth]
+      operationId: logout
+      summary: Cierre de sesión y revocación de tokens (Doc 04 §3.3).
+      description: Revoca la sesión base y emite SessionRevoked (HighPriorityRevocation).
+      responses:
+        '204':
+          description: Sesión revocada.
+          headers:
+            X-Correlation-Id:
+              description: Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3).
+              schema:
+                type: string
+                format: uuid
+        '401':
+          $ref: '#/components/responses/Problem'
+  /api/v1/auth/mfa/verify:
+    post:
+      tags: [Identity, Auth]
+      operationId: verifyMfa
+      summary: Verificación de desafío MFA (Doc 04 §6.4).
+      description: |
+        Verifica TOTP (RFC 6238), WebAuthn o EmailCode (CSPRNG 6 dígitos, TTL ≤ 5
+        min, máx. 5 intentos). Al verificar emite el access token contextual.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VerifyMfaRequest'
+      responses:
+        '200':
+          description: Access token contextual emitido.
+          headers:
+            X-Correlation-Id:
+              description: Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3).
+              schema:
+                type: string
+                format: uuid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContextTokenResponse'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '423':
+          $ref: '#/components/responses/Problem'
+  /api/v1/auth/mfa/enroll:
+    post:
+      tags: [Identity, Auth]
+      operationId: enrollMfa
+      summary: Inscripción de factor MFA (Doc 04 §3.1).
+      description: |
+        Requiere token restringido mfa_enrollment (TTL ≤ 5 min, un solo propósito).
+        TOTP devuelve la semilla Base32 para el QR; exige verificar un código.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EnrollMfaRequest'
+      responses:
+        '200':
+          description: Factor inscrito o semilla TOTP para el QR.
+          headers:
+            X-Correlation-Id:
+              description: Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3).
+              schema:
+                type: string
+                format: uuid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnrollMfaResponse'
+        '400':
+          $ref: '#/components/responses/Problem'
+  /api/v1/auth/password-recovery:
+    post:
+      tags: [Identity, Auth]
+      operationId: passwordRecovery
+      summary: Solicitud de recuperación de contraseña (Doc 04 §5.2).
+      description: Respuesta neutra 202 (también para cuentas Deactivated, anti-enumeración).
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasswordRecoveryRequest'
+      responses:
+        '202':
+          description: Solicitud aceptada (respuesta neutra).
+          headers:
+            X-Correlation-Id:
+              description: Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3).
+              schema:
+                type: string
+                format: uuid
+  /api/v1/auth/password-reset:
+    post:
+      tags: [Identity, Auth]
+      operationId: passwordReset
+      summary: Restablecimiento de contraseña (Doc 04 §5.2).
+      description: Consume el token opaco y revoca TODAS las sesiones activas del usuario.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResetPasswordRequest'
+      responses:
+        '204':
+          description: Contraseña restablecida; sesiones revocadas.
+          headers:
+            X-Correlation-Id:
+              description: Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3).
+              schema:
+                type: string
+                format: uuid
+        '400':
+          $ref: '#/components/responses/Problem'
+  /api/v1/auth/break-glass:
+    post:
+      tags: [Identity, Auth]
+      operationId: breakGlassLogin
+      summary: Login de emergencia break-glass (Doc 04 §4.4).
+      description: |
+        Ensambla el secreto dual exclusivamente en memoria, emite alerta crítica
+        obligatoria y exige rotación tras cada uso (un uso sin rotar bloquea el
+        siguiente acceso).
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BreakGlassRequest'
+      responses:
+        '200':
+          description: Acceso de emergencia concedido (alerta crítica emitida).
+          headers:
+            X-Correlation-Id:
+              description: Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3).
+              schema:
+                type: string
+                format: uuid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthTokensResponse'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '423':
+          $ref: '#/components/responses/Problem'
+  /api/v1/invitations:
+    post:
+      tags: [Identity, Invitations]
+      operationId: createInvitation
+      summary: Crea una invitación con control de cupo de usuarios (Doc 04 §5.1, Doc 07 §6.1).
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateInvitationRequest'
+      responses:
+        '201':
+          description: Invitación Pending creada.
+          headers:
+            Location:
+              description: URL del recurso creado.
+              schema:
+                type: string
+            X-Correlation-Id:
+              description: Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3).
+              schema:
+                type: string
+                format: uuid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InvitationResponse'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+  /api/v1/invitations/accept:
+    post:
+      tags: [Identity, Invitations]
+      operationId: acceptInvitation
+      summary: Aceptación de invitación (Doc 04 §5.1).
+      description: Crea GlobalUser + CompanyMembership, o solo la membresía si el usuario ya existe.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AcceptInvitationRequest'
+      responses:
+        '200':
+          description: Invitación aceptada; usuario y membresía resueltos.
+          headers:
+            X-Correlation-Id:
+              description: Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3).
+              schema:
+                type: string
+                format: uuid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AcceptInvitationResponse'
+        '404':
+          $ref: '#/components/responses/Problem'
+  /api/v1/invitations/{id}:
+    delete:
+      tags: [Identity, Invitations]
+      operationId: cancelInvitation
+      summary: Cancela una invitación Pending (Doc 04 §5.1).
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Invitación cancelada.
+        '404':
+          $ref: '#/components/responses/Problem'
+  /api/v1/sessions:
+    get:
+      tags: [Identity, Sessions]
+      operationId: listSessions
+      summary: Sesiones activas del usuario (Doc 04 §4.3).
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: userId
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Lista de sesiones activas.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SessionInfo'
+  /api/v1/sessions/{id}:
+    delete:
+      tags: [Identity, Auth]
+      operationId: revokeSession
+      summary: Revoca una sesión (Doc 04 §4.3).
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Sesión revocada.
+        '404':
+          $ref: '#/components/responses/Problem'
+  /.well-known/jwks.json:
+    get:
+      tags: [Identity, Auth]
+      operationId: getJwks
+      summary: JSON Web Key Set público (Doc 04 §4.2).
+      description: Claves públicas ES256 vigentes (activa + retirada hasta expirar tokens). Cacheable.
+      security: []
+      responses:
+        '200':
+          description: JWKS RFC 7517.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [keys]
+                properties:
+                  keys:
+                    type: array
+                    items:
+                      type: object
+                      required: [kty, crv, kid, use, alg, x, y]
+                      properties:
+                        kty: { type: string }
+                        crv: { type: string }
+                        kid: { type: string }
+                        use: { type: string }
+                        alg: { type: string }
+                        x: { type: string }
+                        y: { type: string }
+  /api/v1/companies:
+    post:
+      tags: [Companies]
+      operationId: registerCompany
+      summary: Registra una nueva empresa (CMP Admin, Doc 03 §5.1).
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: X-Correlation-Id
+          in: header
+          required: false
+          description: Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3).
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterCompanyRequest'
+      responses:
+        '201':
+          description: Empresa registrada en estado Active.
+          headers:
+            Location:
+              description: URL del recurso creado.
+              schema:
+                type: string
+            X-Correlation-Id:
+              description: Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3).
+              schema:
+                type: string
+                format: uuid
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+        '400':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+    get:
+      tags: [Companies]
+      operationId: listCompanies
+      summary: Lista paginada de empresas (CMP Admin, operación global con bypass auditado).
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: X-Correlation-Id
+          in: header
+          required: false
+          description: Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3).
+          schema:
+            type: string
+            format: uuid
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [Active, Suspended, Deactivated]
+        - name: search
+          in: query
+          schema:
+            type: string
+        - name: page
+          in: query
+          schema:
+            type: integer
+            default: 1
+        - name: pageSize
+          in: query
+          schema:
+            type: integer
+            default: 20
+      responses:
+        '200':
+          description: Lista paginada.
+          headers:
+            X-Correlation-Id:
+              description: Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3).
+              schema:
+                type: string
+                format: uuid
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CompanyResponse'
+        '403':
+          $ref: '#/components/responses/Problem'
+  /api/v1/companies/{id}:
+    get:
+      tags: [Companies]
+      operationId: getCompanyById
+      summary: Obtiene una empresa por Id (404 si está fuera del contexto, anti-enumeración).
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: X-Correlation-Id
+          in: header
+          required: false
+          description: Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3).
+          schema:
+            type: string
+            format: uuid
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Empresa del contexto.
+          headers:
+            X-Correlation-Id:
+              description: Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3).
+              schema:
+                type: string
+                format: uuid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CompanyResponse'
+        '404':
+          $ref: '#/components/responses/Problem'
+    put:
+      tags: [Companies]
+      operationId: updateCompanyProfile
+      summary: Actualiza el perfil (prohibido en Deactivated, Doc 03 §2.1).
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: X-Correlation-Id
+          in: header
+          required: false
+          description: Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3).
+          schema:
+            type: string
+            format: uuid
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateCompanyRequest'
+      responses:
+        '200':
+          description: Perfil actualizado.
+          headers:
+            X-Correlation-Id:
+              description: Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3).
+              schema:
+                type: string
+                format: uuid
+        '400':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+  /api/v1/companies/{id}/deactivate:
+    post:
+      tags: [Companies]
+      operationId: deactivateCompany
+      summary: Baja lógica administrativa (motivo obligatorio, Doc 03 §2.2).
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: X-Correlation-Id
+          in: header
+          required: false
+          description: Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3).
+          schema:
+            type: string
+            format: uuid
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeactivateCompanyRequest'
+      responses:
+        '200':
+          description: Empresa dada de baja (baja lógica, sin eliminación física).
+          headers:
+            X-Correlation-Id:
+              description: Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3).
+              schema:
+                type: string
+                format: uuid
+        '400':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+  /api/v1/companies/{id}/administrative-reactivation:
+    post:
+      tags: [Companies]
+      operationId: administrativelyReactivateCompany
+      summary: Reactivación administrativa excepcional (auditada, Doc 03 §2.2).
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: X-Correlation-Id
+          in: header
+          required: false
+          description: Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3).
+          schema:
+            type: string
+            format: uuid
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdministrativeReactivationRequest'
+      responses:
+        '200':
+          description: Empresa reactivada.
+          headers:
+            X-Correlation-Id:
+              description: Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3).
+              schema:
+                type: string
+                format: uuid
+        '400':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+
+  # ============================================================
+  # Authorization (Doc 05 §5.2) — RBAC + PBAC, Deny-overrides y techo del plan
+  # ============================================================
+  /api/v1/roles:
+    get:
+      tags: [Authorization]
+      operationId: listRoles
+      summary: Lista roles estándar de plataforma + personalizados de la empresa (Doc 05 §5.2).
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: X-Correlation-Id
+          in: header
+          required: false
+          description: Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3).
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Roles visibles para la empresa.
+          headers:
+            X-Correlation-Id:
+              description: Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3).
+              schema:
+                type: string
+                format: uuid
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/RoleSummary'
+        '403':
+          $ref: '#/components/responses/Problem'
+    post:
+      tags: [Authorization]
+      operationId: createCustomRole
+      summary: Crea un rol personalizado validando el techo de capacidades contratadas (Doc 05 §3.2).
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: X-Correlation-Id
+          in: header
+          required: false
+          description: Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3).
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateRoleRequest'
+      responses:
+        '201':
+          description: Rol personalizado creado.
+          headers:
+            X-Correlation-Id:
+              description: Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3).
+              schema:
+                type: string
+                format: uuid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoleCreated'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+
+  /api/v1/roles/{id}:
+    put:
+      tags: [Authorization]
+      operationId: updateCustomRole
+      summary: Actualiza un rol personalizado propio (Doc 05 §5.2).
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: X-Correlation-Id
+          in: header
+          required: false
+          description: Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3).
+          schema:
+            type: string
+            format: uuid
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateRoleRequest'
+      responses:
+        '200':
+          description: Rol actualizado.
+          headers:
+            X-Correlation-Id:
+              description: Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3).
+              schema:
+                type: string
+                format: uuid
+        '400':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+    delete:
+      tags: [Authorization]
+      operationId: deleteCustomRole
+      summary: Elimina un rol personalizado propio sin asignaciones (Doc 05 §5.2).
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: X-Correlation-Id
+          in: header
+          required: false
+          description: Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3).
+          schema:
+            type: string
+            format: uuid
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Rol eliminado.
+          headers:
+            X-Correlation-Id:
+              description: Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3).
+              schema:
+                type: string
+                format: uuid
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+
+  /api/v1/memberships/{id}/roles:
+    put:
+      tags: [Authorization]
+      operationId: assignMembershipProductRole
+      summary: Asigna el rol principal de un producto a una membresía (Doc 05 §7.4).
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: X-Correlation-Id
+          in: header
+          required: false
+          description: Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3).
+          schema:
+            type: string
+            format: uuid
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AssignRoleRequest'
+      responses:
+        '200':
+          description: Rol asignado; emite UserRoleChanged (Doc 05 §4.3).
+          headers:
+            X-Correlation-Id:
+              description: Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3).
+              schema:
+                type: string
+                format: uuid
+        '400':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+
+  /api/v1/memberships/{id}/permissions/overrides:
+    post:
+      tags: [Authorization]
+      operationId: addPermissionOverride
+      summary: Agrega un override de permiso individual Allow/Deny, temporal o permanente (Doc 05 §7.5).
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: X-Correlation-Id
+          in: header
+          required: false
+          description: Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3).
+          schema:
+            type: string
+            format: uuid
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AddOverrideRequest'
+      responses:
+        '201':
+          description: Override creado; emite UserRoleChanged (Doc 05 §4.3).
+          headers:
+            X-Correlation-Id:
+              description: Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3).
+              schema:
+                type: string
+                format: uuid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OverrideCreated'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+
+  /api/v1/memberships/{id}/permissions/overrides/{overrideId}:
+    delete:
+      tags: [Authorization]
+      operationId: revokePermissionOverride
+      summary: Revoca un override de permiso individual (Doc 05 §5.2).
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: X-Correlation-Id
+          in: header
+          required: false
+          description: Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3).
+          schema:
+            type: string
+            format: uuid
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: overrideId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Override revocado; emite UserRoleChanged (Doc 05 §4.3).
+          headers:
+            X-Correlation-Id:
+              description: Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3).
+              schema:
+                type: string
+                format: uuid
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+
+  /api/v1/memberships/{id}/effective-permissions:
+    get:
+      tags: [Authorization]
+      operationId: getEffectivePermissions
+      summary: Permisos efectivos de una membresía (Deny-overrides + techo del plan, Doc 05 §2.2).
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: X-Correlation-Id
+          in: header
+          required: false
+          description: Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3).
+          schema:
+            type: string
+            format: uuid
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: productId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Conjunto de claves de permiso efectivas.
+          headers:
+            X-Correlation-Id:
+              description: Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3).
+              schema:
+                type: string
+                format: uuid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EffectivePermissions'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+  /api/v1/audit/entries:
+    get:
+      tags: [Audit]
+      operationId: listAuditEntries
+      summary: Consulta paginada de auditoría (solo CMP Admin, Doc 11 §6.3; el acceso se auto-audita, Doc 11 §5).
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: X-Correlation-Id
+          in: header
+          required: false
+          description: Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3).
+          schema:
+            type: string
+            format: uuid
+        - name: companyId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: category
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/AuditCategory'
+        - name: actorId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: entity
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: entityId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: fromUtc
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date-time
+        - name: toUtc
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date-time
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 1
+        - name: pageSize
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 50
+      responses:
+        '200':
+          description: Página de entradas de auditoría (sin PII, Doc 11 §3.2).
+          headers:
+            X-Correlation-Id:
+              description: Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3).
+              schema:
+                type: string
+                format: uuid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditQueryResult'
+        '403':
+          $ref: '#/components/responses/Problem'
+  /api/v1/audit/entries/{id}:
+    get:
+      tags: [Audit]
+      operationId: getAuditEntry
+      summary: Entrada individual de auditoría (solo CMP Admin, Doc 11 §6.3).
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: X-Correlation-Id
+          in: header
+          required: false
+          description: Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3).
+          schema:
+            type: string
+            format: uuid
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Entrada de auditoría.
+          headers:
+            X-Correlation-Id:
+              description: Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3).
+              schema:
+                type: string
+                format: uuid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditEntry'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+  /api/v1/audit/verify-chain:
+    post:
+      tags: [Audit]
+      operationId: verifyAuditChain
+      summary: Verificación de la cadena criptográfica bajo demanda (solo CMP Admin, Doc 11 §6.3; el resultado se auto-audita, Doc 11 §5).
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: X-Correlation-Id
+          in: header
+          required: false
+          description: Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3).
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VerifyChainRequest'
+      responses:
+        '200':
+          description: Resultado de la verificación (ventana, estado, primer bloque inválido).
+          headers:
+            X-Correlation-Id:
+              description: Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3).
+              schema:
+                type: string
+                format: uuid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChainVerificationResult'
+        '403':
+          $ref: '#/components/responses/Problem'
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: |
+        JWT contextual de usuario humano (Modo 1, Doc 09 §4.1): sub, company_id,
+        membership_id, role, amr, jti. Emitido por Identity; 5–15 min de vida.
+    M2mBasicAuth:
+      type: http
+      scheme: basic
+      description: |
+        Modo 2 (Doc 09 §4.2): Authorization: Basic base64(client_id:client_secret)
+        sobre HTTPS estricto; verificación HMAC-SHA256 con pepper en tiempo constante.
+    M2mBearerAuth:
+      type: http
+      scheme: bearer
+      description: |
+        Token M2M opaco de corta duración (10 min) intercambiado previamente por
+        POST /api/v1/integrations/token (Doc 09 §4.2).
+    UserContextHeader:
+      type: apiKey
+      in: header
+      name: X-CMP-User-Context
+      description: |
+        Modo 3 dual (Doc 09 §4.1): cabecera X-CMP-User-Context: Bearer <jwt_contextual>
+        transportada simultáneamente con la identidad M2M. Ambas identidades se validan
+        y auditan; si cualquiera falla, el request se rechaza.
+  responses:
+    Problem:
+      description: Error RFC 9457 (application/problem+json) con correlationId obligatorio y code estable (Doc 09 §6.3).
+      headers:
+        X-Correlation-Id:
+          description: Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3).
+          schema:
+            type: string
+            format: uuid
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+  schemas:
+    ProblemDetails:
+      type: object
+      description: Problema RFC 9457 (Doc 09 §6.3). Sin stack traces ni PII.
+      required: [type, title, status, correlationId, code]
+      properties:
+        type:
+          type: string
+          format: uri-reference
+          description: "URI estable del tipo de problema (p. ej. https://cmp.example.com/errors/capability-not-approved)."
+        title:
+          type: string
+          description: Resumen humano agnóstico y estable.
+        status:
+          type: integer
+          description: Código HTTP. 404 anti-enumeración para aislamiento (nunca 403).
+        detail:
+          type: string
+          description: Detalle humano; sin datos técnicos ni PII.
+        instance:
+          type: string
+          format: uri-reference
+          description: Ruta del request que originó el problema.
+        correlationId:
+          type: string
+          format: uuid
+          description: Correlación obligatoria end-to-end (logs, auditoría, eventos).
+        code:
+          type: string
+          description: Código de error estable (p. ej. capability_not_approved, company_suspended, isolation_violation). Los productos programan contra code.
+      additionalProperties: false
+    LoginRequest:
+      type: object
+      required: [identifier, password]
+      properties:
+        identifier:
+          type: string
+          description: Identificador de login del usuario (sin PII en logs).
+        password:
+          type: string
+          format: password
+          description: Contraseña; nunca se registra ni se telemetriza.
+      additionalProperties: false
+    RefreshRequest:
+      type: object
+      required: [refreshToken]
+      properties:
+        refreshToken:
+          type: string
+          description: Refresh Token global de un solo uso; se almacena solo su hash.
+      additionalProperties: false
+    SelectContextRequest:
+      type: object
+      required: [companyId]
+      properties:
+        companyId:
+          type: string
+          format: uuid
+          description: Empresa de trabajo elegida entre las membresías activas del usuario.
+      additionalProperties: false
+    AuthTokensResponse:
+      type: object
+      required: [accessToken, refreshToken, expiresAtUtc]
+      properties:
+        accessToken:
+          type: string
+          description: JWT contextual (5–15 min) con company_id y membership_id.
+        refreshToken:
+          type: string
+          description: Token opaco de rotación; se almacena solo su hash.
+        expiresAtUtc:
+          type: string
+          format: date-time
+          description: Expiración del access token en UTC ISO 8601.
+      additionalProperties: false
+    ContextTokenResponse:
+      type: object
+      required: [accessToken, expiresAtUtc]
+      properties:
+        accessToken:
+          type: string
+          description: JWT contextual (5–15 min) con company_id y membership_id.
+        expiresAtUtc:
+          type: string
+          format: date-time
+          description: Expiración del access token en UTC ISO 8601.
+      additionalProperties: false
+    VerifyMfaRequest:
+      type: object
+      required: [sessionId, factorType, code]
+      properties:
+        sessionId:
+          type: string
+          format: uuid
+        factorType:
+          type: string
+          enum: [Totp, WebAuthn, EmailCode]
+        code:
+          type: string
+      additionalProperties: false
+    EnrollMfaRequest:
+      type: object
+      required: [userId, factorType]
+      properties:
+        userId:
+          type: string
+          format: uuid
+        factorType:
+          type: string
+          enum: [Totp, WebAuthn, EmailCode]
+        totpCode:
+          type: string
+        webAuthnAttestation:
+          type: string
+        emailCode:
+          type: string
+      additionalProperties: false
+    EnrollMfaResponse:
+      type: object
+      required: [enrolled]
+      properties:
+        totpSecretBase32:
+          type: string
+          description: Semilla TOTP en Base32 para el QR (solo en la primera fase).
+        enrolled:
+          type: boolean
+      additionalProperties: false
+    PasswordRecoveryRequest:
+      type: object
+      required: [email]
+      properties:
+        email:
+          type: string
+          format: email
+      additionalProperties: false
+    ResetPasswordRequest:
+      type: object
+      required: [token, newPassword]
+      properties:
+        token:
+          type: string
+          description: Token opaco de recuperación (un solo uso, 15 min).
+        newPassword:
+          type: string
+          format: password
+      additionalProperties: false
+    BreakGlassRequest:
+      type: object
+      required: [secretHalf1, secretHalf2]
+      properties:
+        secretHalf1:
+          type: string
+          description: Primera mitad del secreto dual (custodio 1).
+        secretHalf2:
+          type: string
+          description: Segunda mitad del secreto dual (custodio 2).
+      additionalProperties: false
+    CreateInvitationRequest:
+      type: object
+      required: [companyId, email, role]
+      properties:
+        companyId:
+          type: string
+          format: uuid
+        email:
+          type: string
+          format: email
+        role:
+          type: string
+      additionalProperties: false
+    InvitationResponse:
+      type: object
+      required: [invitationId, status, expiresAtUtc]
+      properties:
+        invitationId:
+          type: string
+          format: uuid
+        status:
+          type: string
+        expiresAtUtc:
+          type: string
+          format: date-time
+      additionalProperties: false
+    AcceptInvitationRequest:
+      type: object
+      required: [token, password, displayName]
+      properties:
+        token:
+          type: string
+          description: Token opaco de la invitación.
+        password:
+          type: string
+          format: password
+        displayName:
+          type: string
+      additionalProperties: false
+    AcceptInvitationResponse:
+      type: object
+      required: [userId, companyId, membershipId]
+      properties:
+        userId:
+          type: string
+          format: uuid
+        companyId:
+          type: string
+          format: uuid
+        membershipId:
+          type: string
+          format: uuid
+      additionalProperties: false
+    SessionInfo:
+      type: object
+      required: [sessionId, startedAtUtc, isActive]
+      properties:
+        sessionId:
+          type: string
+          format: uuid
+        startedAtUtc:
+          type: string
+          format: date-time
+        isActive:
+          type: boolean
+      additionalProperties: false
+    RegisterCompanyRequest:
+      type: object
+      required: [taxIdentification, legalName, tradeName, country, street, postalCode, city, addressCountry, phone, contactEmail]
+      properties:
+        taxIdentification:
+          type: string
+          maxLength: 20
+          description: Identificación fiscal; se normaliza sin espacios/guiones/puntos (Doc 03 §2.3).
+        legalName:
+          type: string
+          maxLength: 200
+        tradeName:
+          type: string
+          maxLength: 200
+        country:
+          type: string
+          minLength: 2
+          maxLength: 2
+          description: ISO 3166-1 alpha-2.
+        street:
+          type: string
+        postalCode:
+          type: string
+        city:
+          type: string
+        addressCountry:
+          type: string
+          maxLength: 2
+        phone:
+          type: string
+          description: E.164 (+ y 8-15 dígitos).
+        contactEmail:
+          type: string
+          format: email
+      additionalProperties: false
+    UpdateCompanyRequest:
+      type: object
+      required: [legalName, tradeName, street, postalCode, city, addressCountry, phone, contactEmail]
+      properties:
+        legalName:
+          type: string
+          maxLength: 200
+        tradeName:
+          type: string
+          maxLength: 200
+        street:
+          type: string
+        postalCode:
+          type: string
+        city:
+          type: string
+        addressCountry:
+          type: string
+          maxLength: 2
+        phone:
+          type: string
+        contactEmail:
+          type: string
+          format: email
+      additionalProperties: false
+    CompanyResponse:
+      type: object
+      required: [id, taxIdentification, legalName, tradeName, country, address, phone, contactEmail, status, registeredAtUtc]
+      properties:
+        id:
+          type: string
+          format: uuid
+        taxIdentification:
+          type: string
+        legalName:
+          type: string
+        tradeName:
+          type: string
+        country:
+          type: string
+        address:
+          type: string
+        phone:
+          type: string
+        contactEmail:
+          type: string
+        status:
+          type: string
+          enum: [Active, Suspended, Deactivated]
+        registeredAtUtc:
+          type: string
+          format: date-time
+      additionalProperties: false
+    DeactivateCompanyRequest:
+      type: object
+      required: [reason]
+      properties:
+        reason:
+          type: string
+          minLength: 1
+          description: Motivo obligatorio de la baja lógica (Doc 03 §2.2).
+      additionalProperties: false
+    AdministrativeReactivationRequest:
+      type: object
+      required: [reason]
+      properties:
+        reason:
+          type: string
+          minLength: 1
+          description: Motivo obligatorio de la reactivación administrativa excepcional.
+      additionalProperties: false
+    RoleSummary:
+      type: object
+      required: [id, name, isStandard, permissions]
+      properties:
+        id:
+          type: string
+          format: uuid
+        companyId:
+          type: string
+          format: uuid
+          nullable: true
+          description: NULL = rol estándar de plataforma; NOT NULL = personalizado (Doc 05 §2.1).
+        name:
+          type: string
+        isStandard:
+          type: boolean
+        permissions:
+          type: array
+          items:
+            type: string
+      additionalProperties: false
+    CreateRoleRequest:
+      type: object
+      required: [name, permissions]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        permissions:
+          type: array
+          items:
+            type: string
+            description: Clave canónica <product_code>.<module_code>.<action> (Doc 05 §2.1).
+      additionalProperties: false
+    RoleCreated:
+      type: object
+      required: [roleId]
+      properties:
+        roleId:
+          type: string
+          format: uuid
+      additionalProperties: false
+    UpdateRoleRequest:
+      type: object
+      required: [name, permissions]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        permissions:
+          type: array
+          items:
+            type: string
+      additionalProperties: false
+    AssignRoleRequest:
+      type: object
+      required: [productId, roleId]
+      properties:
+        productId:
+          type: string
+          format: uuid
+        roleId:
+          type: string
+          format: uuid
+      additionalProperties: false
+    AddOverrideRequest:
+      type: object
+      required: [userId, permissionKey, effect]
+      properties:
+        userId:
+          type: string
+          format: uuid
+        permissionKey:
+          type: string
+          description: Clave canónica <product_code>.<module_code>.<action> (Doc 05 §2.1).
+        effect:
+          type: string
+          enum: [Allow, Deny]
+        expiresAtUtc:
+          type: string
+          format: date-time
+          nullable: true
+          description: NULL = permanente (Doc 05 §7.5).
+      additionalProperties: false
+    OverrideCreated:
+      type: object
+      required: [overrideId]
+      properties:
+        overrideId:
+          type: string
+          format: uuid
+      additionalProperties: false
+    EffectivePermissions:
+      type: object
+      required: [membershipId, permissions]
+      properties:
+        membershipId:
+          type: string
+          format: uuid
+        permissions:
+          type: array
+          items:
+            type: string
+      additionalProperties: false
+    AuditCategory:
+      type: string
+      enum: [Identity, Users, Authorization, Commercial, Billing, Licenses, Security, System]
+    AuditActorType:
+      type: string
+      enum: [User, Process, System]
+    AuditOrigin:
+      type: object
+      required: [host]
+      properties:
+        ipAddress:
+          type: string
+          nullable: true
+        userAgent:
+          type: string
+          nullable: true
+        host:
+          type: string
+      additionalProperties: false
+    AuditEntry:
+      type: object
+      required: [id, sequenceNumber, occurredAt, category, actorType, actorId, operation, entity, entityId, originHost, previousHash, entryHash]
+      properties:
+        id:
+          type: string
+          format: uuid
+        sequenceNumber:
+          type: integer
+          format: int64
+        occurredAt:
+          type: string
+          format: date-time
+        category:
+          $ref: '#/components/schemas/AuditCategory'
+        actorType:
+          $ref: '#/components/schemas/AuditActorType'
+        actorId:
+          type: string
+          format: uuid
+        companyId:
+          type: string
+          format: uuid
+          nullable: true
+        operation:
+          type: string
+        entity:
+          type: string
+        entityId:
+          type: string
+          format: uuid
+        beforeState:
+          type: object
+          additionalProperties: true
+          nullable: true
+        afterState:
+          type: object
+          additionalProperties: true
+          nullable: true
+        ipAddress:
+          type: string
+          nullable: true
+        userAgent:
+          type: string
+          nullable: true
+        originHost:
+          type: string
+        correlationId:
+          type: string
+          format: uuid
+          nullable: true
+        previousHash:
+          type: string
+          minLength: 64
+          maxLength: 64
+        entryHash:
+          type: string
+          minLength: 64
+          maxLength: 64
+      additionalProperties: false
+    AuditQueryResult:
+      type: object
+      required: [items, page, pageSize, totalCount]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/AuditEntry'
+        page:
+          type: integer
+        pageSize:
+          type: integer
+        totalCount:
+          type: integer
+          format: int64
+      additionalProperties: false
+    ChainVerificationResult:
+      type: object
+      required: [isValid, entriesVerified]
+      properties:
+        isValid:
+          type: boolean
+        entriesVerified:
+          type: integer
+          format: int64
+        brokenAtAuditId:
+          type: string
+          format: uuid
+          nullable: true
+        failureReason:
+          type: string
+          nullable: true
+      additionalProperties: false
+    VerifyChainRequest:
+      type: object
+      properties:
+        fromMonth:
+          type: string
+          format: date
+          nullable: true
+        toMonth:
+          type: string
+          format: date
+          nullable: true
+      additionalProperties: false

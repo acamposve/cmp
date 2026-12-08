@@ -1,0 +1,158 @@
+<Solution>
+  <!-- ================================================================ -->
+  <!-- 01. Hosts: puntos de entrada de la plataforma                    -->
+  <!-- ================================================================ -->
+  <Folder Name="/01. Hosts/">
+    <Project Path="src/api/Cmp.Api/Cmp.Api.csproj" />
+    <Project Path="src/worker/Cmp.Worker/Cmp.Worker.csproj" />
+  </Folder>
+
+  <!-- ================================================================ -->
+  <!-- 02. BuildingBlocks: cimientos transversales                       -->
+  <!-- ================================================================ -->
+  <Folder Name="/02. BuildingBlocks/">
+    <Project Path="src/buildingblocks/Cmp.BuildingBlocks.Application/Cmp.BuildingBlocks.Application.csproj" />
+    <Project Path="src/buildingblocks/Cmp.BuildingBlocks.Contracts/Cmp.BuildingBlocks.Contracts.csproj" />
+    <Project Path="src/buildingblocks/Cmp.BuildingBlocks.Domain/Cmp.BuildingBlocks.Domain.csproj" />
+    <Project Path="src/buildingblocks/Cmp.BuildingBlocks.EventContracts/Cmp.BuildingBlocks.EventContracts.csproj" />
+    <Project Path="src/buildingblocks/Cmp.BuildingBlocks.Infrastructure/Cmp.BuildingBlocks.Infrastructure.csproj" />
+  </Folder>
+
+  <!-- ================================================================ -->
+  <!-- 03. Modules: un subfolder por módulo, 4 capas cada uno            -->
+  <!-- ================================================================ -->
+  <Folder Name="/03. Modules/Administration/">
+    <Project Path="src/modules/Administration/Cmp.Modules.Administration.Application/Cmp.Modules.Administration.Application.csproj" />
+    <Project Path="src/modules/Administration/Cmp.Modules.Administration.Domain/Cmp.Modules.Administration.Domain.csproj" />
+    <Project Path="src/modules/Administration/Cmp.Modules.Administration.Infrastructure/Cmp.Modules.Administration.Infrastructure.csproj" />
+    <Project Path="src/modules/Administration/Cmp.Modules.Administration.PublicApi/Cmp.Modules.Administration.PublicApi.csproj" />
+  </Folder>
+  <Folder Name="/03. Modules/Audit/">
+    <Project Path="src/modules/Audit/Cmp.Modules.Audit.Application/Cmp.Modules.Audit.Application.csproj" />
+    <Project Path="src/modules/Audit/Cmp.Modules.Audit.Domain/Cmp.Modules.Audit.Domain.csproj" />
+    <Project Path="src/modules/Audit/Cmp.Modules.Audit.Infrastructure/Cmp.Modules.Audit.Infrastructure.csproj" />
+    <Project Path="src/modules/Audit/Cmp.Modules.Audit.PublicApi/Cmp.Modules.Audit.PublicApi.csproj" />
+  </Folder>
+  <Folder Name="/03. Modules/Authorization/">
+    <Project Path="src/modules/Authorization/Cmp.Modules.Authorization.Application/Cmp.Modules.Authorization.Application.csproj" />
+    <Project Path="src/modules/Authorization/Cmp.Modules.Authorization.Domain/Cmp.Modules.Authorization.Domain.csproj" />
+    <Project Path="src/modules/Authorization/Cmp.Modules.Authorization.Infrastructure/Cmp.Modules.Authorization.Infrastructure.csproj" />
+    <Project Path="src/modules/Authorization/Cmp.Modules.Authorization.PublicApi/Cmp.Modules.Authorization.PublicApi.csproj" />
+  </Folder>
+  <Folder Name="/03. Modules/BillingDocuments/">
+    <Project Path="src/modules/BillingDocuments/Cmp.Modules.BillingDocuments.Application/Cmp.Modules.BillingDocuments.Application.csproj" />
+    <Project Path="src/modules/BillingDocuments/Cmp.Modules.BillingDocuments.Domain/Cmp.Modules.BillingDocuments.Domain.csproj" />
+    <Project Path="src/modules/BillingDocuments/Cmp.Modules.BillingDocuments.Infrastructure/Cmp.Modules.BillingDocuments.Infrastructure.csproj" />
+    <Project Path="src/modules/BillingDocuments/Cmp.Modules.BillingDocuments.PublicApi/Cmp.Modules.BillingDocuments.PublicApi.csproj" />
+  </Folder>
+  <Folder Name="/03. Modules/Companies/">
+    <Project Path="src/modules/Companies/Cmp.Modules.Companies.Application/Cmp.Modules.Companies.Application.csproj" />
+    <Project Path="src/modules/Companies/Cmp.Modules.Companies.Domain/Cmp.Modules.Companies.Domain.csproj" />
+    <Project Path="src/modules/Companies/Cmp.Modules.Companies.Infrastructure/Cmp.Modules.Companies.Infrastructure.csproj" />
+    <Project Path="src/modules/Companies/Cmp.Modules.Companies.PublicApi/Cmp.Modules.Companies.PublicApi.csproj" />
+  </Folder>
+  <Folder Name="/03. Modules/Documents/">
+    <Project Path="src/modules/Documents/Cmp.Modules.Documents.Application/Cmp.Modules.Documents.Application.csproj" />
+    <Project Path="src/modules/Documents/Cmp.Modules.Documents.Domain/Cmp.Modules.Documents.Domain.csproj" />
+    <Project Path="src/modules/Documents/Cmp.Modules.Documents.Infrastructure/Cmp.Modules.Documents.Infrastructure.csproj" />
+    <Project Path="src/modules/Documents/Cmp.Modules.Documents.PublicApi/Cmp.Modules.Documents.PublicApi.csproj" />
+  </Folder>
+  <Folder Name="/03. Modules/Events/">
+    <Project Path="src/modules/Events/Cmp.Modules.Events.Application/Cmp.Modules.Events.Application.csproj" />
+    <Project Path="src/modules/Events/Cmp.Modules.Events.Domain/Cmp.Modules.Events.Domain.csproj" />
+    <Project Path="src/modules/Events/Cmp.Modules.Events.Infrastructure/Cmp.Modules.Events.Infrastructure.csproj" />
+    <Project Path="src/modules/Events/Cmp.Modules.Events.PublicApi/Cmp.Modules.Events.PublicApi.csproj" />
+  </Folder>
+  <Folder Name="/03. Modules/Identity/">
+    <Project Path="src/modules/Identity/Cmp.Modules.Identity.Application/Cmp.Modules.Identity.Application.csproj" />
+    <Project Path="src/modules/Identity/Cmp.Modules.Identity.Domain/Cmp.Modules.Identity.Domain.csproj" />
+    <Project Path="src/modules/Identity/Cmp.Modules.Identity.Infrastructure/Cmp.Modules.Identity.Infrastructure.csproj" />
+    <Project Path="src/modules/Identity/Cmp.Modules.Identity.PublicApi/Cmp.Modules.Identity.PublicApi.csproj" />
+  </Folder>
+  <Folder Name="/03. Modules/Integrations/">
+    <Project Path="src/modules/Integrations/Cmp.Modules.Integrations.Application/Cmp.Modules.Integrations.Application.csproj" />
+    <Project Path="src/modules/Integrations/Cmp.Modules.Integrations.Domain/Cmp.Modules.Integrations.Domain.csproj" />
+    <Project Path="src/modules/Integrations/Cmp.Modules.Integrations.Infrastructure/Cmp.Modules.Integrations.Infrastructure.csproj" />
+    <Project Path="src/modules/Integrations/Cmp.Modules.Integrations.PublicApi/Cmp.Modules.Integrations.PublicApi.csproj" />
+  </Folder>
+  <Folder Name="/03. Modules/Licenses/">
+    <Project Path="src/modules/Licenses/Cmp.Modules.Licenses.Application/Cmp.Modules.Licenses.Application.csproj" />
+    <Project Path="src/modules/Licenses/Cmp.Modules.Licenses.Domain/Cmp.Modules.Licenses.Domain.csproj" />
+    <Project Path="src/modules/Licenses/Cmp.Modules.Licenses.Infrastructure/Cmp.Modules.Licenses.Infrastructure.csproj" />
+    <Project Path="src/modules/Licenses/Cmp.Modules.Licenses.PublicApi/Cmp.Modules.Licenses.PublicApi.csproj" />
+  </Folder>
+  <Folder Name="/03. Modules/Modules/">
+    <Project Path="src/modules/Modules/Cmp.Modules.Modules.Application/Cmp.Modules.Modules.Application.csproj" />
+    <Project Path="src/modules/Modules/Cmp.Modules.Modules.Domain/Cmp.Modules.Modules.Domain.csproj" />
+    <Project Path="src/modules/Modules/Cmp.Modules.Modules.Infrastructure/Cmp.Modules.Modules.Infrastructure.csproj" />
+    <Project Path="src/modules/Modules/Cmp.Modules.Modules.PublicApi/Cmp.Modules.Modules.PublicApi.csproj" />
+  </Folder>
+  <Folder Name="/03. Modules/Notifications/">
+    <Project Path="src/modules/Notifications/Cmp.Modules.Notifications.Application/Cmp.Modules.Notifications.Application.csproj" />
+    <Project Path="src/modules/Notifications/Cmp.Modules.Notifications.Domain/Cmp.Modules.Notifications.Domain.csproj" />
+    <Project Path="src/modules/Notifications/Cmp.Modules.Notifications.Infrastructure/Cmp.Modules.Notifications.Infrastructure.csproj" />
+    <Project Path="src/modules/Notifications/Cmp.Modules.Notifications.PublicApi/Cmp.Modules.Notifications.PublicApi.csproj" />
+  </Folder>
+  <Folder Name="/03. Modules/Privacy/">
+    <Project Path="src/modules/Privacy/Cmp.Modules.Privacy.Application/Cmp.Modules.Privacy.Application.csproj" />
+    <Project Path="src/modules/Privacy/Cmp.Modules.Privacy.Domain/Cmp.Modules.Privacy.Domain.csproj" />
+    <Project Path="src/modules/Privacy/Cmp.Modules.Privacy.Infrastructure/Cmp.Modules.Privacy.Infrastructure.csproj" />
+    <Project Path="src/modules/Privacy/Cmp.Modules.Privacy.PublicApi/Cmp.Modules.Privacy.PublicApi.csproj" />
+  </Folder>
+  <Folder Name="/03. Modules/Products/">
+    <Project Path="src/modules/Products/Cmp.Modules.Products.Application/Cmp.Modules.Products.Application.csproj" />
+    <Project Path="src/modules/Products/Cmp.Modules.Products.Domain/Cmp.Modules.Products.Domain.csproj" />
+    <Project Path="src/modules/Products/Cmp.Modules.Products.Infrastructure/Cmp.Modules.Products.Infrastructure.csproj" />
+    <Project Path="src/modules/Products/Cmp.Modules.Products.PublicApi/Cmp.Modules.Products.PublicApi.csproj" />
+  </Folder>
+  <Folder Name="/03. Modules/SecurityIncidents/">
+    <Project Path="src/modules/SecurityIncidents/Cmp.Modules.SecurityIncidents.Application/Cmp.Modules.SecurityIncidents.Application.csproj" />
+    <Project Path="src/modules/SecurityIncidents/Cmp.Modules.SecurityIncidents.Domain/Cmp.Modules.SecurityIncidents.Domain.csproj" />
+    <Project Path="src/modules/SecurityIncidents/Cmp.Modules.SecurityIncidents.Infrastructure/Cmp.Modules.SecurityIncidents.Infrastructure.csproj" />
+    <Project Path="src/modules/SecurityIncidents/Cmp.Modules.SecurityIncidents.PublicApi/Cmp.Modules.SecurityIncidents.PublicApi.csproj" />
+  </Folder>
+  <Folder Name="/03. Modules/Subscriptions/">
+    <Project Path="src/modules/Subscriptions/Cmp.Modules.Subscriptions.Application/Cmp.Modules.Subscriptions.Application.csproj" />
+    <Project Path="src/modules/Subscriptions/Cmp.Modules.Subscriptions.Domain/Cmp.Modules.Subscriptions.Domain.csproj" />
+    <Project Path="src/modules/Subscriptions/Cmp.Modules.Subscriptions.Infrastructure/Cmp.Modules.Subscriptions.Infrastructure.csproj" />
+    <Project Path="src/modules/Subscriptions/Cmp.Modules.Subscriptions.PublicApi/Cmp.Modules.Subscriptions.PublicApi.csproj" />
+  </Folder>
+
+  <!-- ================================================================ -->
+  <!-- 04. Tests: globales y por módulo                                  -->
+  <!-- ================================================================ -->
+  <Folder Name="/04. Tests/Global/">
+    <Project Path="tests/architecture/Cmp.ArchitectureTests/Cmp.ArchitectureTests.csproj" />
+    <Project Path="tests/buildingblocks/Cmp.BuildingBlocks.Tests/Cmp.BuildingBlocks.Tests.csproj" />
+    <Project Path="tests/contracts/Cmp.ContractTests/Cmp.ContractTests.csproj" />
+    <Project Path="tests/integration/Cmp.IntegrationTests/Cmp.IntegrationTests.csproj" />
+  </Folder>
+  <Folder Name="/04. Tests/Modules/">
+    <Project Path="tests/modules/Cmp.Modules.Administration.Tests/Cmp.Modules.Administration.Tests.csproj" />
+    <Project Path="tests/modules/Cmp.Modules.Audit.Tests/Cmp.Modules.Audit.Tests.csproj" />
+    <Project Path="tests/modules/Cmp.Modules.Authorization.Tests/Cmp.Modules.Authorization.Tests.csproj" />
+    <Project Path="tests/modules/Cmp.Modules.BillingDocuments.Tests/Cmp.Modules.BillingDocuments.Tests.csproj" />
+    <Project Path="tests/modules/Cmp.Modules.Companies.Tests/Cmp.Modules.Companies.Tests.csproj" />
+    <Project Path="tests/modules/Cmp.Modules.Documents.Tests/Cmp.Modules.Documents.Tests.csproj" />
+    <Project Path="tests/modules/Cmp.Modules.Events.Tests/Cmp.Modules.Events.Tests.csproj" />
+    <Project Path="tests/modules/Cmp.Modules.Identity.Tests/Cmp.Modules.Identity.Tests.csproj" />
+    <Project Path="tests/modules/Cmp.Modules.Integrations.Tests/Cmp.Modules.Integrations.Tests.csproj" />
+    <Project Path="tests/modules/Cmp.Modules.Licenses.Tests/Cmp.Modules.Licenses.Tests.csproj" />
+    <Project Path="tests/modules/Cmp.Modules.Modules.Tests/Cmp.Modules.Modules.Tests.csproj" />
+    <Project Path="tests/modules/Cmp.Modules.Notifications.Tests/Cmp.Modules.Notifications.Tests.csproj" />
+    <Project Path="tests/modules/Cmp.Modules.Privacy.Tests/Cmp.Modules.Privacy.Tests.csproj" />
+    <Project Path="tests/modules/Cmp.Modules.Products.Tests/Cmp.Modules.Products.Tests.csproj" />
+    <Project Path="tests/modules/Cmp.Modules.SecurityIncidents.Tests/Cmp.Modules.SecurityIncidents.Tests.csproj" />
+    <Project Path="tests/modules/Cmp.Modules.Subscriptions.Tests/Cmp.Modules.Subscriptions.Tests.csproj" />
+  </Folder>
+
+  <!-- ================================================================ -->
+  <!-- 05. Solution Items: archivos de configuración y gobernanza       -->
+  <!-- ================================================================ -->
+  <Folder Name="/05. Solution Items/">
+    <File Path="constitution.md" />
+    <File Path="Directory.Build.props" />
+    <File Path="Directory.Packages.props" />
+    <File Path="global.json" />
+  </Folder>
+</Solution>

@@ -1,0 +1,41 @@
+<Project Sdk="Microsoft.NET.Sdk.Worker">
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Hosting" />
+    <PackageReference Include="OpenTelemetry.Extensions.Hosting" />
+    <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\modules\Companies\Cmp.Modules.Companies.Application\Cmp.Modules.Companies.Application.csproj" />
+    <ProjectReference Include="..\..\modules\Companies\Cmp.Modules.Companies.Infrastructure\Cmp.Modules.Companies.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\modules\Identity\Cmp.Modules.Identity.Application\Cmp.Modules.Identity.Application.csproj" />
+    <ProjectReference Include="..\..\modules\Identity\Cmp.Modules.Identity.Infrastructure\Cmp.Modules.Identity.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\modules\Authorization\Cmp.Modules.Authorization.Application\Cmp.Modules.Authorization.Application.csproj" />
+    <ProjectReference Include="..\..\modules\Authorization\Cmp.Modules.Authorization.Infrastructure\Cmp.Modules.Authorization.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\modules\Products\Cmp.Modules.Products.Application\Cmp.Modules.Products.Application.csproj" />
+    <ProjectReference Include="..\..\modules\Products\Cmp.Modules.Products.Infrastructure\Cmp.Modules.Products.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\modules\Modules\Cmp.Modules.Modules.Application\Cmp.Modules.Modules.Application.csproj" />
+    <ProjectReference Include="..\..\modules\Modules\Cmp.Modules.Modules.Infrastructure\Cmp.Modules.Modules.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\modules\Subscriptions\Cmp.Modules.Subscriptions.Application\Cmp.Modules.Subscriptions.Application.csproj" />
+    <ProjectReference Include="..\..\modules\Subscriptions\Cmp.Modules.Subscriptions.Infrastructure\Cmp.Modules.Subscriptions.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\modules\BillingDocuments\Cmp.Modules.BillingDocuments.Application\Cmp.Modules.BillingDocuments.Application.csproj" />
+    <ProjectReference Include="..\..\modules\BillingDocuments\Cmp.Modules.BillingDocuments.Infrastructure\Cmp.Modules.BillingDocuments.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\modules\Licenses\Cmp.Modules.Licenses.Application\Cmp.Modules.Licenses.Application.csproj" />
+    <ProjectReference Include="..\..\modules\Licenses\Cmp.Modules.Licenses.Infrastructure\Cmp.Modules.Licenses.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\modules\Integrations\Cmp.Modules.Integrations.Application\Cmp.Modules.Integrations.Application.csproj" />
+    <ProjectReference Include="..\..\modules\Integrations\Cmp.Modules.Integrations.Infrastructure\Cmp.Modules.Integrations.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\modules\Events\Cmp.Modules.Events.Application\Cmp.Modules.Events.Application.csproj" />
+    <ProjectReference Include="..\..\modules\Events\Cmp.Modules.Events.Infrastructure\Cmp.Modules.Events.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\modules\Audit\Cmp.Modules.Audit.Application\Cmp.Modules.Audit.Application.csproj" />
+    <ProjectReference Include="..\..\modules\Audit\Cmp.Modules.Audit.Infrastructure\Cmp.Modules.Audit.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\modules\Notifications\Cmp.Modules.Notifications.Application\Cmp.Modules.Notifications.Application.csproj" />
+    <ProjectReference Include="..\..\modules\Notifications\Cmp.Modules.Notifications.Infrastructure\Cmp.Modules.Notifications.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\modules\Privacy\Cmp.Modules.Privacy.Application\Cmp.Modules.Privacy.Application.csproj" />
+    <ProjectReference Include="..\..\modules\Privacy\Cmp.Modules.Privacy.Infrastructure\Cmp.Modules.Privacy.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\modules\Documents\Cmp.Modules.Documents.Application\Cmp.Modules.Documents.Application.csproj" />
+    <ProjectReference Include="..\..\modules\Documents\Cmp.Modules.Documents.Infrastructure\Cmp.Modules.Documents.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\modules\SecurityIncidents\Cmp.Modules.SecurityIncidents.Application\Cmp.Modules.SecurityIncidents.Application.csproj" />
+    <ProjectReference Include="..\..\modules\SecurityIncidents\Cmp.Modules.SecurityIncidents.Infrastructure\Cmp.Modules.SecurityIncidents.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\modules\Administration\Cmp.Modules.Administration.Application\Cmp.Modules.Administration.Application.csproj" />
+    <ProjectReference Include="..\..\modules\Administration\Cmp.Modules.Administration.Infrastructure\Cmp.Modules.Administration.Infrastructure.csproj" />
+  </ItemGroup>
+</Project>

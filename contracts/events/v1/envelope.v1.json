@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cmp.example.com/schemas/events/v1/envelope.v1.json",
+  "title": "CMP Event Envelope v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "eventId", "eventType", "occurredAt", "companyId", "productId",
+    "schemaVersion", "correlationId", "priority", "payload"
+  ],
+  "properties": {
+    "eventId": {
+      "type": "string",
+      "format": "uuid",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+      "description": "Identificador único del evento, UUID v7 generado por la aplicación (Sección 24.1). Clave de idempotencia del consumidor: conocerlo no otorga autorización."
+    },
+    "eventType": {
+      "type": "string",
+      "enum": [
+        "UserDeactivated", "UserRoleChanged", "MembershipSuspended",
+        "SessionRevoked", "LicenseActivated", "LicenseSuspended",
+        "SubscriptionRenewed", "CompanySuspended", "CompanyReactivated",
+        "CompanyDeactivated", "ProductModuleChanged"
+      ],
+      "description": "Tipo canónico del evento. Cada tipo tiene su JSON Schema versionado en contracts/events/v1/."
+    },
+    "occurredAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Momento del hecho de negocio en UTC ISO 8601 (Sección 23.5). Persistido como timestamptz; nunca ajustado por reintentos."
+    },
+    "companyId": {
+      "type": ["string", "null"],
+      "format": "uuid",
+      "description": "Empresa afectada (UUID v7). Nulo solo para eventos globales de catálogo (p. ej. ProductModuleChanged de catálogo)."
+    },
+    "productId": {
+      "type": ["string", "null"],
+      "format": "uuid",
+      "description": "Producto al que se dirige o que origina el evento (UUID v7). Nulo para eventos de plataforma."
+    },
+    "schemaVersion": {
+      "type": "string",
+      "const": "1",
+      "description": "Versión del contrato del evento (Sección 11.4). Los cambios incompatibles exigen nueva versión (Sección 24.2)."
+    },
+    "correlationId": {
+      "type": ["string", "null"],
+      "format": "uuid",
+      "description": "Identificador de correlación de la operación origen; se propaga en logs, auditoría y respuestas HTTP (Doc 09, Sección 6.3)."
+    },
+    "priority": {
+      "type": "string",
+      "enum": ["Normal", "HighPriorityRevocation"],
+      "description": "Canal de entrega. Normal: outbox con backoff. HighPriorityRevocation: Push Revocation inmediato (Sección 11.8)."
+    },
+    "payload": {
+      "type": "object",
+      "description": "Carga útil específica del eventType; valida contra <eventType>.v1.json."
+    }
+  }
+}

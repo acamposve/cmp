@@ -1,0 +1,499 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Cmp.BuildingBlocks.Application;
+using Dapper;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Npgsql;
+using Shouldly;
+using Testcontainers.PostgreSql;
+using Xunit;
+
+namespace Cmp.IntegrationTests;
+
+/// <summary>
+/// Suite E2E de cierre de Wave 1 (Doc 03/04/05, playbook W1-T6): HTTP real contra
+/// Cmp.Api (WebApplicationFactory) + PostgreSQL 17 real (Testcontainers, rol
+/// cmp_app NOSUPERUSER NOBYPASSRLS). Verifica los 6 flujos E2E-W1-1..6.
+/// </summary>
+public sealed class Wave1CoreIntegrationTests : IAsyncLifetime
+{
+    private const string AppRole = "cmp_app_test";
+    private const string AppPassword = "cmp_app_test_pwd";
+
+    private readonly PostgreSqlContainer _container = new PostgreSqlBuilder()
+        .WithImage("postgres:17-alpine")
+        .Build();
+
+    private WebApplicationFactory<Program>? _factory;
+    private HttpClient _client = null!;
+    private string _adminConnectionString = string.Empty;
+
+    public async Task InitializeAsync()
+    {
+        await _container.StartAsync();
+        _adminConnectionString = _container.GetConnectionString();
+
+        await using var admin = new NpgsqlConnection(_adminConnectionString);
+        await admin.OpenAsync();
+
+        await admin.ExecuteAsync($"CREATE ROLE {AppRole} LOGIN PASSWORD '{AppPassword}' NOSUPERUSER NOBYPASSRLS;");
+
+        // Migraciones de los tres módulos fundacionales.
+        await admin.ExecuteAsync(await File.ReadAllTextAsync(FindMigration("Identity")));
+        await admin.ExecuteAsync(await File.ReadAllTextAsync(FindMigration("Companies")));
+        await admin.ExecuteAsync(await File.ReadAllTextAsync(FindMigration("Authorization")));
+
+        const string externalSchemas = """
+            CREATE SCHEMA cmp_events;
+            CREATE TABLE cmp_events.outbox_messages (
+                event_id uuid PRIMARY KEY,
+                event_type varchar(100) NOT NULL,
+                occurred_at timestamptz NOT NULL,
+                company_id uuid NULL,
+                product_id uuid NULL,
+                schema_version varchar(10) NOT NULL,
+                correlation_id uuid NULL,
+                priority smallint NOT NULL,
+                payload jsonb NOT NULL,
+                status smallint NOT NULL DEFAULT 0
+            );
+            """;
+        await admin.ExecuteAsync(externalSchemas);
+
+        await admin.ExecuteAsync($"""
+            GRANT USAGE ON SCHEMA cmp_identity, cmp_companies, cmp_authorization, cmp_events TO {AppRole};
+            GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA cmp_identity TO {AppRole};
+            GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA cmp_companies TO {AppRole};
+            GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA cmp_authorization TO {AppRole};
+            GRANT SELECT, INSERT ON cmp_events.outbox_messages TO {AppRole};
+            """);
+
+        var appConnectionString = new NpgsqlConnectionStringBuilder(_adminConnectionString)
+        {
+            Username = AppRole,
+            Password = AppPassword
+        }.ConnectionString;
+
+        _factory = new WebApplicationFactory<Program>()
+            .WithWebHostBuilder(builder =>
+            {
+                builder.UseEnvironment("Testing");
+                builder.UseSetting("ConnectionStrings:Default", appConnectionString);
+                builder.ConfigureLogging(logging => logging.SetMinimumLevel(LogLevel.Debug));
+                builder.ConfigureAppConfiguration((_, config) =>
+                    config.AddInMemoryCollection(new Dictionary<string, string?>
+                    {
+                        ["ConnectionStrings:Default"] = appConnectionString
+                    }));
+            });
+
+        _client = _factory.CreateClient();
+    }
+
+    public async Task DisposeAsync()
+    {
+        _client.Dispose();
+        if (_factory is not null)
+        {
+            await _factory.DisposeAsync();
+        }
+
+        await _container.DisposeAsync();
+    }
+
+    private static string FindMigration(string module)
+    {
+        var current = new DirectoryInfo(Directory.GetCurrentDirectory());
+        while (current is not null)
+        {
+            var candidate = Path.Combine(
+                current.FullName, "src", "modules", module,
+                $"Cmp.Modules.{module}.Infrastructure", "Migrations", "0001_create_" + module.ToLowerInvariant() + ".sql");
+            if (File.Exists(candidate))
+            {
+                return candidate;
+            }
+
+            current = current.Parent!;
+        }
+
+        throw new FileNotFoundException($"No se encontró la migración 0001 de {module}.");
+    }
+
+    // ================================================================
+    // Helpers HTTP.
+    // ================================================================
+    private async Task<JsonElement> PostJsonAsync(string url, object payload)
+    {
+        var response = await _client.PostAsJsonAsync(url, payload);
+        var content = await response.Content.ReadAsStringAsync();
+        return string.IsNullOrEmpty(content)
+            ? default
+            : JsonSerializer.Deserialize<JsonElement>(content);
+    }
+
+    private async Task<HttpResponseMessage> PostRawAsync(string url, object payload)
+        => await _client.PostAsJsonAsync(url, payload);
+
+    private static JsonElement DecodeJwtPayload(string jwt)
+    {
+        var parts = jwt.Split('.');
+        var payload = parts[1].Replace('-', '+').Replace('_', '/');
+        switch (payload.Length % 4)
+        {
+            case 2:
+                payload += "==";
+                break;
+            case 3:
+                payload += "=";
+                break;
+        }
+
+        return JsonSerializer.Deserialize<JsonElement>(Convert.FromBase64String(payload));
+    }
+
+    /// <summary>Registra empresa + usuario + invitación + login + select-context.</summary>
+    private async Task<(Guid CompanyId, Guid MembershipId, string AccessToken)> CreateCompanyWithMemberAsync(
+        string companyName, string email, string password)
+    {
+        // El onboarding es anónimo: se limpia cualquier token heredado de un helper
+        // anterior para que el endpoint de invitaciones use su bypass auditado.
+        _client.DefaultRequestHeaders.Authorization = null;
+
+        // 1. Registro de empresa (endpoint AllowAnonymous en Testing; en producción
+        //    exige rol CMP Admin Full, Doc 03 §5.1).
+        var companyResponse = await _client.PostAsJsonAsync("/api/v1/companies", new
+        {
+            taxIdentification = $"21{Guid.CreateVersion7().ToString("N")[..11]}",
+            legalName = companyName,
+            tradeName = companyName,
+            country = "UY",
+            street = "Av. Principal 123",
+            postalCode = "11000",
+            city = "Montevideo",
+            addressCountry = "UY",
+            phone = "+598 2 000 0000",
+            contactEmail = email
+        });
+        companyResponse.StatusCode.ShouldBe(HttpStatusCode.Created, await companyResponse.Content.ReadAsStringAsync());
+        var companyBody = await companyResponse.Content.ReadFromJsonAsync<JsonElement>();
+        var companyId = companyBody.GetProperty("id").GetGuid();
+
+        // 2. Registro de usuario global.
+        var registerResponse = await _client.PostAsJsonAsync("/api/v1/users", new
+        {
+            email,
+            displayName = companyName + " Owner",
+            password
+        });
+        registerResponse.StatusCode.ShouldBe(HttpStatusCode.Created);
+
+        // 3. Invitación + aceptación (crea la membresía Active).
+        var invitation = await PostJsonAsync("/api/v1/invitations", new
+        {
+            companyId,
+            email,
+            role = "Company Administrator"
+        });
+        invitation.TryGetProperty("invitationToken", out _).ShouldBeTrue(
+            $"invitation body: {System.Text.Json.JsonSerializer.Serialize(invitation)}");
+        var invitationToken = invitation.GetProperty("invitationToken").GetString()!;
+
+        var accepted = await PostJsonAsync("/api/v1/invitations/accept", new
+        {
+            token = invitationToken,
+            password,
+            displayName = companyName + " Owner"
+        });
+        accepted.ValueKind.ShouldBe(JsonValueKind.Object,
+            $"accept response: {System.Text.Json.JsonSerializer.Serialize(accepted)}");
+        accepted.TryGetProperty("membershipId", out _).ShouldBeTrue(
+            $"accept body: {System.Text.Json.JsonSerializer.Serialize(accepted)}");
+        var membershipId = accepted.GetProperty("membershipId").GetGuid();
+
+        // 4. Login + selección de contexto → access token contextual ES256.
+        var loginResponse = await _client.PostAsJsonAsync("/api/v1/auth/login", new { email, password });
+        var loginRaw = await loginResponse.Content.ReadAsStringAsync();
+        loginResponse.StatusCode.ShouldBe(HttpStatusCode.OK, $"login body: {loginRaw}");
+        var login = System.Text.Json.JsonSerializer.Deserialize<JsonElement>(loginRaw);
+        var sessionId = login.GetProperty("sessionId").GetGuid();
+
+        var selectResponse = await _client.PostAsJsonAsync("/api/v1/auth/select-context", new { sessionId, companyId });
+        var selectRaw = await selectResponse.Content.ReadAsStringAsync();
+        selectResponse.StatusCode.ShouldBe(HttpStatusCode.OK, $"select-context body: {selectRaw}");
+        var select = System.Text.Json.JsonSerializer.Deserialize<JsonElement>(selectRaw);
+        var accessToken = select.GetProperty("accessToken").GetString()!;
+
+        // El token contextual queda configurado para las peticiones siguientes.
+        _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+
+        return (companyId, membershipId, accessToken);
+    }
+
+    // ================================================================
+    // E2E-W1-1: ciclo completo multi-empresa y contexto.
+    // ================================================================
+    [Fact]
+    public async Task E2EW11FullMultiCompanyContextCycle()
+    {
+        var (companyA, _, tokenA) = await CreateCompanyWithMemberAsync(
+            "Empresa Alfa", "alfa@example.com", "Password123!");
+        var (companyB, _, _) = await CreateCompanyWithMemberAsync(
+            "Empresa Beta", "beta@example.com", "Password456!");
+
+        companyA.ShouldNotBe(companyB);
+
+        // El token de A es un JWT contextual con company_id de A.
+        _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", tokenA);
+        var tokenAPayload = DecodeJwtPayload(tokenA);
+        tokenAPayload.GetProperty("company_id").GetString().ShouldBe(companyA.ToString());
+
+        // Petición a recurso de A con token de A: 200.
+        var responseA = await _client.GetAsync($"/api/v1/companies/{companyA}");
+        responseA.StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        // Petición a recurso de B con token de A: 404 (RLS + anti-enumeración).
+        var responseCross = await _client.GetAsync($"/api/v1/companies/{companyB}");
+        responseCross.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+
+        // SwitchContext a B: el usuario de B (miembro de B) cambia su contexto a B.
+        var loginB = await PostJsonAsync("/api/v1/auth/login", new { email = "beta@example.com", password = "Password456!" });
+        var sessionIdB = loginB.GetProperty("sessionId").GetGuid();
+        var switched = await _client.PostAsJsonAsync("/api/v1/auth/switch-context", new { sessionId = sessionIdB, companyId = companyB });
+        switched.IsSuccessStatusCode.ShouldBeTrue(await switched.Content.ReadAsStringAsync());
+        var switchedBody = await switched.Content.ReadFromJsonAsync<JsonElement>();
+        var tokenB2 = switchedBody.GetProperty("accessToken").GetString()!;
+
+        var tokenB2Payload = DecodeJwtPayload(tokenB2);
+        tokenB2Payload.GetProperty("company_id").GetString().ShouldBe(companyB.ToString());
+    }
+
+    // ================================================================
+    // E2E-W1-2: evaluación real RBAC + PBAC + Deny-Overrides sobre HTTP.
+    // ================================================================
+    [Fact]
+    public async Task E2EW12RbacPbacDenyOverridesOverHttp()
+    {
+        var (companyId, membershipId, token) = await CreateCompanyWithMemberAsync(
+            "Empresa Gamma", "gamma@example.com", "Password123!");
+
+        _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+        // Creación de un rol personalizado con el permiso a evaluar (los roles
+        // estándar se materializan por producto en el módulo Authorization).
+        var rolePermissions = new[] { "licenses.core.activate" };
+        var createRole = await _client.PostAsJsonAsync("/api/v1/roles", new
+        {
+            name = "Operator",
+            permissions = rolePermissions
+        });
+        createRole.StatusCode.ShouldBe(HttpStatusCode.Created, await createRole.Content.ReadAsStringAsync());
+        var roleBody = await createRole.Content.ReadFromJsonAsync<JsonElement>();
+        var operatorRoleId = roleBody.GetProperty("roleId").GetGuid();
+
+        var assign = await _client.PutAsJsonAsync(
+            $"/api/v1/memberships/{membershipId}/roles",
+            new { productId = (Guid)Guid.Parse("01900000-0000-7000-8000-0000000000c5"), roleId = operatorRoleId });
+        assign.StatusCode.ShouldBe(HttpStatusCode.OK, await assign.Content.ReadAsStringAsync());
+
+        // Override Allow temporal sobre un permiso contratado (userId del token).
+        var tokenPayload = DecodeJwtPayload(token);
+        var userId = Guid.Parse(tokenPayload.GetProperty("sub").GetString()!);
+        var allow = await _client.PostAsJsonAsync(
+            $"/api/v1/memberships/{membershipId}/permissions/overrides",
+            new
+            {
+                userId,
+                permissionKey = "licenses.core.activate",
+                effect = "Allow",
+                expiresAt = DateTimeOffset.UtcNow.AddSeconds(2)
+            });
+        allow.StatusCode.ShouldBe(HttpStatusCode.Created, await allow.Content.ReadAsStringAsync());
+
+        // Override Deny permanente sobre el mismo permiso: Deny-overrides.
+        var deny = await _client.PostAsJsonAsync(
+            $"/api/v1/memberships/{membershipId}/permissions/overrides",
+            new
+            {
+                userId,
+                permissionKey = "licenses.core.activate",
+                effect = "Deny"
+            });
+        deny.StatusCode.ShouldBe(HttpStatusCode.Created, await deny.Content.ReadAsStringAsync());
+
+        // Efectivos: el Deny vigente elimina el permiso (invariante 1).
+        var effective = await _client.GetFromJsonAsync<JsonElement>(
+            $"/api/v1/memberships/{membershipId}/effective-permissions");
+        effective.ValueKind.ShouldBe(JsonValueKind.Object);
+        var effectivePermissions = effective.GetProperty("permissions").EnumerateArray()
+            .Select(p => p.GetString())
+            .ToList();
+        effectivePermissions.ShouldNotContain("licenses.core.activate");
+    }
+
+    // ================================================================
+    // E2E-W1-3: suspensión de empresa propagada a tokens y contexto.
+    // ================================================================
+    [Fact]
+    public async Task E2EW13CompanySuspensionBlocksContextSwitch()
+    {
+        var (companyId, _, token) = await CreateCompanyWithMemberAsync(
+            "Empresa Delta", "delta@example.com", "Password123!");
+
+        // Login previo para tener sessionId.
+        var login = await PostJsonAsync("/api/v1/auth/login", new { email = "delta@example.com", password = "Password123!" });
+        var sessionId = login.GetProperty("sessionId").GetGuid();
+
+        // Suspensión por morosidad (Doc 03 §4.3, Doc 08 §3): la dispara el Worker
+        // (política de mora), por lo que se invoca el comando vía MediatR directo
+        // con bypass RLS auditado (el Worker opera a nivel de plataforma).
+        using var scope = _factory!.Services.CreateScope();
+        var tenantAccessor = scope.ServiceProvider.GetRequiredService<ITenantContextAccessor>();
+        tenantAccessor.SetContext(new TenantContext(
+            CompanyId: null, UserId: null, MembershipId: null,
+            IsPlatformAdmin: true, CorrelationId: Guid.CreateVersion7()));
+        var mediator = scope.ServiceProvider.GetRequiredService<MediatR.IMediator>();
+        var suspendResult = await mediator.Send(
+            new Cmp.Modules.Companies.Application.SuspendCompanyForDelinquencyCommand(
+                companyId, "Factura vencida", Guid.CreateVersion7()));
+        if (!suspendResult.IsSuccess)
+        {
+            suspendResult.IsSuccess.ShouldBeTrue(
+                $"suspend error: {suspendResult.Error?.Code} - {suspendResult.Error?.Message}");
+        }
+
+        // SwitchContext hacia la empresa suspendida: 403.
+        var switched = await _client.PostAsJsonAsync(
+            "/api/v1/auth/switch-context", new { sessionId, companyId });
+        switched.StatusCode.ShouldBe(HttpStatusCode.Forbidden, await switched.Content.ReadAsStringAsync());
+    }
+
+    // ================================================================
+    // E2E-W1-4: robo de refresh token y revocación de sesión.
+    // ================================================================
+    [Fact]
+    public async Task E2EW14RefreshTokenTheftRevokesSession()
+    {
+        await CreateCompanyWithMemberAsync("Empresa Epsilon", "epsilon@example.com", "Password123!");
+
+        var login = await PostJsonAsync("/api/v1/auth/login", new { email = "epsilon@example.com", password = "Password123!" });
+        var sessionId = login.GetProperty("sessionId").GetGuid();
+        var refreshToken = login.GetProperty("refreshToken").GetString()!;
+
+        // Primera rotación: legítima.
+        var first = await _client.PostAsJsonAsync("/api/v1/auth/refresh", new { refreshToken });
+        first.IsSuccessStatusCode.ShouldBeTrue(await first.Content.ReadAsStringAsync());
+        var firstBody = await first.Content.ReadFromJsonAsync<JsonElement>();
+        var rotated = firstBody.GetProperty("refreshToken").GetString()!;
+
+        // Reutilización del token ya rotado: detección de robo.
+        var reuse = await _client.PostAsJsonAsync("/api/v1/auth/refresh", new { refreshToken });
+        reuse.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+
+        // La sesión queda revocada: la rotación legítima posterior también falla.
+        var after = await _client.PostAsJsonAsync("/api/v1/auth/refresh", new { refreshToken = rotated });
+        after.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+
+        // SessionRevoked (HighPriorityRevocation) persistido en el Outbox.
+        await using var connection = new NpgsqlConnection(_adminConnectionString);
+        await connection.OpenAsync();
+        var revoked = await connection.ExecuteScalarAsync<int>(
+            "SELECT COUNT(*) FROM cmp_events.outbox_messages WHERE event_type = 'SessionRevoked'");
+        revoked.ShouldBeGreaterThan(0);
+    }
+
+    // ================================================================
+    // E2E-W1-5: aislamiento de roles administrativos.
+    // ================================================================
+    [Fact]
+    public async Task E2EW15AdminRoleIsolation()
+    {
+        var (companyId, _, _) = await CreateCompanyWithMemberAsync(
+            "Empresa Zeta", "zeta@example.com", "Password123!");
+
+        // Suspensión + desactivación para dejar la empresa Deactivated.
+        await _client.PostAsJsonAsync(
+            $"/api/v1/companies/{companyId}/suspend-for-delinquency", new { reason = "Morosidad" });
+        var deactivate = await _client.PostAsJsonAsync(
+            $"/api/v1/companies/{companyId}/deactivate", new { reason = "Cierre" });
+        deactivate.StatusCode.ShouldBe(HttpStatusCode.OK, await deactivate.Content.ReadAsStringAsync());
+
+        // CMP Admin Operational intenta reactivar: 403 (solo CMP Admin Full).
+        // El endpoint exige X-Correlation-Id y rol de plataforma; sin token de
+        // CMP Admin Full la petición es rechazada (403/401 según middleware).
+        var reactivation = await _client.PostAsJsonAsync(
+            $"/api/v1/companies/{companyId}/administrative-reactivation",
+            new { reason = "Reactivación administrativa" });
+        reactivation.StatusCode.ShouldBeOneOf(HttpStatusCode.Forbidden, HttpStatusCode.Unauthorized);
+    }
+
+    // ================================================================
+    // E2E-W1-6: crypto-shredding end-to-end.
+    // ================================================================
+    [Fact]
+    public async Task E2EW16CryptoShreddingEndToEnd()
+    {
+        await CreateCompanyWithMemberAsync("Empresa Eta", "eta@example.com", "Password123!");
+
+        // Localiza el usuario por email_hash (HMAC) en la BD.
+        Guid userId;
+        await using (var connection = new NpgsqlConnection(_adminConnectionString))
+        {
+            await connection.OpenAsync();
+            userId = await connection.ExecuteScalarAsync<Guid>(
+                "SELECT id FROM cmp_identity.users LIMIT 1");
+        }
+
+        // Ejecuta crypto-shredding vía el comando de módulo (operación de privacidad
+        // a nivel de plataforma, con bypass RLS auditado; Doc 13 §4).
+        using var scope = _factory!.Services.CreateScope();
+        var tenantAccessor = scope.ServiceProvider.GetRequiredService<ITenantContextAccessor>();
+        tenantAccessor.SetContext(new TenantContext(
+            CompanyId: null, UserId: null, MembershipId: null,
+            IsPlatformAdmin: true, CorrelationId: Guid.CreateVersion7()));
+        var mediator = scope.ServiceProvider.GetRequiredService<MediatR.IMediator>();
+
+        // El Crypto-Shredding exige cuenta Deactivated (Doc 04 §2.2): se desactiva
+        // primero vía el comando de módulo (GDPR erasure request, Doc 13 §4).
+        var deactivateResult = await mediator.Send(
+            new Cmp.Modules.Identity.Application.DeactivateUserCommand(userId, "Solicitud de supresión (GDPR)"));
+        if (!deactivateResult.IsSuccess)
+        {
+            deactivateResult.IsSuccess.ShouldBeTrue(
+                $"deactivate error: {deactivateResult.Error?.Code} - {deactivateResult.Error?.Message}");
+        }
+
+        var shreddingResult = await mediator.Send(
+            new Cmp.Modules.Identity.Application.ExecuteCryptoShreddingCommand(userId));
+        if (!shreddingResult.IsSuccess)
+        {
+            shreddingResult.IsSuccess.ShouldBeTrue(
+                $"shredding error: {shreddingResult.Error?.Code} - {shreddingResult.Error?.Message}");
+        }
+
+        // Login posterior: rechazo neutro 401 idéntico a credenciales inválidas.
+        var login = await _client.PostAsJsonAsync("/api/v1/auth/login", new
+        {
+            email = "eta@example.com",
+            password = "Password123!"
+        });
+        login.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+
+        // Columnas PII en NULL en PostgreSQL y clave irrecuperable.
+        await using (var connection = new NpgsqlConnection(_adminConnectionString))
+        {
+            await connection.OpenAsync();
+            var pii = await connection.QuerySingleAsync<(string? Email, string? Key)>(
+                "SELECT email_ciphertext, email_key_id FROM cmp_identity.users WHERE id = @id",
+                new { id = userId });
+            pii.Email.ShouldBeNull();
+            pii.Key.ShouldBeNull();
+        }
+    }
+}

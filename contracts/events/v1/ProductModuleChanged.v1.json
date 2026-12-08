@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cmp.example.com/schemas/events/v1/ProductModuleChanged.v1.json",
+  "title": "ProductModuleChanged payload v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["entityType", "productId", "changeType", "occurredAt"],
+  "properties": {
+    "entityType": { "type": "string", "enum": ["Product", "Module"] },
+    "productId": { "type": "string", "format": "uuid" },
+    "moduleId": { "type": ["string", "null"], "format": "uuid", "description": "Nulo cuando entityType = Product." },
+    "changeType": { "type": "string", "enum": ["Registered", "Retired", "CapabilitiesChanged"] },
+    "occurredAt": { "type": "string", "format": "date-time" }
+  }
+}

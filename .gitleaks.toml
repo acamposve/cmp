@@ -1,0 +1,11 @@
+# Configuración de Gitleaks para CMP (Doc 14 §7: escaneo de secretos en CI).
+# Extiende la configuración por defecto; solo agrega excepciones justificadas.
+[extend]
+useDefault = true
+
+# El sanitizador de auditoría (Doc 11 §3.1) se prueba con claves que INTENCIONALMENTE
+# tienen forma de secreto (password, clientSecret, sessionToken, privateKey, ...).
+# Los valores son ficticios y nunca son reales; se permiten en el fixture de pruebas.
+[[allowlists]]
+description = "Fixture del AuditPayloadSanitizer: claves falsas con forma de secreto"
+paths = ['''(?i)auditdomaintests''']

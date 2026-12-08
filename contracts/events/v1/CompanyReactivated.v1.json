@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cmp.example.com/schemas/events/v1/CompanyReactivated.v1.json",
+  "title": "CompanyReactivated payload v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["companyId", "reactivatedAt", "cause"],
+  "properties": {
+    "companyId": { "type": "string", "format": "uuid" },
+    "reactivatedAt": { "type": "string", "format": "date-time" },
+    "cause": { "type": "string", "enum": ["DelinquencyRegularized", "AdministrativeReactivation"] }
+  }
+}

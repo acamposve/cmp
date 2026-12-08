@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <PackageReference Include="coverlet.collector" />
+    <PackageReference Include="NSubstitute" />
+    <PackageReference Include="Shouldly" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\src\modules\Audit\Cmp.Modules.Audit.Application\Cmp.Modules.Audit.Application.csproj" />
+    <ProjectReference Include="..\..\..\src\modules\Audit\Cmp.Modules.Audit.Domain\Cmp.Modules.Audit.Domain.csproj" />
+  </ItemGroup>
+</Project>

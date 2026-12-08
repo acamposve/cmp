@@ -1,0 +1,103 @@
+# Changelog de Contratos OpenAPI — CMP
+
+Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
+Cada PR que toca contratos actualiza este archivo (Doc 01 §6.1). Los cambios
+incompatibles exigen nueva versión (`/api/v2/`, Doc 09 §6.2).
+
+## [1.3.0] — 2026-12-08
+
+### Added (W2-T1 — Módulo Audit: cadena criptográfica inmutable, Doc 11)
+
+- Consulta de auditoría (Doc 11 §6.3, solo CMP Admin, acceso auto-auditado Doc 11 §5):
+  `GET /api/v1/audit/entries` (paginada, filtros por empresa/categoría/actor/entidad/rango)
+  y `GET /api/v1/audit/entries/{id}`.
+- Verificación de la cadena criptográfica bajo demanda (runbook de incidentes):
+  `POST /api/v1/audit/verify-chain` — recalcula cada `EntryHash` con la serialización
+  canónica (Doc 11 §2.3) y devuelve el primer bloque inválido, si existe.
+- Esquemas nuevos: `AuditCategory`, `AuditActorType`, `AuditOrigin`, `AuditEntry`,
+  `AuditQueryResult`, `ChainVerificationResult`, `VerifyChainRequest`.
+- Sin PII en ningún registro (Doc 11 §3.1: sanitizador fail-closed); las personas se
+  referencian solo por UUID v7 (compatibilidad con Crypto-Shredding, Doc 11 §3.2).
+
+## [1.2.0] — 2026-12-08
+
+### Added (W1-T5 — Módulo Authorization: RBAC + PBAC, Deny-overrides y techo del plan)
+
+- Gestión de roles (Doc 05 §5.2): `GET /api/v1/roles` (estándar + personalizados),
+  `POST /api/v1/roles` (valida techo de capacidades contratadas),
+  `PUT /api/v1/roles/{id}`, `DELETE /api/v1/roles/{id}` (409 si tiene asignaciones).
+- Asignación de rol principal por producto (Doc 05 §7.4):
+  `PUT /api/v1/memberships/{id}/roles` — un rol por producto por membresía.
+- Overrides de permisos individuales (Doc 05 §7.5):
+  `POST /api/v1/memberships/{id}/permissions/overrides` (Allow/Deny, temporal o
+  permanente) y `DELETE /api/v1/memberships/{id}/permissions/overrides/{overrideId}`.
+- Permisos efectivos (Doc 05 §2.2): `GET /api/v1/memberships/{id}/effective-permissions`
+  — fórmula determinista con Deny-overrides y techo del plan.
+- Esquemas nuevos: `RoleSummary`, `CreateRoleRequest`, `RoleCreated`,
+  `UpdateRoleRequest`, `AssignRoleRequest`, `AddOverrideRequest`,
+  `OverrideCreated`, `EffectivePermissions`.
+- Aislamiento: recursos de otra empresa responden `404` (anti-enumeración,
+  Doc 05 §5.2); todo cambio de rol/override emite `UserRoleChanged` (Doc 10 §3.2).
+
+## [1.1.0] — 2026-12-07
+
+### Added (W1-T4 — Identity Parte 2: Autenticación, MFA, JWT ES256/JWKS, Invitaciones)
+
+- Endpoints MFA (Doc 04 §6.4): `POST /api/v1/auth/mfa/verify` y
+  `POST /api/v1/auth/mfa/enroll` (TOTP RFC 6238, WebAuthn, EmailCode).
+- Recuperación de contraseña (Doc 04 §5.2): `POST /api/v1/auth/password-recovery`
+  (respuesta neutra 202) y `POST /api/v1/auth/password-reset` (revoca todas las
+  sesiones activas).
+- Login de emergencia break-glass (Doc 04 §4.4): `POST /api/v1/auth/break-glass`
+  con secreto dual ensamblado en memoria; alerta crítica y rotación obligatoria.
+- Invitaciones con cupo de usuarios (Doc 04 §5.1, Doc 07 §6.1):
+  `POST /api/v1/invitations`, `POST /api/v1/invitations/accept`,
+  `DELETE /api/v1/invitations/{id}`.
+- Gestión de sesiones (Doc 04 §4.3): `GET /api/v1/sessions`,
+  `DELETE /api/v1/sessions/{id}`.
+- JWKS público: `GET /.well-known/jwks.json` (claves ES256 vigentes, RFC 7517).
+- Esquemas nuevos: `ContextTokenResponse`, `VerifyMfaRequest`, `EnrollMfaRequest`,
+  `EnrollMfaResponse`, `PasswordRecoveryRequest`, `ResetPasswordRequest`,
+  `BreakGlassRequest`, `CreateInvitationRequest`, `InvitationResponse`,
+  `AcceptInvitationRequest`, `AcceptInvitationResponse`, `SessionInfo`.
+
+## [1.0.0] — 2026-12-07
+
+### Added (línea base)
+
+- Especificación raíz OpenAPI 3.1.0 de `/api/v1/` (`cmp-api.v1.yaml`).
+- Metadatos, servidores y etiquetas por dominio (`Health`, `Auth`).
+- Esquemas de seguridad del modelo dual (Doc 09 §4):
+  - `BearerAuth` — JWT contextual de usuario humano (Modo 1).
+  - `M2mBasicAuth` — `client_id:client_secret` vía Basic (Modo 2).
+  - `M2mBearerAuth` — token M2M opaco de 10 min (Modo 2).
+  - `UserContextHeader` — `X-CMP-User-Context: Bearer <jwt_contextual>` (Modo 3 dual).
+- Estándar de errores RFC 9457: `ProblemDetails` con `correlationId` obligatorio
+  y `code` estable; cabecera `X-Correlation-Id` en toda respuesta (Doc 09 §6.3).
+- Endpoints de salud: `GET /health/live`, `GET /health/ready`.
+- Endpoints de identidad base (Doc 04 §4): `POST /api/v1/auth/login`,
+  `/select-context`, `/switch-context`, `/refresh`, `/logout`.
+
+### Reglas de gobernanza
+
+- Contrato primero: el código se ajusta al contrato, no al revés (constitution §21.4).
+- Solo cambios aditivos dentro de `v1`; renombrar/eliminar campos, hacer obligatorio
+  un campo opcional o cambiar tipos/semántica de errores exige `v2`.
+- Validación de estructura OpenAPI y JSON Schema en `Cmp.ContractTests`; `scripts/validate-contracts.sh`
+  ejecuta la suite y Spectral cuando está instalado en el runner.
+- La línea base `v1.0.0` no tiene una versión anterior para comparar con `oasdiff`;
+  la compatibilidad de cambios posteriores se comprobará contra la última versión publicada
+  cuando se configure `OASDIFF_BASE_SPEC` y esté instalado `oasdiff`.
+
+## [1.1.0] — 2026-12-07 (W1-T1)
+
+### Añadido
+- Endpoints del módulo Companies (Doc 03 §5.1):
+  - `POST /api/v1/companies` — registro (CMP Admin), 201 + Location; 409 por TaxIdentification duplicada.
+  - `GET /api/v1/companies` — listado paginado global (CMP Admin, bypass auditado).
+  - `GET /api/v1/companies/{id}` — 404 anti-enumeración fuera de contexto.
+  - `PUT /api/v1/companies/{id}` — actualización de perfil (prohibida en Deactivated).
+  - `POST /api/v1/companies/{id}/deactivate` — baja lógica con motivo obligatorio.
+  - `POST /api/v1/companies/{id}/administrative-reactivation` — reactivación excepcional auditada.
+- Esquemas: `RegisterCompanyRequest`, `UpdateCompanyRequest`, `CompanyResponse`, `DeactivateCompanyRequest`, `AdministrativeReactivationRequest`.
+- Nota normativa: `SuspendCompanyForDelinquency` y `ReactivateFromDelinquency` NO tienen endpoint HTTP (solo Worker, Doc 03 §5.1).

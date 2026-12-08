@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cmp.example.com/schemas/events/v1/CompanySuspended.v1.json",
+  "title": "CompanySuspended payload v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["companyId", "suspendedAt", "reason"],
+  "properties": {
+    "companyId": { "type": "string", "format": "uuid" },
+    "suspendedAt": { "type": "string", "format": "date-time" },
+    "reason": { "type": "string", "enum": ["DelinquencyThresholdExceeded", "AdministrativeSuspension"] },
+    "overdueUnpaidInvoices": { "type": "integer", "minimum": 2, "description": "Cantidad de facturas vencidas e impagas al momento de la suspensión (Sección 10.2)." }
+  }
+}

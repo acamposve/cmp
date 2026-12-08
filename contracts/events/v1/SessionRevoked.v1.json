@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cmp.example.com/schemas/events/v1/SessionRevoked.v1.json",
+  "title": "SessionRevoked payload v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["userId", "sessionId", "revokedAt", "reason"],
+  "properties": {
+    "userId": { "type": "string", "format": "uuid", "description": "UserId UUID v7 (sin PII)." },
+    "sessionId": { "type": "string", "format": "uuid", "description": "Sesión base global revocada (Doc 04, Sección 6.3)." },
+    "revokedAt": { "type": "string", "format": "date-time" },
+    "reason": { "type": "string", "enum": ["Logout", "TokenTheftDetected", "UserDeactivated", "AdministrativeRevocation", "PasswordChanged"] }
+  }
+}
