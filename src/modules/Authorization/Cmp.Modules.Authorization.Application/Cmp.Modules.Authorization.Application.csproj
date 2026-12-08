@@ -10,5 +10,6 @@
     <ProjectReference Include="..\..\..\buildingblocks\Cmp.BuildingBlocks.Contracts\Cmp.BuildingBlocks.Contracts.csproj" />
     <ProjectReference Include="..\..\..\buildingblocks\Cmp.BuildingBlocks.EventContracts\Cmp.BuildingBlocks.EventContracts.csproj" />
     <ProjectReference Include="..\..\..\buildingblocks\Cmp.BuildingBlocks.Infrastructure\Cmp.BuildingBlocks.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\Identity\Cmp.Modules.Identity.PublicApi\Cmp.Modules.Identity.PublicApi.csproj" />
   </ItemGroup>
 </Project>

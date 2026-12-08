@@ -6,6 +6,7 @@ using Cmp.Modules.Authorization.Application;
 using Cmp.Modules.Authorization.Application.Handlers;
 using Cmp.Modules.Authorization.Domain;
 using Cmp.Modules.Authorization.Infrastructure;
+using Cmp.Modules.Identity.PublicApi;
 using Dapper;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
@@ -108,6 +109,7 @@ public sealed class AuthorizationIntegrationTests : IAsyncLifetime
 
         var options = new DbContextOptionsBuilder<AuthorizationDbContext>()
             .UseNpgsql(_appConnectionString)
+            .AddInterceptors(new TenantSessionInterceptor(accessor))
             .Options;
 
         var dbContext = new AuthorizationDbContext(options, accessor);
@@ -392,7 +394,7 @@ public sealed class AuthorizationIntegrationTests : IAsyncLifetime
         await SaveAsync(scope);
 
         var handler = new AssignMembershipProductRoleCommandHandler(
-            scope.Assignments, scope.Roles, scope.Outbox);
+            scope.Assignments, scope.Roles, new ActiveMembershipIdentityApi(), scope.Outbox);
 
         // Transacción: el interceptor fija app.current_company_id (RLS) y el
         // SaveChangesAsync persiste la asignación en la misma transacción.
@@ -474,5 +476,19 @@ public sealed class AuthorizationIntegrationTests : IAsyncLifetime
             Envelopes.Add(envelope);
             return Task.CompletedTask;
         }
+    }
+
+    /// <summary>Fake de IIdentityApi: la membresía de prueba siempre está activa.</summary>
+    private sealed class ActiveMembershipIdentityApi : IIdentityApi
+    {
+        public Task<IdentitySummaryDto?> GetByIdAsync(Guid userId, CancellationToken ct = default) => Task.FromResult<IdentitySummaryDto?>(null);
+
+        public Task<MembershipStatusDto> GetMembershipStatusAsync(Guid userId, Guid companyId, CancellationToken ct = default)
+            => Task.FromResult(new MembershipStatusDto(Guid.NewGuid(), "Active"));
+
+        public Task<IReadOnlyList<MembershipDto>> GetMembershipsAsync(Guid userId, CancellationToken ct = default)
+            => Task.FromResult<IReadOnlyList<MembershipDto>>([]);
+
+        public Task<bool> EmailExistsAsync(byte[] emailHash, CancellationToken ct = default) => Task.FromResult(false);
     }
 }

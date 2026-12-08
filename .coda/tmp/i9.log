@@ -1,0 +1,35 @@
+  Determining projects to restore...
+  All projects are up-to-date for restore.
+  Cmp.BuildingBlocks.EventContracts -> C:\projects\cmp\src\buildingblocks\Cmp.BuildingBlocks.EventContracts\bin\Debug\net10.0\Cmp.BuildingBlocks.EventContracts.dll
+  Cmp.BuildingBlocks.Domain -> C:\projects\cmp\src\buildingblocks\Cmp.BuildingBlocks.Domain\bin\Debug\net10.0\Cmp.BuildingBlocks.Domain.dll
+  Cmp.Modules.Companies.Domain -> C:\projects\cmp\src\modules\Companies\Cmp.Modules.Companies.Domain\bin\Debug\net10.0\Cmp.Modules.Companies.Domain.dll
+  Cmp.BuildingBlocks.Application -> C:\projects\cmp\src\buildingblocks\Cmp.BuildingBlocks.Application\bin\Debug\net10.0\Cmp.BuildingBlocks.Application.dll
+  Cmp.Modules.Identity.Domain -> C:\projects\cmp\src\modules\Identity\Cmp.Modules.Identity.Domain\bin\Debug\net10.0\Cmp.Modules.Identity.Domain.dll
+  Cmp.BuildingBlocks.Contracts -> C:\projects\cmp\src\buildingblocks\Cmp.BuildingBlocks.Contracts\bin\Debug\net10.0\Cmp.BuildingBlocks.Contracts.dll
+  Cmp.Modules.Identity.PublicApi -> C:\projects\cmp\src\modules\Identity\Cmp.Modules.Identity.PublicApi\bin\Debug\net10.0\Cmp.Modules.Identity.PublicApi.dll
+  Cmp.BuildingBlocks.Infrastructure -> C:\projects\cmp\src\buildingblocks\Cmp.BuildingBlocks.Infrastructure\bin\Debug\net10.0\Cmp.BuildingBlocks.Infrastructure.dll
+  Cmp.Modules.Identity.Application -> C:\projects\cmp\src\modules\Identity\Cmp.Modules.Identity.Application\bin\Debug\net10.0\Cmp.Modules.Identity.Application.dll
+  Cmp.Modules.Identity.Infrastructure -> C:\projects\cmp\src\modules\Identity\Cmp.Modules.Identity.Infrastructure\bin\Debug\net10.0\Cmp.Modules.Identity.Infrastructure.dll
+  Cmp.IntegrationTests -> C:\projects\cmp\tests\integration\Cmp.IntegrationTests\bin\Debug\net10.0\Cmp.IntegrationTests.dll
+Test run for C:\projects\cmp\tests\integration\Cmp.IntegrationTests\bin\Debug\net10.0\Cmp.IntegrationTests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+  Failed Cmp.IntegrationTests.IdentityIntegrationTests.I9DeactivateUserRevokesSessionsAndEnqueuesUserDeactivated [1 s]
+  Error Message:
+   Shouldly.ShouldAssertException : revokedAt
+    should not be null but was
+  Stack Trace:
+     at Cmp.IntegrationTests.IdentityIntegrationTests.I9DeactivateUserRevokesSessionsAndEnqueuesUserDeactivated() in C:\projects\cmp\tests\integration\Cmp.IntegrationTests\IdentityIntegrationTests.cs:line 247
+   at System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw()
+   at Cmp.IntegrationTests.IdentityIntegrationTests.I9DeactivateUserRevokesSessionsAndEnqueuesUserDeactivated() in C:\projects\cmp\tests\integration\Cmp.IntegrationTests\IdentityIntegrationTests.cs:line 254
+   at System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw()
+   at System.Runtime.CompilerServices.TaskAwaiter.ThrowForNonSuccess(Task task)
+   at System.Runtime.CompilerServices.TaskAwaiter.HandleNonSuccessAndDebuggerNotification(Task task, ConfigureAwaitOptions options)
+--- End of stack trace from previous location ---
+   at System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw()
+   at System.Runtime.CompilerServices.TaskAwaiter.ThrowForNonSuccess(Task task)
+   at System.Runtime.CompilerServices.TaskAwaiter.HandleNonSuccessAndDebuggerNotification(Task task, ConfigureAwaitOptions options)
+   at System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw()
+   at System.Runtime.CompilerServices.TaskAwaiter.ThrowForNonSuccess(Task task)
+   at System.Runtime.CompilerServices.TaskAwaiter.HandleNonSuccessAndDebuggerNotification(Task task, ConfigureAwaitOptions options)
+
+Failed!  - Failed:     1, Passed:     0, Skipped:     0, Total:     1, Duration: 1 s - Cmp.IntegrationTests.dll (net10.0)

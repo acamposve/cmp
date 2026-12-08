@@ -26,9 +26,14 @@ public sealed class CompaniesDbContext(DbContextOptions<CompaniesDbContext> opti
                 .HasConversion(id => id.Value, value => new CompanyId(value))
                 .HasColumnName("id");
 
-            builder.ComplexProperty(c => c.TaxIdentification, tax =>
+            // OwnsOne (no ComplexProperty): permite índice único sobre la columna
+            // tax_identification (Doc 02 §3.1, Doc 03 §2.1 invariante 1).
+            builder.OwnsOne(c => c.TaxIdentification, tax =>
             {
                 tax.Property(t => t.Value).HasColumnName("tax_identification").HasMaxLength(20);
+                tax.HasIndex(t => t.Value)
+                    .HasDatabaseName("ux_companies_tax_identification")
+                    .IsUnique();
             });
 
             builder.Property(c => c.LegalName).HasColumnName("legal_name").HasMaxLength(200).IsRequired();
@@ -53,11 +58,7 @@ public sealed class CompaniesDbContext(DbContextOptions<CompaniesDbContext> opti
             builder.Property(c => c.SuspendedAt).HasColumnName("suspended_at");
             builder.Property(c => c.DeactivatedAt).HasColumnName("deactivated_at");
 
-            // Unicidad global de TaxIdentification (Doc 02 §3.1, Doc 03 §2.1 invariante 1).
-            builder.HasIndex(c => c.TaxIdentification)
-                .HasDatabaseName("ux_companies_tax_identification")
-                .IsUnique();
-
+            // Unicidad global de TaxIdentification: índice definido dentro de OwnsOne.
             builder.HasIndex(c => c.CompanyId).HasDatabaseName("ix_companies_company_id");
         });
 

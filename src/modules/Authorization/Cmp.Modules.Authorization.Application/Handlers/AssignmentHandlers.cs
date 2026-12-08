@@ -4,21 +4,33 @@ using Cmp.BuildingBlocks.Domain;
 using Cmp.BuildingBlocks.EventContracts;
 using Cmp.BuildingBlocks.Infrastructure;
 using Cmp.Modules.Authorization.Domain;
+using Cmp.Modules.Identity.PublicApi;
 
 namespace Cmp.Modules.Authorization.Application.Handlers;
 
 /// <summary>
 /// Asigna el rol principal de un producto a una membresía (Doc 05 §7.4).
-/// Emite UserRoleChanged (change_type=RoleAssigned) vía Outbox en la misma
-/// transacción (Doc 05 §4.3).
+/// Valida que la membresía exista y esté activa en la empresa vía IIdentityApi
+/// (W1-T6: cableado real inter-módulo). Emite UserRoleChanged (change_type=RoleAssigned)
+/// vía Outbox en la misma transacción (Doc 05 §4.3).
 /// </summary>
 public sealed class AssignMembershipProductRoleCommandHandler(
     IMembershipProductRoleRepository assignments,
     IRoleRepository roles,
+    IIdentityApi identityApi,
     IOutboxWriter outbox) : ICommandHandler<AssignMembershipProductRoleCommand>
 {
     public async Task<Result> Handle(AssignMembershipProductRoleCommand command, CancellationToken cancellationToken)
     {
+        // Pertenencia de la membresía a la empresa activa (Doc 05 §7.4): la
+        // membresía debe existir y estar Active en la empresa del comando.
+        var membership = await identityApi.GetMembershipStatusAsync(command.ActingUserId, command.CompanyId, cancellationToken);
+        if (membership.MembershipId == Guid.Empty || membership.Status != "Active")
+        {
+            return Result.Failure(Error.Validation(
+                "membership_not_active", "La membresía no pertenece a la empresa o no está activa."));
+        }
+
         var role = await roles.GetByIdAsync(new RoleId(command.RoleId), cancellationToken);
         if (role is null)
         {

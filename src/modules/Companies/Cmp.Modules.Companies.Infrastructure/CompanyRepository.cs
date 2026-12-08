@@ -15,7 +15,7 @@ public sealed class CompanyRepository(CompaniesDbContext dbContext) : ICompanyRe
         => await dbSet().FirstOrDefaultAsync(c => c.Id == id, ct);
 
     public async Task<bool> ExistsByTaxIdentificationAsync(TaxIdentification taxId, CancellationToken ct = default)
-        => await dbSet().AnyAsync(c => c.TaxIdentification == taxId, ct);
+        => await dbSet().AnyAsync(c => c.TaxIdentification.Value == taxId.Value, ct);
 
     public async Task AddAsync(Company company, CancellationToken ct = default)
         => await dbSet().AddAsync(company, ct);

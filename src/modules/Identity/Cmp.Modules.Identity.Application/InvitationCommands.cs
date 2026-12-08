@@ -5,8 +5,10 @@ namespace Cmp.Modules.Identity.Application;
 /// <summary>Creación de invitación con control de cupo (Doc 04 §5.1, Doc 07 §6.1).</summary>
 public sealed record CreateInvitationCommand(Guid CompanyId, string Email, string Role) : ICommand<InvitationResponse>;
 
-/// <summary>Respuesta de creación de invitación (Doc 04 §5.1). Sin PII en eventos.</summary>
-public sealed record InvitationResponse(Guid InvitationId, string Status, DateTimeOffset ExpiresAtUtc);
+/// <summary>Respuesta de creación de invitación (Doc 04 §5.1). Sin PII en eventos.
+/// El token opaco se devuelve SOLO en la respuesta HTTP (en producción se entrega
+/// por email; nunca se persiste en claro ni se emite en eventos).</summary>
+public sealed record InvitationResponse(Guid InvitationId, string Status, DateTimeOffset ExpiresAtUtc, string? InvitationToken = null);
 
 /// <summary>Aceptación de invitación (Doc 04 §5.1): crea usuario o solo membresía.</summary>
 public sealed record AcceptInvitationCommand(string Token, string Password, string DisplayName) : ICommand<AcceptInvitationResponse>;

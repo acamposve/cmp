@@ -1,5 +1,6 @@
 using System.Data.Common;
 using Cmp.BuildingBlocks.Application;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Npgsql;
 using NpgsqlTypes;
@@ -12,9 +13,180 @@ namespace Cmp.BuildingBlocks.Infrastructure;
 /// surte efecto dentro de un bloque transaccional activo: el contexto muere con el
 /// commit/rollback (is_local=true) y no hay fuga entre requests que reutilizan conexiones del pool.
 /// </summary>
-public sealed class TenantSessionInterceptor(ITenantContextAccessor tenantAccessor) : DbTransactionInterceptor
+public sealed class TenantSessionInterceptor(ITenantContextAccessor tenantAccessor) : DbTransactionInterceptor, ISaveChangesInterceptor, IDbCommandInterceptor
 {
     private readonly ITenantContextAccessor _tenantAccessor = tenantAccessor;
+
+    // ==== Consultas (lecturas) ====
+    // Las consultas de EF no abren transacción: TransactionStarted no se dispara y el
+    // set_config is_local nunca sería visible. Para lecturas se aplica el contexto a
+    // nivel de SESIÓN (is_local=false) antes del comando y se restablece después, de
+    // modo que el RLS filtre correctamente sin fugas entre conexiones del pool
+    // (Npgsql ejecuta RESET ALL al devolver la conexión al pool).
+
+    public InterceptionResult<DbDataReader> ReaderExecuting(
+        DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result)
+    {
+        ApplySessionContext(command);
+        return result;
+    }
+
+    public async ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
+        DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result,
+        CancellationToken cancellationToken = default)
+    {
+        await ApplySessionContextAsync(command, cancellationToken);
+        return result;
+    }
+
+    public InterceptionResult<object> ScalarExecuting(
+        DbCommand command, CommandEventData eventData, InterceptionResult<object> result)
+    {
+        ApplySessionContext(command);
+        return result;
+    }
+
+    public async ValueTask<InterceptionResult<object>> ScalarExecutingAsync(
+        DbCommand command, CommandEventData eventData, InterceptionResult<object> result,
+        CancellationToken cancellationToken = default)
+    {
+        await ApplySessionContextAsync(command, cancellationToken);
+        return result;
+    }
+
+    public DbDataReader ReaderExecuted(DbCommand command, CommandExecutedEventData eventData, DbDataReader result)
+        => result;
+
+    public ValueTask<DbDataReader> ReaderExecutedAsync(
+        DbCommand command, CommandExecutedEventData eventData, DbDataReader result,
+        CancellationToken cancellationToken = default)
+        => ValueTask.FromResult(result);
+
+    public object? ScalarExecuted(DbCommand command, CommandExecutedEventData eventData, object? result)
+        => result;
+
+    public ValueTask<object?> ScalarExecutedAsync(
+        DbCommand command, CommandExecutedEventData eventData, object? result,
+        CancellationToken cancellationToken = default)
+        => ValueTask.FromResult(result);
+
+    public void CommandFailed(DbCommand command, CommandErrorEventData eventData)
+    {
+        // El reset de sesión lo realiza Npgsql (DISCARD ALL) al devolver la conexión al pool.
+    }
+
+    public Task CommandFailedAsync(
+        DbCommand command, CommandErrorEventData eventData, CancellationToken cancellationToken = default)
+        => Task.CompletedTask;
+
+    private void ApplySessionContext(DbCommand command)
+    {
+        if (IsOwnConfigCommand(command) || eventDataHasTransaction(command))
+        {
+            return;
+        }
+
+        var tenant = _tenantAccessor.Current;
+        if (tenant.IsPlatformAdmin)
+        {
+            ExecuteSession(command, "SELECT set_config('app.bypass_rls', 'on', false)");
+            return;
+        }
+
+        if (tenant.CompanyId is { } companyId)
+        {
+            ExecuteSession(command,
+                "SELECT set_config('app.current_company_id', @id::text, false)",
+                new NpgsqlParameter("@id", NpgsqlDbType.Uuid) { Value = companyId });
+        }
+    }
+
+    private async Task ApplySessionContextAsync(DbCommand command, CancellationToken cancellationToken)
+    {
+        if (IsOwnConfigCommand(command) || eventDataHasTransaction(command))
+        {
+            return;
+        }
+
+        var tenant = _tenantAccessor.Current;
+        if (tenant.IsPlatformAdmin)
+        {
+            await ExecuteSessionAsync(command, "SELECT set_config('app.bypass_rls', 'on', false)", null, cancellationToken);
+            return;
+        }
+
+        if (tenant.CompanyId is { } companyId)
+        {
+            await ExecuteSessionAsync(command,
+                "SELECT set_config('app.current_company_id', @id::text, false)",
+                new NpgsqlParameter("@id", NpgsqlDbType.Uuid) { Value = companyId },
+                cancellationToken);
+        }
+    }
+
+
+    private void ResetSessionContext(DbCommand command)
+    {
+        if (IsOwnConfigCommand(command) || eventDataHasTransaction(command))
+        {
+            return;
+        }
+
+        var tenant = _tenantAccessor.Current;
+        if (tenant.IsPlatformAdmin || tenant.CompanyId is not null)
+        {
+            ExecuteSession(command,
+                "SELECT set_config('app.current_company_id', '', false), set_config('app.bypass_rls', '', false)");
+        }
+    }
+
+    private async Task ResetSessionContextAsync(DbCommand command, CancellationToken cancellationToken)
+    {
+        if (IsOwnConfigCommand(command) || eventDataHasTransaction(command))
+        {
+            return;
+        }
+
+        var tenant = _tenantAccessor.Current;
+        if (tenant.IsPlatformAdmin || tenant.CompanyId is not null)
+        {
+            await ExecuteSessionAsync(command,
+                "SELECT set_config('app.current_company_id', '', false), set_config('app.bypass_rls', '', false)",
+                null,
+                cancellationToken);
+        }
+    }
+
+    private static bool IsOwnConfigCommand(DbCommand command)
+        => command.CommandText.Contains("set_config", StringComparison.OrdinalIgnoreCase);
+
+    private static bool eventDataHasTransaction(DbCommand command)
+        => command.Transaction is not null;
+
+    private static void ExecuteSession(DbCommand command, string sql, NpgsqlParameter? parameter = null)
+    {
+        using var sessionCommand = command.Connection!.CreateCommand();
+        sessionCommand.CommandText = sql;
+        if (parameter is not null)
+        {
+            sessionCommand.Parameters.Add(parameter);
+        }
+
+        sessionCommand.ExecuteNonQuery();
+    }
+
+    private static async Task ExecuteSessionAsync(
+        DbCommand command, string sql, NpgsqlParameter? parameter, CancellationToken cancellationToken)
+    {
+        await using var sessionCommand = command.Connection!.CreateCommand();
+        sessionCommand.CommandText = sql;
+        if (parameter is not null)
+        {
+            sessionCommand.Parameters.Add(parameter);
+        }
+
+        await sessionCommand.ExecuteNonQueryAsync(cancellationToken);
+    }
 
     public override DbTransaction TransactionStarted(
         DbConnection connection,
@@ -24,6 +196,63 @@ public sealed class TenantSessionInterceptor(ITenantContextAccessor tenantAccess
         ApplyTenantContext(result);
         return result;
     }
+
+    /// <summary>
+    /// SaveChanges con autocommit (sin transacción explícita): EF no dispara
+    /// TransactionStarted, así que se abre una transacción aquí para que el
+    /// set_config is_local del contexto de tenant sea visible para el INSERT.
+    /// Solo se commitea la transacción abierta por el propio interceptor: las
+    /// transacciones explícitas del llamador se respetan (no doble commit).
+    /// </summary>
+    public InterceptionResult<int> SavingChanges(
+        DbContextEventData eventData, InterceptionResult<int> result)
+    {
+        if (eventData.Context is { } context && context.Database.CurrentTransaction is null)
+        {
+            context.Database.BeginTransaction();
+            _ownedTransactions.TryAdd(context, 0);
+        }
+
+        return result;
+    }
+
+    public async ValueTask<InterceptionResult<int>> SavingChangesAsync(
+        DbContextEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
+    {
+        if (eventData.Context is { } context && context.Database.CurrentTransaction is null)
+        {
+            await context.Database.BeginTransactionAsync(cancellationToken);
+            _ownedTransactions.TryAdd(context, 0);
+        }
+
+        return result;
+    }
+
+    /// <summary>Contextos cuya transacción fue abierta por el propio interceptor.</summary>
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<DbContext, byte> _ownedTransactions = new();
+
+    /// <summary>Commit de la transacción abierta en SavingChanges (autocommit).</summary>
+    // CA1822: los métodos de ISaveChangesInterceptor no pueden ser static (interfaz).
+#pragma warning disable CA1822
+    public void SavedChanges(SaveChangesCompletedEventData eventData, int result)
+    {
+        if (eventData.Context is { } context && _ownedTransactions.TryRemove(context, out _) && context.Database.CurrentTransaction is { } transaction)
+        {
+            transaction.Commit();
+        }
+    }
+
+    public async ValueTask<int> SavedChangesAsync(
+        SaveChangesCompletedEventData eventData, int result, CancellationToken cancellationToken = default)
+    {
+        if (eventData.Context is { } context && _ownedTransactions.TryRemove(context, out _) && context.Database.CurrentTransaction is { } transaction)
+        {
+            await transaction.CommitAsync(cancellationToken);
+        }
+
+        return result;
+    }
+#pragma warning restore CA1822
 
     public override ValueTask<DbTransaction> TransactionStartedAsync(
         DbConnection connection,

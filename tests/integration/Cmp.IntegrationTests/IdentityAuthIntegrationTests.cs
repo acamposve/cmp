@@ -111,6 +111,7 @@ public sealed class IdentityAuthIntegrationTests : IAsyncLifetime
 
         var options = new DbContextOptionsBuilder<IdentityDbContext>()
             .UseNpgsql(_appConnectionString)
+            .AddInterceptors(new TenantSessionInterceptor(accessor))
             .Options;
 
         var dbContext = new IdentityDbContext(options, accessor);
@@ -124,8 +125,8 @@ public sealed class IdentityAuthIntegrationTests : IAsyncLifetime
             vault,
             encryptor,
             keyManager,
-            new GlobalUserRepository(dbContext),
-            new InvitationRepository(dbContext),
+            new GlobalUserRepository(dbContext, accessor),
+            new InvitationRepository(dbContext, accessor),
             new UserSessionRepository(dbContext),
             new RefreshTokenRepository(dbContext),
             new PasswordRecoveryTokenRepository(dbContext),
@@ -394,7 +395,7 @@ public sealed class IdentityAuthIntegrationTests : IAsyncLifetime
 
         var handler = new RefreshTokenCommandHandler(
             users, scope.Sessions, scope.RefreshTokens,
-            new FakeJwtTokenService(), scope.Outbox, new FixedClock());
+            new FakeJwtTokenService(), scope.Outbox, new FakeUnitOfWork(), new FixedClock());
 
         var result = await handler.Handle(new RefreshTokenCommand(opaque), CancellationToken.None);
 

@@ -25,8 +25,20 @@ public static class CompaniesEndpoints
         group.MapPost("/", async (
             RegisterCompanyRequest request,
             Mediator mediator,
+            ITenantContextAccessor tenantAccessor,
+            IHttpContextAccessor httpContextAccessor,
             CancellationToken ct) =>
         {
+            // Onboarding (Doc 03 §2.1): el alta de una nueva empresa se ejecuta sin
+            // contexto de tenant previo; requiere bypass RLS auditado (correlation id).
+            var correlationId = Guid.TryParse(
+                httpContextAccessor.HttpContext?.Request.Headers["X-Correlation-Id"].ToString(),
+                out var parsed) ? parsed : Guid.CreateVersion7();
+
+            tenantAccessor.SetContext(new TenantContext(
+                CompanyId: null, UserId: null, MembershipId: null,
+                IsPlatformAdmin: true, CorrelationId: correlationId));
+
             var result = await mediator.Send(new RegisterCompanyCommand(
                 request.TaxIdentification,
                 request.LegalName,
@@ -131,6 +143,15 @@ public static class CompaniesEndpoints
             ITenantContextAccessor tenantAccessor,
             CancellationToken ct) =>
         {
+            // Exclusión de roles: solo CMP Admin Full puede reactivar administrativamente
+            // (CMP Admin Operational está excluido, Doc 03 §5.1; constitution §4.2).
+            var tenant = tenantAccessor.Current;
+            if (!tenant.IsPlatformAdmin)
+            {
+                return Results.Problem(statusCode: 403, title: "forbidden",
+                    detail: "Solo CMP Admin Full puede reactivar administrativamente una empresa.");
+            }
+
             var result = await mediator.Send(
                 new AdministrativelyReactivateCompanyCommand(id, request.Reason), ct);
             return result.IsSuccess ? Results.Ok() : MapError(result.Error);

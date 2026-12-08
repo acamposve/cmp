@@ -28,7 +28,9 @@ public sealed class AcceptInvitationCommandHandler(
             return Result.Failure<AcceptInvitationResponse>(Error.NotFound("invitation_not_found", "La invitación no existe o ya fue utilizada."));
         }
 
-        var emailHash = encryptor.ComputeEmailHash(command.DisplayName);
+        // El email del invitado viene cifrado en la invitación (Doc 13 §4): se usa
+        // su email_hash almacenado para localizar/crear el GlobalUser.
+        var emailHash = invitation.EmailHash;
         var existing = await users.GetByEmailHashAsync(emailHash, cancellationToken);
 
         GlobalUser user;

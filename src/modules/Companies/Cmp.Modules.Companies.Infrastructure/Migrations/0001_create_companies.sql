@@ -2,6 +2,8 @@
 -- Patrón expand-and-contract: esta migración solo EXPANDE (crea tabla, índices y
 -- políticas RLS); nunca destruye datos ni columnas en el mismo despliegue.
 
+CREATE SCHEMA IF NOT EXISTS cmp_companies;
+
 -- ============================================================
 -- 1. Tabla (expand)
 -- ============================================================
@@ -54,4 +56,13 @@ CREATE POLICY companies_tenant_isolation ON cmp_companies.companies
 -- ============================================================
 -- 4. Permisos de mínimo privilegio (Doc 01 §5.6)
 -- ============================================================
-GRANT SELECT, INSERT, UPDATE, DELETE ON cmp_companies.companies TO cmp_app, cmp_worker;
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'cmp_app') THEN
+        GRANT SELECT, INSERT, UPDATE, DELETE ON cmp_companies.companies TO cmp_app;
+    END IF;
+
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'cmp_worker') THEN
+        GRANT SELECT, INSERT, UPDATE, DELETE ON cmp_companies.companies TO cmp_worker;
+    END IF;
+END $$;

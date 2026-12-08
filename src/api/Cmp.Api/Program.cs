@@ -1,21 +1,167 @@
+using System.Security.Claims;
+using Cmp.Api;
+using Cmp.BuildingBlocks.Application;
+using Cmp.BuildingBlocks.Domain;
+using Cmp.BuildingBlocks.Infrastructure;
+using Cmp.Modules.Authorization.Application;
+using Cmp.Modules.Authorization.Application.Handlers;
 using Cmp.Modules.Authorization.Infrastructure;
+using Cmp.Modules.Companies.Application;
 using Cmp.Modules.Companies.Infrastructure;
+using Cmp.Modules.Identity.Application;
+using Cmp.Modules.Identity.Application.Handlers;
 using Cmp.Modules.Identity.Infrastructure;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.IdentityModel.JsonWebTokens;
+using Microsoft.IdentityModel.Tokens;
 
 var builder = WebApplication.CreateBuilder(args);
 
 // W0-T1: host de composición sin lógica. Los módulos registran sus servicios
 // y exponen sus endpoints vía Map<Dominio>Endpoints().
-builder.Services.AddOpenApi();
+
+// ==== Base de datos (PostgreSQL + RLS, Doc 02 §2.1) ====
+var connectionString = builder.Configuration.GetConnectionString("Default")
+    ?? "Host=localhost;Database=cmp;Username=cmp_app;Password=cmp_app";
+
+builder.Services.AddSingleton<ITenantContextAccessor, AsyncLocalTenantContextAccessor>();
+builder.Services.AddSingleton<TenantSessionInterceptor>();
+builder.Services.AddSingleton<IClock, SystemClock>();
+builder.Services.AddSingleton(new Npgsql.NpgsqlDataSourceBuilder(connectionString).Build());
+builder.Services.AddScoped<IOutboxWriter, OutboxWriter>();
+builder.Services.AddScoped<IUnitOfWork, EfUnitOfWork>();
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<ICorrelationIdAccessor, HttpCorrelationIdAccessor>();
+builder.Services.AddScoped<IDomainEventDispatcher, MediatRDomainEventDispatcher>();
+
+builder.Services.AddDbContext<CompaniesDbContext>((sp, options) =>
+    options.UseNpgsql(connectionString).AddInterceptors(sp.GetRequiredService<TenantSessionInterceptor>()));
+builder.Services.AddDbContext<IdentityDbContext>((sp, options) =>
+    options.UseNpgsql(connectionString).AddInterceptors(sp.GetRequiredService<TenantSessionInterceptor>()));
+builder.Services.AddDbContext<AuthorizationDbContext>((sp, options) =>
+    options.UseNpgsql(connectionString).AddInterceptors(sp.GetRequiredService<TenantSessionInterceptor>()));
+
+// AddDbContext registra cada contexto con su tipo concreto: para que EfUnitOfWork
+// los reciba vía IEnumerable<DbContext> se exponen también como DbContext.
+builder.Services.AddScoped<DbContext>(sp => sp.GetRequiredService<CompaniesDbContext>());
+builder.Services.AddScoped<DbContext>(sp => sp.GetRequiredService<IdentityDbContext>());
+builder.Services.AddScoped<DbContext>(sp => sp.GetRequiredService<AuthorizationDbContext>());
+
+builder.Services.AddCompaniesModule();
 builder.Services.AddIdentityModule();
 builder.Services.AddAuthorizationModule();
 
+// ==== MediatR (Doc 01 §4.3): pipeline con logging, validación y UnitOfWork ====
+builder.Services.AddMediatR(cfg =>
+{
+    cfg.RegisterServicesFromAssemblyContaining<RegisterCompanyCommandHandler>();
+    cfg.RegisterServicesFromAssemblyContaining<LoginCommandHandler>();
+    cfg.RegisterServicesFromAssemblyContaining<CreateCustomRoleCommandHandler>();
+    cfg.RegisterServicesFromAssemblyContaining<LoggingBehavior<RegisterCompanyCommand, Guid>>();
+    cfg.AddOpenBehavior(typeof(UnitOfWorkBehavior<,>));
+    cfg.AddOpenBehavior(typeof(ValidationBehavior<,>));
+    cfg.AddOpenBehavior(typeof(LoggingBehavior<,>));
+});
+
+// ==== Autenticación JWT ES256 (Doc 04 §4.1): valida contra las claves activas ====
+// Sin mapeo de claims: los nombres del token (sub, company_id, ...) se leen tal cual.
+Microsoft.IdentityModel.JsonWebTokens.JsonWebTokenHandler.DefaultInboundClaimTypeMap.Clear();
+builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(options =>
+    {
+        options.TokenValidationParameters = new TokenValidationParameters
+        {
+            ValidateIssuer = true,
+            ValidIssuer = "cmp-platform",
+            ValidateAudience = true,
+            ValidAudience = "cmp-products",
+            ValidateIssuerSigningKey = true,
+            ValidateLifetime = true,
+            ValidAlgorithms = ["ES256"],
+            ClockSkew = TimeSpan.FromSeconds(30)
+        };
+
+        options.Events = new JwtBearerEvents
+        {
+            // JWKS propio del módulo Identity (rotación multi-kid, Doc 04 §4.2).
+            OnMessageReceived = async context =>
+            {
+                var jwks = context.HttpContext.RequestServices.GetRequiredService<IJwksProvider>();
+                var jwksJson = await jwks.GetJwksJsonAsync(context.HttpContext.RequestAborted);
+                context.Options.TokenValidationParameters.IssuerSigningKeys =
+                    new JsonWebKeySet(jwksJson).GetSigningKeys();
+            }
+        };
+    });
+builder.Services.AddAuthorizationBuilder();
+
+// ==== Manejo global de errores RFC 9457 con X-Correlation-Id (Doc 09 §6.3) ====
+builder.Services.AddProblemDetails(options =>
+    options.CustomizeProblemDetails = ctx =>
+    {
+        var correlationId = ctx.HttpContext.Request.Headers["X-Correlation-Id"].FirstOrDefault()
+            ?? Guid.CreateVersion7().ToString();
+        ctx.HttpContext.Response.Headers["X-Correlation-Id"] = correlationId;
+        ctx.ProblemDetails.Extensions["correlationId"] = correlationId;
+    });
+
 var app = builder.Build();
+
+app.UseExceptionHandler();
+if (app.Environment.IsEnvironment("Testing"))
+{
+    // Diagnóstico en pruebas: registra la excepción real (solo Testing).
+    app.Use(async (context, next) =>
+    {
+        try
+        {
+            await next();
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine($"[E2E-DIAG] {ex.GetType().Name}: {ex.Message}\n{ex.StackTrace}");
+            throw;
+        }
+    });
+}
+app.UseAuthentication();
+app.UseAuthorization();
+
+// ==== Middleware de población de ITenantContextAccessor desde los claims del JWT ====
+// Debe correr DESPUÉS de UseAuthentication para que context.User esté poblado.
+app.Use(async (context, next) =>
+{
+    if (context.User.Identity?.IsAuthenticated == true)
+    {
+        var accessor = context.RequestServices.GetRequiredService<ITenantContextAccessor>();
+        var sub = context.User.FindFirstValue("sub");
+        var companyId = context.User.FindFirstValue("company_id");
+        var membershipId = context.User.FindFirstValue("membership_id");
+
+        accessor.SetContext(new TenantContext(
+            CompanyId: string.IsNullOrEmpty(companyId) ? null : Guid.Parse(companyId),
+            UserId: string.IsNullOrEmpty(sub) ? null : Guid.Parse(sub),
+            MembershipId: string.IsNullOrEmpty(membershipId) ? null : Guid.Parse(membershipId),
+            IsPlatformAdmin: context.User.IsInRole("cmp-admin-full"),
+            CorrelationId: Guid.CreateVersion7()));
+    }
+
+    await next();
+});
 
 app.MapOpenApi();
 app.MapGet("/health", () => Results.Ok(new { status = "Healthy" }));
 app.MapIdentityEndpoints();
 app.MapCompaniesEndpoints();
 app.MapAuthorizationEndpoints();
+
+// Inicialización de claves de firma ES256 (Doc 04 §4.2): genera la clave activa
+// si no existe (rotación multi-kid con claves retiradas conservadas en el vault).
+using (var scope = app.Services.CreateScope())
+{
+    var keyManager = scope.ServiceProvider.GetRequiredService<IJwtSigningKeyManager>();
+    await keyManager.EnsureSigningKeysAsync();
+}
 
 app.Run();

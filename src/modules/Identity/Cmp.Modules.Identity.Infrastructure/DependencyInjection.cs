@@ -2,6 +2,7 @@ using Cmp.BuildingBlocks.Application;
 using Cmp.Modules.Identity.Application;
 using Cmp.Modules.Identity.Application.Handlers;
 using Cmp.Modules.Identity.Domain;
+using Cmp.Modules.Identity.PublicApi;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -49,7 +50,12 @@ public static class IdentityModuleExtensions
         services.AddScoped<IRefreshTokenRepository, RefreshTokenRepository>();
         services.AddScoped<IPasswordRecoveryTokenRepository, PasswordRecoveryTokenRepository>();
 
+        // ==== Public API (consumo inter-módulo, W1-T6) ====
+        services.AddScoped<IIdentityApi, IdentityApi>();
+        services.AddScoped<IIdentityPrivacyApi, IdentityPrivacyApi>();
+
         // ==== Handlers de MediatR ====
+        services.AddScoped<ICommandHandler<RegisterGlobalUserCommand, Guid>, RegisterGlobalUserCommandHandler>();
         services.AddScoped<ICommandHandler<LoginCommand, LoginResponse>, LoginCommandHandler>();
         services.AddScoped<ICommandHandler<SelectContextCommand, ContextTokenResponse>, SelectContextCommandHandler>();
         services.AddScoped<ICommandHandler<SwitchContextCommand, ContextTokenResponse>, SwitchContextCommandHandler>();

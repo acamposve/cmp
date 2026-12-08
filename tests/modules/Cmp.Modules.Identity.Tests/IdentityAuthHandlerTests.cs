@@ -127,7 +127,7 @@ public class IdentityAuthHandlerTests
 
         var handler = new RefreshTokenCommandHandler(
             users, Substitute.For<IUserSessionRepository>(), refreshTokens,
-            Substitute.For<IJwtTokenService>(), outbox, clock);
+            Substitute.For<IJwtTokenService>(), outbox, Substitute.For<Cmp.BuildingBlocks.Application.IUnitOfWork>(), clock);
 
         var result = await handler.Handle(new RefreshTokenCommand("any-opaque-token"), CancellationToken.None);
 

@@ -289,8 +289,7 @@ public sealed class IdentityApplicationTests
         executed.ShouldBeTrue();
         user.EmailCiphertext.ShouldBeNull();
         user.CryptoShreddedAt.ShouldNotBeNull();
-        await Should.ThrowAsync<CryptographicException>(
-            async () => await keyManager.GetKeyAsync(user.EmailKeyId)); // clave destruida
+        user.EmailKeyId.ShouldBeNull(); // clave destruida: tumba sin referencia
         (await api.IsCryptoShreddedAsync(user.Id.Value)).ShouldBeTrue();
     }
 

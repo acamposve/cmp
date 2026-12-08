@@ -66,6 +66,13 @@ public sealed class UnitOfWorkBehavior<TRequest, TResponse>(
     private static Result? ExtractResult(TResponse response) => response switch
     {
         Result r => r,
+        // Result<T>: se extrae el Result base vía reflexión (patrón del pipeline).
+        _ when response is not null
+            && response.GetType().IsGenericType
+            && response.GetType().GetGenericTypeDefinition() == typeof(Result<>) => (Result?)(
+            (bool)response.GetType().GetProperty("IsSuccess")!.GetValue(response)!
+                ? Result.Success()
+                : Result.Failure((Error)response.GetType().GetProperty("Error")!.GetValue(response)!)),
         _ => null
     };
 
