@@ -4,6 +4,28 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 Cada PR que toca contratos actualiza este archivo (Doc 01 §6.1). Los cambios
 incompatibles exigen nueva versión (`/api/v2/`, Doc 09 §6.2).
 
+## [1.1.0] — 2026-12-07
+
+### Added (W1-T4 — Identity Parte 2: Autenticación, MFA, JWT ES256/JWKS, Invitaciones)
+
+- Endpoints MFA (Doc 04 §6.4): `POST /api/v1/auth/mfa/verify` y
+  `POST /api/v1/auth/mfa/enroll` (TOTP RFC 6238, WebAuthn, EmailCode).
+- Recuperación de contraseña (Doc 04 §5.2): `POST /api/v1/auth/password-recovery`
+  (respuesta neutra 202) y `POST /api/v1/auth/password-reset` (revoca todas las
+  sesiones activas).
+- Login de emergencia break-glass (Doc 04 §4.4): `POST /api/v1/auth/break-glass`
+  con secreto dual ensamblado en memoria; alerta crítica y rotación obligatoria.
+- Invitaciones con cupo de usuarios (Doc 04 §5.1, Doc 07 §6.1):
+  `POST /api/v1/invitations`, `POST /api/v1/invitations/accept`,
+  `DELETE /api/v1/invitations/{id}`.
+- Gestión de sesiones (Doc 04 §4.3): `GET /api/v1/sessions`,
+  `DELETE /api/v1/sessions/{id}`.
+- JWKS público: `GET /.well-known/jwks.json` (claves ES256 vigentes, RFC 7517).
+- Esquemas nuevos: `ContextTokenResponse`, `VerifyMfaRequest`, `EnrollMfaRequest`,
+  `EnrollMfaResponse`, `PasswordRecoveryRequest`, `ResetPasswordRequest`,
+  `BreakGlassRequest`, `CreateInvitationRequest`, `InvitationResponse`,
+  `AcceptInvitationRequest`, `AcceptInvitationResponse`, `SessionInfo`.
+
 ## [1.0.0] — 2026-12-07
 
 ### Added (línea base)

@@ -257,6 +257,52 @@ public sealed class GlobalUser : AggregateRoot<UserId>
         return session;
     }
 
+    /// <summary>
+    /// Restablece la contraseña (Doc 04 §5.2): reemplaza el hash Argon2id y
+    /// revoca TODAS las sesiones activas del usuario (invalidación total).
+    /// </summary>
+    public void ChangePassword(PasswordHash newPasswordHash, DateTimeOffset occurredAtUtc)
+    {
+        if (Status != UserStatus.Active)
+        {
+            throw new InvalidOperationException("Solo un usuario Active puede restablecer su contraseña.");
+        }
+
+        PasswordHash = newPasswordHash ?? throw new ArgumentException("El nuevo hash de contraseña es obligatorio.", nameof(newPasswordHash));
+
+        RevokeAllSessions("PasswordChanged", occurredAtUtc);
+
+        AddDomainEvent(new PasswordChangedDomainEvent(
+            Guid.CreateVersion7(), occurredAtUtc, Id.Value));
+    }
+
+    /// <summary>Revoca una sesión propia (logout, Doc 04 §4.3). Idempotente.</summary>
+    public void RevokeSession(SessionId sessionId, string reason, DateTimeOffset occurredAtUtc)
+    {
+        var session = _sessions.FirstOrDefault(s => s.Id == sessionId)
+            ?? throw new InvalidOperationException("La sesión no pertenece a este usuario.");
+
+        var wasActive = session.IsActive;
+        session.Revoke(occurredAtUtc);
+
+        if (wasActive)
+        {
+            AddDomainEvent(new SessionRevokedDomainEvent(
+                Guid.CreateVersion7(), occurredAtUtc, Id.Value, sessionId.Value, reason));
+        }
+    }
+
+    /// <summary>Revoca todas las sesiones activas (robo de token, cambio de contraseña, Doc 04 §3.3/§5.2).</summary>
+    public void RevokeAllSessions(string reason, DateTimeOffset occurredAtUtc)
+    {
+        foreach (var session in _sessions.Where(s => s.RevokedAt is null))
+        {
+            session.Revoke(occurredAtUtc);
+            AddDomainEvent(new SessionRevokedDomainEvent(
+                Guid.CreateVersion7(), occurredAtUtc, Id.Value, session.Id.Value, reason));
+        }
+    }
+
     private void RecalculateMfaEnrollmentState()
     {
         var hasStrongFactor = _mfaFactors.Any(f =>

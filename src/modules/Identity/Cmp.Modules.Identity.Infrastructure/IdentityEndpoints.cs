@@ -1,0 +1,205 @@
+using Cmp.BuildingBlocks.Application;
+using Cmp.BuildingBlocks.Domain;
+using Cmp.Modules.Identity.Application;
+using Cmp.Modules.Identity.Application.Handlers;
+using Cmp.Modules.Identity.Domain;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+
+namespace Cmp.Modules.Identity.Infrastructure;
+
+/// <summary>
+/// Endpoints REST del módulo Identity (Doc 04 §6.1): login, selección/cambio de
+/// contexto, MFA, refresh, logout, recuperación de contraseña, invitaciones,
+/// sesiones, break-glass y JWKS. Errores como RFC 9457 (Problem Details).
+/// </summary>
+public static class IdentityEndpoints
+{
+    public static IEndpointRouteBuilder MapIdentityEndpoints(this IEndpointRouteBuilder app)
+    {
+        var auth = app.MapGroup("/api/v1/auth").WithTags("Identity", "Auth");
+
+        MapAuthEndpoints(auth);
+        MapInvitationEndpoints(app);
+        MapSessionEndpoints(app);
+        MapJwksEndpoint(app);
+
+        return app;
+    }
+
+    private static void MapAuthEndpoints(IEndpointRouteBuilder app)
+    {
+        var auth = app.MapGroup("/api/v1/auth");
+
+        auth.MapPost("/login", async (LoginRequest request, MediatR.IMediator mediator, CancellationToken ct) =>
+        {
+            var result = await mediator.Send(new LoginCommand(request.Email, request.Password, request.CompanyId), ct);
+            return result.IsSuccess ? Results.Ok(result.Value) : MapError(result.Error);
+        })
+        .WithName("login")
+        .WithSummary("Autenticación de usuario humano y emisión de tokens (Doc 04 §4.1).")
+        .AllowAnonymous();
+
+        auth.MapPost("/select-context", async (SelectContextRequest request, MediatR.IMediator mediator, CancellationToken ct) =>
+        {
+            var result = await mediator.Send(new SelectContextCommand(request.SessionId, request.CompanyId), ct);
+            return result.IsSuccess ? Results.Ok(result.Value) : MapError(result.Error);
+        })
+        .WithName("selectContext");
+
+        auth.MapPost("/switch-context", async (SelectContextRequest request, MediatR.IMediator mediator, CancellationToken ct) =>
+        {
+            var result = await mediator.Send(new SwitchContextCommand(request.SessionId, request.CompanyId), ct);
+            return result.IsSuccess ? Results.Ok(result.Value) : MapError(result.Error);
+        })
+        .WithName("switchContext");
+
+        auth.MapPost("/mfa/verify", async (VerifyMfaRequest request, MediatR.IMediator mediator, CancellationToken ct) =>
+        {
+            var result = await mediator.Send(new VerifyMfaCommand(request.SessionId, request.FactorType, request.Code), ct);
+            return result.IsSuccess ? Results.Ok(result.Value) : MapError(result.Error);
+        })
+        .WithName("verifyMfa");
+
+        auth.MapPost("/mfa/enroll", async (EnrollMfaRequest request, MediatR.IMediator mediator, CancellationToken ct) =>
+        {
+            var result = await mediator.Send(new EnrollMfaCommand(
+                request.UserId, request.FactorType, request.TotpCode, request.WebAuthnAttestation, request.EmailCode), ct);
+            return result.IsSuccess ? Results.Ok(result.Value) : MapError(result.Error);
+        })
+        .WithName("enrollMfa");
+
+        auth.MapPost("/refresh", async (RefreshRequest request, MediatR.IMediator mediator, CancellationToken ct) =>
+        {
+            var result = await mediator.Send(new RefreshTokenCommand(request.RefreshToken), ct);
+            return result.IsSuccess ? Results.Ok(result.Value) : MapError(result.Error);
+        })
+        .WithName("refreshToken")
+        .AllowAnonymous();
+
+        auth.MapPost("/logout", async (LogoutRequest request, MediatR.IMediator mediator, CancellationToken ct) =>
+        {
+            var result = await mediator.Send(new LogoutCommand(request.SessionId), ct);
+            return result.IsSuccess ? Results.NoContent() : MapError(result.Error);
+        })
+        .WithName("logout");
+
+        auth.MapPost("/password-recovery", async (PasswordRecoveryRequest request, MediatR.IMediator mediator, CancellationToken ct) =>
+        {
+            await mediator.Send(new PasswordRecoveryCommand(request.Email), ct);
+            // Respuesta neutra 202 (Doc 04 §5.2): no revela si el email existe.
+            return Results.Accepted();
+        })
+        .WithName("passwordRecovery")
+        .AllowAnonymous();
+
+        auth.MapPost("/password-reset", async (ResetPasswordRequest request, MediatR.IMediator mediator, CancellationToken ct) =>
+        {
+            var result = await mediator.Send(new ResetPasswordCommand(request.Token, request.NewPassword), ct);
+            return result.IsSuccess ? Results.NoContent() : MapError(result.Error);
+        })
+        .WithName("passwordReset")
+        .AllowAnonymous();
+
+        auth.MapPost("/break-glass", async (BreakGlassRequest request, MediatR.IMediator mediator, CancellationToken ct) =>
+        {
+            var result = await mediator.Send(new BreakGlassLoginCommand(request.SecretHalf1, request.SecretHalf2), ct);
+            return result.IsSuccess ? Results.Ok(result.Value) : MapError(result.Error);
+        })
+        .WithName("breakGlassLogin")
+        .AllowAnonymous();
+    }
+
+    private static void MapInvitationEndpoints(IEndpointRouteBuilder app)
+    {
+        var invitations = app.MapGroup("/api/v1/invitations");
+
+        invitations.MapPost("/", async (CreateInvitationRequest request, MediatR.IMediator mediator, CancellationToken ct) =>
+        {
+            var result = await mediator.Send(new CreateInvitationCommand(request.CompanyId, request.Email, request.Role), ct);
+            return result.IsSuccess ? Results.Created($"/api/v1/invitations/{result.Value.InvitationId}", result.Value) : MapError(result.Error);
+        })
+        .WithName("createInvitation");
+
+        invitations.MapPost("/accept", async (AcceptInvitationRequest request, MediatR.IMediator mediator, CancellationToken ct) =>
+        {
+            var result = await mediator.Send(new AcceptInvitationCommand(request.Token, request.Password, request.DisplayName), ct);
+            return result.IsSuccess ? Results.Ok(result.Value) : MapError(result.Error);
+        })
+        .WithName("acceptInvitation")
+        .AllowAnonymous();
+
+        invitations.MapDelete("/{id:guid}", async (Guid id, MediatR.IMediator mediator, CancellationToken ct) =>
+        {
+            var result = await mediator.Send(new CancelInvitationCommand(id), ct);
+            return result.IsSuccess ? Results.NoContent() : MapError(result.Error);
+        })
+        .WithName("cancelInvitation");
+    }
+
+    private static void MapSessionEndpoints(IEndpointRouteBuilder app)
+    {
+        var sessions = app.MapGroup("/api/v1/sessions");
+
+        sessions.MapGet("/", async (Guid userId, MediatR.IMediator mediator, CancellationToken ct) =>
+        {
+            var result = await mediator.Send(new ListSessionsQuery(userId), ct);
+            return result.IsSuccess ? Results.Ok(result.Value) : MapError(result.Error);
+        })
+        .WithName("listSessions");
+
+        sessions.MapDelete("/{id:guid}", async (Guid id, MediatR.IMediator mediator, CancellationToken ct) =>
+        {
+            var result = await mediator.Send(new RevokeSessionCommand(Guid.Empty, id), ct);
+            return result.IsSuccess ? Results.NoContent() : MapError(result.Error);
+        })
+        .WithName("revokeSession");
+    }
+
+    private static void MapJwksEndpoint(IEndpointRouteBuilder app)
+    {
+        app.MapGet("/.well-known/jwks.json", async (IJwksProvider jwks, CancellationToken ct) =>
+        {
+            var json = await jwks.GetJwksJsonAsync(ct);
+            return Results.Text(json, "application/json", statusCode: 200);
+        })
+        .WithName("jwks")
+        .AllowAnonymous();
+    }
+
+    /// <summary>Mapeo de Error a RFC 9457 (Doc 04 §6.1): 400/401/403/404/409.</summary>
+    internal static IResult MapError(Error error) => error.Type switch
+    {
+        ErrorType.Validation => Results.Problem(statusCode: 400, title: error.Code, detail: error.Message),
+        ErrorType.NotFound => Results.Problem(statusCode: 404, title: error.Code, detail: error.Message),
+        ErrorType.Conflict => Results.Problem(statusCode: 409, title: error.Code, detail: error.Message),
+        ErrorType.Unauthorized => Results.Problem(statusCode: 401, title: error.Code, detail: error.Message),
+        ErrorType.Forbidden => Results.Problem(statusCode: 403, title: error.Code, detail: error.Message),
+        _ => Results.Problem(statusCode: 500, title: "internal_error", detail: "Error interno del servicio.")
+    };
+}
+
+// ==== Request DTOs de los endpoints (Doc 04 §6.1) ====
+
+public sealed record LoginRequest(string Email, string Password, Guid? CompanyId);
+
+public sealed record SelectContextRequest(Guid SessionId, Guid CompanyId);
+
+public sealed record VerifyMfaRequest(Guid SessionId, string FactorType, string Code);
+
+public sealed record EnrollMfaRequest(Guid UserId, string FactorType, string? TotpCode, string? WebAuthnAttestation, string? EmailCode);
+
+public sealed record RefreshRequest(string RefreshToken);
+
+public sealed record LogoutRequest(Guid SessionId);
+
+public sealed record PasswordRecoveryRequest(string Email);
+
+public sealed record ResetPasswordRequest(string Token, string NewPassword);
+
+public sealed record BreakGlassRequest(string SecretHalf1, string SecretHalf2);
+
+public sealed record CreateInvitationRequest(Guid CompanyId, string Email, string Role);
+
+public sealed record AcceptInvitationRequest(string Token, string Password, string DisplayName);

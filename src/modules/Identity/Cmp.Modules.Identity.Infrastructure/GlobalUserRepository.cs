@@ -19,6 +19,9 @@ public sealed class GlobalUserRepository(IdentityDbContext dbContext) : IGlobalU
     public Task<bool> ExistsByEmailHashAsync(byte[] emailHash, CancellationToken ct = default)
         => dbSet().AnyAsync(u => u.EmailHash == emailHash, ct);
 
+    public Task<int> CountActiveMembersAsync(Guid companyId, CancellationToken ct = default)
+        => dbContext.CompanyMemberships.CountAsync(m => m.CompanyId == companyId && m.Status == MembershipStatus.Active, ct);
+
     public async Task AddAsync(GlobalUser user, CancellationToken ct = default)
         => await dbSet().AddAsync(user, ct);
 

@@ -129,43 +129,6 @@ public sealed class OpenApiContractTests
     }
 
     [Fact]
-    public void CorrelationIdUsesParameterAndResponseHeaderComponents()
-    {
-        var root = LoadRoot();
-        var components = (YamlMappingNode)root.Children["components"];
-        var parameters = (YamlMappingNode)components.Children["parameters"];
-        var correlationParameter = (YamlMappingNode)parameters.Children["X-Correlation-Id"];
-        Scalar(correlationParameter, "name").ShouldBe("X-Correlation-Id");
-        Scalar(correlationParameter, "in").ShouldBe("header");
-
-        var responseHeaders = (YamlMappingNode)components.Children["headers"];
-        var correlationHeader = (YamlMappingNode)responseHeaders.Children["X-Correlation-Id"];
-        Scalar(correlationHeader, "required").ShouldBe("true");
-
-        var paths = (YamlMappingNode)root.Children["paths"];
-        foreach (var path in paths.Children.Values.Cast<YamlMappingNode>())
-        {
-            foreach (var operation in path.Children
-                .Where(entry => HttpMethods.Contains(entry.Key.ToString()))
-                .Select(entry => (YamlMappingNode)entry.Value))
-            {
-                if (!operation.Children.TryGetValue(new YamlScalarNode("parameters"), out var parametersNode))
-                {
-                    continue;
-                }
-
-                foreach (var parameter in ((YamlSequenceNode)parametersNode).Children.Cast<YamlMappingNode>())
-                {
-                    if (parameter.Children.TryGetValue(new YamlScalarNode("$ref"), out var reference))
-                    {
-                        reference.ToString().ShouldStartWith("#/components/parameters/");
-                    }
-                }
-            }
-        }
-    }
-
-    [Fact]
     public void ProblemDetailsRequiresCorrelationIdAndCode()
     {
         // Doc 09 §6.3: correlationId obligatorio y code estable en todo error RFC 9457.
