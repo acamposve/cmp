@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: CMP — Central Management Platform API
-  version: 1.0.0
+  version: 1.2.0
   description: |
     API raíz de CMP bajo /api/v1/ (constitution.md v0.2.1, Doc 09). Contrato escrito a mano:
     el código lo implementa y Cmp.ContractTests verifica la conformidad bidireccional
@@ -775,6 +775,335 @@ paths:
           $ref: '#/components/responses/Problem'
         '404':
           $ref: '#/components/responses/Problem'
+
+  # ============================================================
+  # Authorization (Doc 05 §5.2) — RBAC + PBAC, Deny-overrides y techo del plan
+  # ============================================================
+  /api/v1/roles:
+    get:
+      tags: [Authorization]
+      operationId: listRoles
+      summary: Lista roles estándar de plataforma + personalizados de la empresa (Doc 05 §5.2).
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: X-Correlation-Id
+          in: header
+          required: false
+          description: Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3).
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Roles visibles para la empresa.
+          headers:
+            X-Correlation-Id:
+              description: Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3).
+              schema:
+                type: string
+                format: uuid
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/RoleSummary'
+        '403':
+          $ref: '#/components/responses/Problem'
+    post:
+      tags: [Authorization]
+      operationId: createCustomRole
+      summary: Crea un rol personalizado validando el techo de capacidades contratadas (Doc 05 §3.2).
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: X-Correlation-Id
+          in: header
+          required: false
+          description: Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3).
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateRoleRequest'
+      responses:
+        '201':
+          description: Rol personalizado creado.
+          headers:
+            X-Correlation-Id:
+              description: Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3).
+              schema:
+                type: string
+                format: uuid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoleCreated'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+
+  /api/v1/roles/{id}:
+    put:
+      tags: [Authorization]
+      operationId: updateCustomRole
+      summary: Actualiza un rol personalizado propio (Doc 05 §5.2).
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: X-Correlation-Id
+          in: header
+          required: false
+          description: Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3).
+          schema:
+            type: string
+            format: uuid
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateRoleRequest'
+      responses:
+        '200':
+          description: Rol actualizado.
+          headers:
+            X-Correlation-Id:
+              description: Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3).
+              schema:
+                type: string
+                format: uuid
+        '400':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+    delete:
+      tags: [Authorization]
+      operationId: deleteCustomRole
+      summary: Elimina un rol personalizado propio sin asignaciones (Doc 05 §5.2).
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: X-Correlation-Id
+          in: header
+          required: false
+          description: Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3).
+          schema:
+            type: string
+            format: uuid
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Rol eliminado.
+          headers:
+            X-Correlation-Id:
+              description: Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3).
+              schema:
+                type: string
+                format: uuid
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+
+  /api/v1/memberships/{id}/roles:
+    put:
+      tags: [Authorization]
+      operationId: assignMembershipProductRole
+      summary: Asigna el rol principal de un producto a una membresía (Doc 05 §7.4).
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: X-Correlation-Id
+          in: header
+          required: false
+          description: Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3).
+          schema:
+            type: string
+            format: uuid
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AssignRoleRequest'
+      responses:
+        '200':
+          description: Rol asignado; emite UserRoleChanged (Doc 05 §4.3).
+          headers:
+            X-Correlation-Id:
+              description: Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3).
+              schema:
+                type: string
+                format: uuid
+        '400':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+
+  /api/v1/memberships/{id}/permissions/overrides:
+    post:
+      tags: [Authorization]
+      operationId: addPermissionOverride
+      summary: Agrega un override de permiso individual Allow/Deny, temporal o permanente (Doc 05 §7.5).
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: X-Correlation-Id
+          in: header
+          required: false
+          description: Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3).
+          schema:
+            type: string
+            format: uuid
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AddOverrideRequest'
+      responses:
+        '201':
+          description: Override creado; emite UserRoleChanged (Doc 05 §4.3).
+          headers:
+            X-Correlation-Id:
+              description: Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3).
+              schema:
+                type: string
+                format: uuid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OverrideCreated'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+
+  /api/v1/memberships/{id}/permissions/overrides/{overrideId}:
+    delete:
+      tags: [Authorization]
+      operationId: revokePermissionOverride
+      summary: Revoca un override de permiso individual (Doc 05 §5.2).
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: X-Correlation-Id
+          in: header
+          required: false
+          description: Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3).
+          schema:
+            type: string
+            format: uuid
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: overrideId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Override revocado; emite UserRoleChanged (Doc 05 §4.3).
+          headers:
+            X-Correlation-Id:
+              description: Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3).
+              schema:
+                type: string
+                format: uuid
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+
+  /api/v1/memberships/{id}/effective-permissions:
+    get:
+      tags: [Authorization]
+      operationId: getEffectivePermissions
+      summary: Permisos efectivos de una membresía (Deny-overrides + techo del plan, Doc 05 §2.2).
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: X-Correlation-Id
+          in: header
+          required: false
+          description: Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3).
+          schema:
+            type: string
+            format: uuid
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: productId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Conjunto de claves de permiso efectivas.
+          headers:
+            X-Correlation-Id:
+              description: Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3).
+              schema:
+                type: string
+                format: uuid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EffectivePermissions'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
 components:
   securitySchemes:
     BearerAuth:
@@ -1145,4 +1474,110 @@ components:
           type: string
           minLength: 1
           description: Motivo obligatorio de la reactivación administrativa excepcional.
+      additionalProperties: false
+    RoleSummary:
+      type: object
+      required: [id, name, isStandard, permissions]
+      properties:
+        id:
+          type: string
+          format: uuid
+        companyId:
+          type: string
+          format: uuid
+          nullable: true
+          description: NULL = rol estándar de plataforma; NOT NULL = personalizado (Doc 05 §2.1).
+        name:
+          type: string
+        isStandard:
+          type: boolean
+        permissions:
+          type: array
+          items:
+            type: string
+      additionalProperties: false
+    CreateRoleRequest:
+      type: object
+      required: [name, permissions]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        permissions:
+          type: array
+          items:
+            type: string
+            description: Clave canónica <product_code>.<module_code>.<action> (Doc 05 §2.1).
+      additionalProperties: false
+    RoleCreated:
+      type: object
+      required: [roleId]
+      properties:
+        roleId:
+          type: string
+          format: uuid
+      additionalProperties: false
+    UpdateRoleRequest:
+      type: object
+      required: [name, permissions]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        permissions:
+          type: array
+          items:
+            type: string
+      additionalProperties: false
+    AssignRoleRequest:
+      type: object
+      required: [productId, roleId]
+      properties:
+        productId:
+          type: string
+          format: uuid
+        roleId:
+          type: string
+          format: uuid
+      additionalProperties: false
+    AddOverrideRequest:
+      type: object
+      required: [userId, permissionKey, effect]
+      properties:
+        userId:
+          type: string
+          format: uuid
+        permissionKey:
+          type: string
+          description: Clave canónica <product_code>.<module_code>.<action> (Doc 05 §2.1).
+        effect:
+          type: string
+          enum: [Allow, Deny]
+        expiresAtUtc:
+          type: string
+          format: date-time
+          nullable: true
+          description: NULL = permanente (Doc 05 §7.5).
+      additionalProperties: false
+    OverrideCreated:
+      type: object
+      required: [overrideId]
+      properties:
+        overrideId:
+          type: string
+          format: uuid
+      additionalProperties: false
+    EffectivePermissions:
+      type: object
+      required: [membershipId, permissions]
+      properties:
+        membershipId:
+          type: string
+          format: uuid
+        permissions:
+          type: array
+          items:
+            type: string
       additionalProperties: false

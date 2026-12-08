@@ -43,9 +43,11 @@ public abstract class CmpDbContextBase(DbContextOptions options, ITenantContextA
                 var tenantCompanyId = Expression.Property(tenantCompany, nameof(TenantContext.CompanyId));
 
                 // e.CompanyId == tenantAccessor.Current.CompanyId
+                // (conversión al tipo de la propiedad: Guid para entidades multi-tenant,
+                // Guid? para agregados con empresa opcional como Role, Doc 05 §2.1).
                 var companyMatches = Expression.Equal(
                     companyIdProperty,
-                    Expression.Convert(tenantCompanyId, typeof(Guid)));
+                    Expression.Convert(tenantCompanyId, companyIdProperty.Type));
 
                 // || tenantAccessor.Current.IsPlatformAdmin
                 var isPlatformAdmin = Expression.Property(tenantCompany, nameof(TenantContext.IsPlatformAdmin));
