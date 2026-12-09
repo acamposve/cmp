@@ -994,6 +994,166 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/subscriptions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Suscripciones (propias para Company Administrator; todas para CMP Admin). */
+        get: operations["listSubscriptions"];
+        put?: never;
+        /** Contratación directa de suscripción (CMP Admin, constitution §8.1). */
+        post: operations["registerSubscription"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/subscriptions/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Suscripción por Id (RLS: 404 cross-tenant). */
+        get: operations["getSubscriptionById"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/subscriptions/{id}/scope": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Actualiza cupo, módulos y capacidades contratadas (CMP Admin). */
+        put: operations["updateSubscriptionScope"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/subscriptions/{id}/renew": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Renueva el período pagado (constitution §8.3). */
+        post: operations["renewSubscription"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/subscriptions/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancelación exclusiva de CMP Admin (constitution §8.4); respeta el período pagado. */
+        post: operations["cancelSubscription"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/licenses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Licencias (propias para Company Administrator; todas para CMP Admin). */
+        get: operations["listLicenses"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/licenses/{id}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Revocación definitiva (CMP Admin, constitution §11.8 Push Revocation). */
+        post: operations["revokeLicense"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/licenses/lease": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Emite el Signed License Lease ES256 de 72 h (constitution §11.7, Doc 07 §5).
+         * @description Producto satélite (M2M con X-CMP-Product-Id) o usuario con contexto.
+         *     Invariante de seguridad (Doc 07 §4.3): 403 si la suscripción o la licencia
+         *     no están Active. TTL exacto de 72 h; el producto calcula la expiración real
+         *     como min(lease.expires_at, license.coverage_end_at) (Doc 07 §5.2).
+         */
+        post: operations["issueSignedLease"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/licenses/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Estado de licencia para el producto (M2M, X-CMP-Product-Id). */
+        get: operations["getLicenseStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1511,6 +1671,98 @@ export interface components {
         CapabilityReviewReasonRequest: {
             /** @description Motivo obligatorio del rechazo (Doc 06 §4.1). */
             reason: string;
+        };
+        SubscriptionSummary: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            companyId: string;
+            /** Format: uuid */
+            productId: string;
+            /** @enum {string} */
+            billingCycle: "Monthly" | "Annual";
+            /** Format: date-time */
+            startDate: string;
+            /** Format: date-time */
+            currentPeriodEnd: string;
+            userQuotaLimit: number;
+            contractedModuleIds?: string[];
+            contractedCapabilityKeys?: string[];
+            /** @enum {string} */
+            status: "Active" | "GracePeriod" | "Suspended" | "Cancelled";
+            /** Format: date-time */
+            gracePeriodEndsAt?: string | null;
+            /** Format: date-time */
+            cancelledAt?: string | null;
+            /** Format: date-time */
+            createdAt?: string;
+        };
+        RegisterSubscriptionRequest: {
+            /** Format: uuid */
+            companyId: string;
+            /** Format: uuid */
+            productId: string;
+            /** @enum {string} */
+            billingCycle: "Monthly" | "Annual";
+            userQuotaLimit: number;
+            contractedModuleIds?: string[];
+            contractedCapabilityKeys?: string[];
+        };
+        UpdateSubscriptionScopeRequest: {
+            userQuotaLimit: number;
+            contractedModuleIds?: string[];
+            contractedCapabilityKeys?: string[];
+        };
+        RenewSubscriptionRequest: {
+            /** Format: date-time */
+            newPeriodEnd: string;
+        };
+        SubscriptionTransitionRequest: {
+            /** @description Motivo obligatorio (constitution §8.4). */
+            reason: string;
+        };
+        LicenseSummary: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            companyId: string;
+            /** Format: uuid */
+            subscriptionId: string;
+            /** Format: uuid */
+            productId: string;
+            /** @enum {string} */
+            status: "Active" | "Suspended" | "Revoked";
+            /** Format: date-time */
+            issuedAt: string;
+            /** Format: date-time */
+            suspendedAt?: string | null;
+            /** Format: date-time */
+            revokedAt?: string | null;
+        };
+        LicenseTransitionRequest: {
+            reason: string;
+        };
+        LeaseRequest: {
+            /**
+             * Format: uuid
+             * @description Solo para M2M sin token contextual.
+             */
+            companyId?: string | null;
+            /** Format: uuid */
+            productId?: string | null;
+        };
+        SignedLicenseLease: {
+            /** @description JWS compacto ES256 (Doc 07 §5.1) con claims sub, company_id, product_id, subscription_id, license_status, user_quota_limit, enabled_modules, approved_capabilities, iat, exp (72 h), jti. */
+            leaseToken: string;
+            /** @description kid de la clave de firma, verificable en /.well-known/jwks.json. */
+            keyId: string;
+            /** Format: date-time */
+            issuedAt: string;
+            /**
+             * Format: date-time
+             * @description issued_at + 72 h (constitution §11.7).
+             */
+            expiresAt: string;
         };
     };
     responses: {
@@ -3284,6 +3536,250 @@ export interface operations {
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
+        };
+    };
+    listSubscriptions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Listado de suscripciones. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubscriptionSummary"][];
+                };
+            };
+            403: components["responses"]["Problem"];
+        };
+    };
+    registerSubscription: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegisterSubscriptionRequest"];
+            };
+        };
+        responses: {
+            /** @description Suscripción creada (Active). */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+        };
+    };
+    getSubscriptionById: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Suscripción. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubscriptionSummary"];
+                };
+            };
+            404: components["responses"]["Problem"];
+        };
+    };
+    updateSubscriptionScope: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateSubscriptionScopeRequest"];
+            };
+        };
+        responses: {
+            /** @description Alcance actualizado. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+        };
+    };
+    renewSubscription: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RenewSubscriptionRequest"];
+            };
+        };
+        responses: {
+            /** @description Período renovado. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+        };
+    };
+    cancelSubscription: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubscriptionTransitionRequest"];
+            };
+        };
+        responses: {
+            /** @description Cancelada (la licencia sigue activa hasta el fin del período pagado). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+        };
+    };
+    listLicenses: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Licencias. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LicenseSummary"][];
+                };
+            };
+            403: components["responses"]["Problem"];
+        };
+    };
+    revokeLicense: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LicenseTransitionRequest"];
+            };
+        };
+        responses: {
+            /** @description Revocada (Push Revocation emitido). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+        };
+    };
+    issueSignedLease: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["LeaseRequest"];
+            };
+        };
+        responses: {
+            /** @description JWS compacto ES256 firmado (72 h). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignedLicenseLease"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+        };
+    };
+    getLicenseStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Estado de la licencia activa (o null si no existe). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LicenseSummary"];
+                };
+            };
+            400: components["responses"]["Problem"];
         };
     };
 }
