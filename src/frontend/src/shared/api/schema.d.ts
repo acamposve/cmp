@@ -799,6 +799,201 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/products": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Catálogo activo de productos (lectura pública autenticada, Doc 06 §5.2). */
+        get: operations["listActiveProducts"];
+        put?: never;
+        /** Registra un producto en el catálogo global (Doc 06 §5.2, CMP Admin Full). */
+        post: operations["registerProduct"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/products/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Producto por Id (Doc 06 §5.2). */
+        get: operations["getProductById"];
+        /** Actualiza datos comerciales del producto (CMP Admin Full). */
+        put: operations["updateProduct"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/products/{id}/deprecate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Deprecación comercial (motivo obligatorio, Doc 06 §3.2, CMP Admin Full). */
+        post: operations["deprecateProduct"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/products/{id}/retire": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Retiro comercial irreversible (Doc 06 §3.2, CMP Admin Full). Respeta derechos adquiridos: las licencias pagadas permanecen Active hasta coverage_end_at. */
+        post: operations["retireProduct"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/products/{productId}/modules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Módulos de un producto (Doc 06 §5.2). */
+        get: operations["listModulesByProduct"];
+        put?: never;
+        /** Registra un módulo del producto (Doc 06 §5.2, CMP Admin Full). */
+        post: operations["registerProductModule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/modules/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Actualiza datos comerciales del módulo (CMP Admin Full). */
+        put: operations["updateModule"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/modules/{id}/deprecate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Deprecación comercial del módulo (motivo obligatorio, CMP Admin Full). */
+        post: operations["deprecateModule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/modules/{id}/retire": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Retiro comercial irreversible del módulo (Doc 06 §3.2). Un módulo core activo no puede retirarse sin retirar el producto completo (409). */
+        post: operations["retireModule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/products/{productId}/capabilities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Capacidades de un producto con su estado de gobernanza (Doc 06 §5.2). */
+        get: operations["listCapabilities"];
+        put?: never;
+        /**
+         * Registra una capacidad en PendingApproval (Doc 06 §4.1, §4.3.1): registro
+         *     administrativo (CMP Admin) o propuesta M2M del producto satélite. La
+         *     declaración es una propuesta y no otorga derechos hasta su aprobación.
+         */
+        post: operations["registerCapability"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/capabilities/{id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Aprobación explícita por CMP Admin (Doc 06 §4.1, §4.3.1). Auditable. */
+        post: operations["approveCapability"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/capabilities/{id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Rechazo por CMP Admin con motivo obligatorio (Doc 06 §4.1). Auditable. */
+        post: operations["rejectCapability"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1215,6 +1410,107 @@ export interface components {
             quotaBytes: number;
             /** Format: double */
             usageRatio: number;
+        };
+        /** @description Producto del catálogo comercial global (Doc 06 §2.1). Sin precios ni datos monetarios (constitution §2.2). */
+        ProductSummary: {
+            /** Format: uuid */
+            id: string;
+            /** @description Código único alfanumérico en minúsculas (p. ej. presencia-web). */
+            code: string;
+            name: string;
+            description?: string | null;
+            requiresMfaByDefault: boolean;
+            /** @enum {string} */
+            status: "Active" | "Deprecated" | "Retired";
+            /** Format: date-time */
+            createdAt: string;
+        };
+        RegisterProductRequest: {
+            /** @description Código único alfanumérico en minúsculas (p. ej. presencia-web). */
+            code: string;
+            name: string;
+            description?: string | null;
+            requiresMfaByDefault?: boolean;
+        };
+        UpdateProductRequest: {
+            name: string;
+            description?: string | null;
+            requiresMfaByDefault?: boolean;
+        };
+        /** @description Transición comercial (deprecación/retiro) con motivo obligatorio (Doc 06 §3.2). */
+        CatalogTransitionRequest: {
+            reason: string;
+        };
+        /** @description Módulo del catálogo (Doc 06 §2.2). Sin precios ni datos monetarios. */
+        ModuleSummary: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            productId: string;
+            code: string;
+            name: string;
+            description?: string | null;
+            /** @description Módulo base incluido sin activación separada (Doc 06 §2.2). */
+            isCore: boolean;
+            /** @enum {string} */
+            status: "Active" | "Deprecated" | "Retired";
+            /** Format: date-time */
+            createdAt: string;
+        };
+        RegisterProductModuleRequest: {
+            code: string;
+            name: string;
+            description?: string | null;
+            isCore?: boolean;
+        };
+        UpdateProductModuleRequest: {
+            name: string;
+            description?: string | null;
+            isCore?: boolean;
+        };
+        /** @description Capacidad declarada con su estado de gobernanza (Doc 06 §4). */
+        CapabilitySummary: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            productId: string;
+            /** Format: uuid */
+            moduleId?: string | null;
+            /** @description Clave canónica <product_code>.<module_code>.<action> (Doc 05 §2.1). */
+            capabilityKey: string;
+            name: string;
+            description?: string | null;
+            /** @enum {string} */
+            approvalStatus: "PendingApproval" | "Approved" | "Rejected";
+            /** Format: uuid */
+            requestedByProductId?: string | null;
+            /** Format: uuid */
+            reviewedByAdminId?: string | null;
+            /** Format: date-time */
+            reviewedAt?: string | null;
+            reviewReason?: string | null;
+        };
+        RegisterCapabilityRequest: {
+            /** Format: uuid */
+            moduleId?: string | null;
+            /** @description Código del módulo para la clave canónica; obligatorio si se indica moduleId. */
+            moduleCode?: string;
+            action: string;
+            name: string;
+            description?: string | null;
+            /**
+             * Format: uuid
+             * @description Producto satélite que propone (M2M); nulo en registro administrativo.
+             */
+            requestedByProductId?: string;
+        };
+        CapabilityReviewRequest: {
+            /** @description Motivo opcional de la aprobación. */
+            reason?: string;
+        };
+        CapabilityReviewReasonRequest: {
+            /** @description Motivo obligatorio del rechazo (Doc 06 §4.1). */
+            reason: string;
         };
     };
     responses: {
@@ -2581,6 +2877,413 @@ export interface operations {
                 };
             };
             403: components["responses"]["Problem"];
+        };
+    };
+    listActiveProducts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Catálogo activo (catálogo global, sin datos de otras empresas). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductSummary"][];
+                };
+            };
+            403: components["responses"]["Problem"];
+        };
+    };
+    registerProduct: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegisterProductRequest"];
+            };
+        };
+        responses: {
+            /** @description Producto registrado en estado Active. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                    };
+                };
+            };
+            400: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+        };
+    };
+    getProductById: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Producto del catálogo. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductSummary"];
+                };
+            };
+            404: components["responses"]["Problem"];
+        };
+    };
+    updateProduct: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateProductRequest"];
+            };
+        };
+        responses: {
+            /** @description Producto actualizado. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+        };
+    };
+    deprecateProduct: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CatalogTransitionRequest"];
+            };
+        };
+        responses: {
+            /** @description Producto deprecado. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+        };
+    };
+    retireProduct: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CatalogTransitionRequest"];
+            };
+        };
+        responses: {
+            /** @description Producto retirado comercialmente (transición irreversible). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+        };
+    };
+    listModulesByProduct: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                productId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Módulos del producto. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModuleSummary"][];
+                };
+            };
+            403: components["responses"]["Problem"];
+        };
+    };
+    registerProductModule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                productId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegisterProductModuleRequest"];
+            };
+        };
+        responses: {
+            /** @description Módulo registrado. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                    };
+                };
+            };
+            400: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+        };
+    };
+    updateModule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateProductModuleRequest"];
+            };
+        };
+        responses: {
+            /** @description Módulo actualizado. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+        };
+    };
+    deprecateModule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CatalogTransitionRequest"];
+            };
+        };
+        responses: {
+            /** @description Módulo deprecado. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+        };
+    };
+    retireModule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CatalogTransitionRequest"];
+            };
+        };
+        responses: {
+            /** @description Módulo retirado comercialmente. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+        };
+    };
+    listCapabilities: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                productId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Capacidades del producto. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CapabilitySummary"][];
+                };
+            };
+            403: components["responses"]["Problem"];
+        };
+    };
+    registerCapability: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                productId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegisterCapabilityRequest"];
+            };
+        };
+        responses: {
+            /** @description Declaración registrada en PendingApproval (Doc 06 §4.1). */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                    };
+                };
+            };
+            400: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+        };
+    };
+    approveCapability: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["CapabilityReviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Capacidad aprobada; habilita techo de permisos y alcance M2M. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+        };
+    };
+    rejectCapability: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CapabilityReviewReasonRequest"];
+            };
+        };
+        responses: {
+            /** @description Capacidad rechazada con motivo registrado. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
         };
     };
 }

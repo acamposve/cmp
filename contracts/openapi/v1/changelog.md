@@ -4,6 +4,28 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 Cada PR que toca contratos actualiza este archivo (Doc 01 §6.1). Los cambios
 incompatibles exigen nueva versión (`/api/v2/`, Doc 09 §6.2).
 
+## [1.6.0] — 2026-12-09
+
+### Added (W3-T1 — Módulos Products y Modules: Catálogo, Capacidades y Aprobación Explícita, Doc 06)
+
+- Catálogo de productos (Doc 06 §5.2): `GET /api/v1/products` (lectura pública
+  autenticada, catálogo global), `POST /api/v1/products` (CMP Admin Full, `409`
+  código duplicado), `GET /api/v1/products/{id}`, `PUT /api/v1/products/{id}`,
+  `POST /api/v1/products/{id}/deprecate` y `POST /api/v1/products/{id}/retire`
+  (retiro comercial irreversible con motivo obligatorio; respeta derechos adquiridos).
+- Catálogo de módulos (Doc 06 §5.2): `GET/POST /api/v1/products/{productId}/modules`,
+  `PUT /api/v1/modules/{id}`, `POST /api/v1/modules/{id}/deprecate` y
+  `POST /api/v1/modules/{id}/retire` (un módulo core activo no se retira sin retirar
+  el producto — `409`).
+- Gobernanza de capacidades (Doc 06 §4): `GET/POST /api/v1/products/{productId}/capabilities`
+  (registro administrativo o propuesta M2M; toda capacidad nace `PendingApproval`),
+  `POST /api/v1/capabilities/{id}/approve` (solo CMP Admin, auditable) y
+  `POST /api/v1/capabilities/{id}/reject` (motivo obligatorio, auditable).
+- Esquemas nuevos: `ProductSummary`, `RegisterProductRequest`, `UpdateProductRequest`,
+  `CatalogTransitionRequest`, `ModuleSummary`, `RegisterProductModuleRequest`,
+  `UpdateProductModuleRequest`, `CapabilitySummary`, `RegisterCapabilityRequest`,
+  `CapabilityReviewRequest`, `CapabilityReviewReasonRequest`.
+
 ## [1.5.0] — 2026-12-09
 
 ### Added (W2-T5 — Módulo Documents: S3/MinIO, Pipeline PDF, Proxy Autenticado y Cuotas, Doc 12)

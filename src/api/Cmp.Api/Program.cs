@@ -15,6 +15,8 @@ using Cmp.Modules.Events.Infrastructure;
 using Cmp.Modules.Identity.Application;
 using Cmp.Modules.Identity.Application.Handlers;
 using Cmp.Modules.Identity.Infrastructure;
+using Cmp.Modules.Modules.Infrastructure;
+using Cmp.Modules.Products.Infrastructure;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.JsonWebTokens;
@@ -51,6 +53,10 @@ builder.Services.AddDbContext<EventsDbContext>((sp, options) =>
     options.UseNpgsql(connectionString).AddInterceptors(sp.GetRequiredService<TenantSessionInterceptor>()));
 builder.Services.AddDbContext<DocumentsDbContext>((sp, options) =>
     options.UseNpgsql(connectionString).AddInterceptors(sp.GetRequiredService<TenantSessionInterceptor>()));
+builder.Services.AddDbContext<ProductsDbContext>((sp, options) =>
+    options.UseNpgsql(connectionString).AddInterceptors(sp.GetRequiredService<TenantSessionInterceptor>()));
+builder.Services.AddDbContext<ModulesDbContext>((sp, options) =>
+    options.UseNpgsql(connectionString).AddInterceptors(sp.GetRequiredService<TenantSessionInterceptor>()));
 
 // AddDbContext registra cada contexto con su tipo concreto: para que EfUnitOfWork
 // los reciba vía IEnumerable<DbContext> se exponen también como DbContext.
@@ -60,6 +66,8 @@ builder.Services.AddScoped<DbContext>(sp => sp.GetRequiredService<AuthorizationD
 builder.Services.AddScoped<DbContext>(sp => sp.GetRequiredService<AuditDbContext>());
 builder.Services.AddScoped<DbContext>(sp => sp.GetRequiredService<EventsDbContext>());
 builder.Services.AddScoped<DbContext>(sp => sp.GetRequiredService<DocumentsDbContext>());
+builder.Services.AddScoped<DbContext>(sp => sp.GetRequiredService<ProductsDbContext>());
+builder.Services.AddScoped<DbContext>(sp => sp.GetRequiredService<ModulesDbContext>());
 
 builder.Services.AddCompaniesModule();
 builder.Services.AddIdentityModule();
@@ -67,6 +75,8 @@ builder.Services.AddAuthorizationModule();
 builder.Services.AddAuditModule();
 builder.Services.AddEventsModule();
 builder.Services.AddDocumentsModule();
+builder.Services.AddProductsModule();
+builder.Services.AddModulesModule();
 
 // ==== Webhook HTTP sender (Doc 10 §5.2): cliente dedicado para entregas firmadas ====
 builder.Services.AddHttpClient<Cmp.Modules.Events.Application.IWebhookHttpSender,
@@ -79,6 +89,8 @@ builder.Services.AddMediatR(cfg =>
     cfg.RegisterServicesFromAssemblyContaining<LoginCommandHandler>();
     cfg.RegisterServicesFromAssemblyContaining<CreateCustomRoleCommandHandler>();
     cfg.RegisterServicesFromAssemblyContaining<RecordAuditEntryCommandHandler>();
+    cfg.RegisterServicesFromAssemblyContaining<Cmp.Modules.Products.Application.RegisterProductCommandHandler>();
+    cfg.RegisterServicesFromAssemblyContaining<Cmp.Modules.Modules.Application.RegisterProductModuleCommandHandler>();
     cfg.RegisterServicesFromAssemblyContaining<LoggingBehavior<RegisterCompanyCommand, Guid>>();
     cfg.AddOpenBehavior(typeof(UnitOfWorkBehavior<,>));
     cfg.AddOpenBehavior(typeof(ValidationBehavior<,>));
@@ -179,6 +191,9 @@ app.MapAuthorizationEndpoints();
 app.MapAuditEndpoints();
 app.MapEventsEndpoints();
 app.MapDocumentsEndpoints();
+app.MapProductsEndpoints();
+app.MapCapabilityReviewEndpoints();
+app.MapModulesEndpoints();
 
 // Inicialización de claves de firma ES256 (Doc 04 §4.2): genera la clave activa
 // si no existe (rotación multi-kid con claves retiradas conservadas en el vault).
