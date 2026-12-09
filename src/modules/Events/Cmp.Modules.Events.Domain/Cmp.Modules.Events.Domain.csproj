@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
     <ProjectReference Include="..\..\..\buildingblocks\Cmp.BuildingBlocks.Domain\Cmp.BuildingBlocks.Domain.csproj" />
+    <ProjectReference Include="..\..\..\buildingblocks\Cmp.BuildingBlocks.EventContracts\Cmp.BuildingBlocks.EventContracts.csproj" />
   </ItemGroup>
 </Project>

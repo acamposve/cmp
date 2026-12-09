@@ -1,3 +1,4 @@
+using Cmp.BuildingBlocks.Domain;
 using Cmp.BuildingBlocks.EventContracts;
 using Cmp.BuildingBlocks.Infrastructure;
 using Cmp.Modules.Authorization.Application;

@@ -3,4 +3,7 @@
     <!-- CA1711: IEventHandler<T> es el nombre canónico definido en Doc 10 §4.3. -->
     <NoWarn>$(NoWarn);CA1711</NoWarn>
   </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Cmp.BuildingBlocks.Domain\Cmp.BuildingBlocks.Domain.csproj" />
+  </ItemGroup>
 </Project>

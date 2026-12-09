@@ -576,6 +576,126 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/webhooks/subscriptions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Lista las suscripciones webhook (CMP Admin, Doc 10 §7.2). */
+        get: operations["listWebhookSubscriptions"];
+        put?: never;
+        /** Registra una suscripción webhook; el secreto HMAC se muestra UNA sola vez (Doc 10 §7.2). */
+        post: operations["createWebhookSubscription"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/webhooks/subscriptions/{id}/rotate-secret": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Rota el secreto HMAC sin downtime (ventana de gracia 24 h, Doc 10 §5.1). */
+        post: operations["rotateWebhookSecret"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/webhooks/subscriptions/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Desactiva la suscripción (deja de recibir entregas, Doc 10 §7.2). */
+        delete: operations["deactivateWebhookSubscription"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/events/dead-letter": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Dead Letter abierta (CMP Admin, Doc 10 §5.5). */
+        get: operations["listDeadLetters"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/events/dead-letter/{deliveryId}/reprocess": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reprocesa una entrega de Dead Letter conservando el eventId (Doc 10 §5.5). */
+        post: operations["reprocessDeadLetter"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/events/dead-letter/reprocess-batch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reprocesamiento masivo por eventType (Doc 10 §7.2). */
+        post: operations["reprocessDeadLetterBatch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sync/digest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Sync Digest para reconciliación pull de productos (Doc 10 §6.4, Doc 09 §5). */
+        get: operations["getSyncDigest"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -881,6 +1001,72 @@ export interface components {
             fromMonth?: string | null;
             /** Format: date */
             toMonth?: string | null;
+        };
+        WebhookSubscription: {
+            /** Format: uuid */
+            subscriptionId: string;
+            /** Format: uuid */
+            productId: string;
+            targetUrl: string;
+            eventTypesFilter: string[];
+            signingSecretKeyId: string;
+            rotatedSecretKeyId?: string | null;
+            /** Format: date-time */
+            rotatedSecretExpiresAt?: string | null;
+            isActive: boolean;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        CreateWebhookSubscriptionRequest: {
+            /** Format: uuid */
+            productId: string;
+            targetUrl: string;
+            eventTypesFilter: string[];
+        };
+        WebhookSecretReveal: {
+            /** Format: uuid */
+            subscriptionId: string;
+            signingSecretKeyId: string;
+            signingSecretPlaintext: string;
+            /** Format: date-time */
+            createdAtUtc: string;
+        };
+        DeadLetterDelivery: {
+            /** Format: uuid */
+            deliveryId: string;
+            /** Format: uuid */
+            eventId: string;
+            eventType: string;
+            /** Format: uuid */
+            subscriptionId: string;
+            attemptCount: number;
+            maxAttempts: number;
+            lastHttpStatus?: number | null;
+            lastErrorCode?: string | null;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        SyncDigest: {
+            /** Format: uuid */
+            companyId: string | null;
+            /** Format: date-time */
+            fromUtc: string;
+            /** Format: date-time */
+            toUtc: string;
+            events: components["schemas"]["SyncDigestEvent"][];
+        };
+        SyncDigestEvent: {
+            /** Format: uuid */
+            eventId: string;
+            eventType: string;
+            /** Format: date-time */
+            occurredAt: string;
+            /** Format: uuid */
+            companyId?: string | null;
+            /** Format: uuid */
+            productId?: string | null;
+            schemaVersion: string;
+            status: string;
         };
     };
     responses: {
@@ -1884,6 +2070,191 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ChainVerificationResult"];
+                };
+            };
+            403: components["responses"]["Problem"];
+        };
+    };
+    listWebhookSubscriptions: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3). */
+                "X-Correlation-Id"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Suscripciones webhook registradas (sin secretos). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebhookSubscription"][];
+                };
+            };
+            403: components["responses"]["Problem"];
+        };
+    };
+    createWebhookSubscription: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateWebhookSubscriptionRequest"];
+            };
+        };
+        responses: {
+            /** @description Suscripción creada + secreto HMAC (única visualización). */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebhookSecretReveal"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+        };
+    };
+    rotateWebhookSecret: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Nuevo secreto (única visualización). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebhookSecretReveal"];
+                };
+            };
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+        };
+    };
+    deactivateWebhookSubscription: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Suscripción desactivada. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+        };
+    };
+    listDeadLetters: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Entregas en Dead Letter. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeadLetterDelivery"][];
+                };
+            };
+            403: components["responses"]["Problem"];
+        };
+    };
+    reprocessDeadLetter: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                deliveryId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Entrega re-encolada. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+        };
+    };
+    reprocessDeadLetterBatch: {
+        parameters: {
+            query?: {
+                eventType?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Lote re-encolado. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Problem"];
+        };
+    };
+    getSyncDigest: {
+        parameters: {
+            query?: {
+                companyId?: string;
+                fromUtc?: string;
+                toUtc?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Eventos recientes por empresa y rango temporal, sin PII. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SyncDigest"];
                 };
             };
             403: components["responses"]["Problem"];

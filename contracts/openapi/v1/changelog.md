@@ -4,6 +4,25 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 Cada PR que toca contratos actualiza este archivo (Doc 01 §6.1). Los cambios
 incompatibles exigen nueva versión (`/api/v2/`, Doc 09 §6.2).
 
+## [1.4.0] — 2026-12-08
+
+### Added (W2-T2 — Módulo Events: Transactional Outbox, Webhooks HMAC-SHA256, Dead Letter y Sync Digest, Doc 10)
+
+- Administración de suscripciones webhook (Doc 10 §7.2, CMP Admin; el secreto HMAC
+  se muestra UNA sola vez, Doc 10 §7.2): `GET/POST /api/v1/webhooks/subscriptions`,
+  `POST /api/v1/webhooks/subscriptions/{id}/rotate-secret` (rotación sin downtime,
+  ventana de gracia 24 h), `DELETE /api/v1/webhooks/subscriptions/{id}`.
+- Dead Letter (Doc 10 §5.5): `GET /api/v1/events/dead-letter`,
+  `POST /api/v1/events/dead-letter/{deliveryId}/reprocess` (conserva el eventId,
+  idempotencia intacta) y `POST /api/v1/events/dead-letter/reprocess-batch`.
+- Reconciliación pull M2M (Doc 10 §6.4, Doc 09 §5): `GET /api/v1/sync/digest` —
+  eventos recientes por empresa y rango temporal, sin PII.
+- Esquemas nuevos: `WebhookSubscription`, `CreateWebhookSubscriptionRequest`,
+  `WebhookSecretReveal`, `DeadLetterDelivery`, `SyncDigest`, `SyncDigestEvent`.
+- Los webhooks salientes se firman HMAC-SHA256 (`X-CMP-Signature: sha256=<hex>`
+  sobre `timestamp.eventId.schemaVersion.rawBody`) con cabeceras `X-CMP-*`
+  obligatorias y anti-replay ±5 min (Doc 10 §5.1).
+
 ## [1.3.0] — 2026-12-08
 
 ### Added (W2-T1 — Módulo Audit: cadena criptográfica inmutable, Doc 11)
