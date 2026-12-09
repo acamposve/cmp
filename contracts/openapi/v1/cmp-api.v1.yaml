@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: CMP — Central Management Platform API
-  version: 1.5.0
+  version: 1.6.0
   description: |
     API raíz de CMP bajo /api/v1/ (constitution.md v0.2.1, Doc 09). Contrato escrito a mano:
     el código lo implementa y Cmp.ContractTests verifica la conformidad bidireccional
@@ -1620,6 +1620,433 @@ paths:
         '403':
           $ref: '#/components/responses/Problem'
 
+  /api/v1/products:
+    get:
+      tags: [Products]
+      operationId: listActiveProducts
+      summary: Catálogo activo de productos (lectura pública autenticada, Doc 06 §5.2).
+      responses:
+        '200':
+          description: Catálogo activo (catálogo global, sin datos de otras empresas).
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ProductSummary'
+        '403':
+          $ref: '#/components/responses/Problem'
+    post:
+      tags: [Products]
+      operationId: registerProduct
+      summary: Registra un producto en el catálogo global (Doc 06 §5.2, CMP Admin Full).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterProductRequest'
+      responses:
+        '201':
+          description: Producto registrado en estado Active.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id]
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+        '400':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+
+  /api/v1/products/{id}:
+    get:
+      tags: [Products]
+      operationId: getProductById
+      summary: Producto por Id (Doc 06 §5.2).
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Producto del catálogo.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductSummary'
+        '404':
+          $ref: '#/components/responses/Problem'
+    put:
+      tags: [Products]
+      operationId: updateProduct
+      summary: Actualiza datos comerciales del producto (CMP Admin Full).
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateProductRequest'
+      responses:
+        '200':
+          description: Producto actualizado.
+        '400':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+
+  /api/v1/products/{id}/deprecate:
+    post:
+      tags: [Products]
+      operationId: deprecateProduct
+      summary: Deprecación comercial (motivo obligatorio, Doc 06 §3.2, CMP Admin Full).
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CatalogTransitionRequest'
+      responses:
+        '200':
+          description: Producto deprecado.
+        '400':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+
+  /api/v1/products/{id}/retire:
+    post:
+      tags: [Products]
+      operationId: retireProduct
+      summary: >
+        Retiro comercial irreversible (Doc 06 §3.2, CMP Admin Full). Respeta derechos
+        adquiridos: las licencias pagadas permanecen Active hasta coverage_end_at.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CatalogTransitionRequest'
+      responses:
+        '200':
+          description: Producto retirado comercialmente (transición irreversible).
+        '400':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+
+  /api/v1/products/{productId}/modules:
+    get:
+      tags: [Modules]
+      operationId: listModulesByProduct
+      summary: Módulos de un producto (Doc 06 §5.2).
+      parameters:
+        - name: productId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Módulos del producto.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ModuleSummary'
+        '403':
+          $ref: '#/components/responses/Problem'
+    post:
+      tags: [Modules]
+      operationId: registerProductModule
+      summary: Registra un módulo del producto (Doc 06 §5.2, CMP Admin Full).
+      parameters:
+        - name: productId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterProductModuleRequest'
+      responses:
+        '201':
+          description: Módulo registrado.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id]
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+        '400':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+
+  /api/v1/modules/{id}:
+    put:
+      tags: [Modules]
+      operationId: updateModule
+      summary: Actualiza datos comerciales del módulo (CMP Admin Full).
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateProductModuleRequest'
+      responses:
+        '200':
+          description: Módulo actualizado.
+        '400':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+
+  /api/v1/modules/{id}/deprecate:
+    post:
+      tags: [Modules]
+      operationId: deprecateModule
+      summary: Deprecación comercial del módulo (motivo obligatorio, CMP Admin Full).
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CatalogTransitionRequest'
+      responses:
+        '200':
+          description: Módulo deprecado.
+        '400':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+
+  /api/v1/modules/{id}/retire:
+    post:
+      tags: [Modules]
+      operationId: retireModule
+      summary: >-
+        Retiro comercial irreversible del módulo (Doc 06 §3.2). Un módulo core activo
+        no puede retirarse sin retirar el producto completo (409).
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CatalogTransitionRequest'
+      responses:
+        '200':
+          description: Módulo retirado comercialmente.
+        '400':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+
+  /api/v1/products/{productId}/capabilities:
+    get:
+      tags: [Products]
+      operationId: listCapabilities
+      summary: Capacidades de un producto con su estado de gobernanza (Doc 06 §5.2).
+      parameters:
+        - name: productId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Capacidades del producto.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CapabilitySummary'
+        '403':
+          $ref: '#/components/responses/Problem'
+    post:
+      tags: [Products]
+      operationId: registerCapability
+      summary: |
+        Registra una capacidad en PendingApproval (Doc 06 §4.1, §4.3.1): registro
+        administrativo (CMP Admin) o propuesta M2M del producto satélite. La
+        declaración es una propuesta y no otorga derechos hasta su aprobación.
+      parameters:
+        - name: productId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterCapabilityRequest'
+      responses:
+        '202':
+          description: Declaración registrada en PendingApproval (Doc 06 §4.1).
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id]
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+        '400':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+
+  /api/v1/capabilities/{id}/approve:
+    post:
+      tags: [Products]
+      operationId: approveCapability
+      summary: Aprobación explícita por CMP Admin (Doc 06 §4.1, §4.3.1). Auditable.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CapabilityReviewRequest'
+      responses:
+        '200':
+          description: Capacidad aprobada; habilita techo de permisos y alcance M2M.
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+
+  /api/v1/capabilities/{id}/reject:
+    post:
+      tags: [Products]
+      operationId: rejectCapability
+      summary: Rechazo por CMP Admin con motivo obligatorio (Doc 06 §4.1). Auditable.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CapabilityReviewReasonRequest'
+      responses:
+        '200':
+          description: Capacidad rechazada con motivo registrado.
+        '400':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+
 components:
   securitySchemes:
     BearerAuth:
@@ -2440,4 +2867,219 @@ components:
         usageRatio:
           type: number
           format: double
+      additionalProperties: false
+
+    ProductSummary:
+      type: object
+      description: Producto del catálogo comercial global (Doc 06 §2.1). Sin precios ni datos monetarios (constitution §2.2).
+      required: [id, code, name, requiresMfaByDefault, status, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        code:
+          type: string
+          description: Código único alfanumérico en minúsculas (p. ej. presencia-web).
+        name:
+          type: string
+        description:
+          type: string
+          nullable: true
+        requiresMfaByDefault:
+          type: boolean
+        status:
+          type: string
+          enum: [Active, Deprecated, Retired]
+        createdAt:
+          type: string
+          format: date-time
+      additionalProperties: false
+
+    RegisterProductRequest:
+      type: object
+      required: [code, name]
+      properties:
+        code:
+          type: string
+          description: Código único alfanumérico en minúsculas (p. ej. presencia-web).
+          pattern: '^[a-z0-9]+(-[a-z0-9]+)*$'
+        name:
+          type: string
+          minLength: 1
+        description:
+          type: string
+          nullable: true
+        requiresMfaByDefault:
+          type: boolean
+      additionalProperties: false
+
+    UpdateProductRequest:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+        description:
+          type: string
+          nullable: true
+        requiresMfaByDefault:
+          type: boolean
+      additionalProperties: false
+
+    CatalogTransitionRequest:
+      type: object
+      description: Transición comercial (deprecación/retiro) con motivo obligatorio (Doc 06 §3.2).
+      required: [reason]
+      properties:
+        reason:
+          type: string
+          minLength: 1
+      additionalProperties: false
+
+    ModuleSummary:
+      type: object
+      description: Módulo del catálogo (Doc 06 §2.2). Sin precios ni datos monetarios.
+      required: [id, productId, code, name, isCore, status, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        productId:
+          type: string
+          format: uuid
+        code:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+          nullable: true
+        isCore:
+          type: boolean
+          description: Módulo base incluido sin activación separada (Doc 06 §2.2).
+        status:
+          type: string
+          enum: [Active, Deprecated, Retired]
+        createdAt:
+          type: string
+          format: date-time
+      additionalProperties: false
+
+    RegisterProductModuleRequest:
+      type: object
+      required: [code, name]
+      properties:
+        code:
+          type: string
+          pattern: '^[a-z0-9]+(-[a-z0-9]+)*$'
+        name:
+          type: string
+          minLength: 1
+        description:
+          type: string
+          nullable: true
+        isCore:
+          type: boolean
+      additionalProperties: false
+
+    UpdateProductModuleRequest:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+        description:
+          type: string
+          nullable: true
+        isCore:
+          type: boolean
+      additionalProperties: false
+
+    CapabilitySummary:
+      type: object
+      description: Capacidad declarada con su estado de gobernanza (Doc 06 §4).
+      required: [id, productId, capabilityKey, name, approvalStatus]
+      properties:
+        id:
+          type: string
+          format: uuid
+        productId:
+          type: string
+          format: uuid
+        moduleId:
+          type: string
+          format: uuid
+          nullable: true
+        capabilityKey:
+          type: string
+          description: Clave canónica <product_code>.<module_code>.<action> (Doc 05 §2.1).
+        name:
+          type: string
+        description:
+          type: string
+          nullable: true
+        approvalStatus:
+          type: string
+          enum: [PendingApproval, Approved, Rejected]
+        requestedByProductId:
+          type: string
+          format: uuid
+          nullable: true
+        reviewedByAdminId:
+          type: string
+          format: uuid
+          nullable: true
+        reviewedAt:
+          type: string
+          format: date-time
+          nullable: true
+        reviewReason:
+          type: string
+          nullable: true
+      additionalProperties: false
+
+    RegisterCapabilityRequest:
+      type: object
+      required: [action, name]
+      properties:
+        moduleId:
+          type: string
+          format: uuid
+          nullable: true
+        moduleCode:
+          type: string
+          description: Código del módulo para la clave canónica; obligatorio si se indica moduleId.
+        action:
+          type: string
+          minLength: 1
+        name:
+          type: string
+          minLength: 1
+        description:
+          type: string
+          nullable: true
+        requestedByProductId:
+          type: string
+          format: uuid
+          description: Producto satélite que propone (M2M); nulo en registro administrativo.
+      additionalProperties: false
+
+    CapabilityReviewRequest:
+      type: object
+      properties:
+        reason:
+          type: string
+          description: Motivo opcional de la aprobación.
+      additionalProperties: false
+
+    CapabilityReviewReasonRequest:
+      type: object
+      required: [reason]
+      properties:
+        reason:
+          type: string
+          minLength: 1
+          description: Motivo obligatorio del rechazo (Doc 06 §4.1).
       additionalProperties: false

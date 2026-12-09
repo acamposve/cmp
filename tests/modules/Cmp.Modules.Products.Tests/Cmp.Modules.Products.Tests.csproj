@@ -11,6 +11,7 @@
     <PackageReference Include="Shouldly" />
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="..\..\..\src\buildingblocks\Cmp.BuildingBlocks.Domain\Cmp.BuildingBlocks.Domain.csproj" />
     <ProjectReference Include="..\..\..\src\modules\Products\Cmp.Modules.Products.Application\Cmp.Modules.Products.Application.csproj" />
     <ProjectReference Include="..\..\..\src\modules\Products\Cmp.Modules.Products.Domain\Cmp.Modules.Products.Domain.csproj" />
   </ItemGroup>
