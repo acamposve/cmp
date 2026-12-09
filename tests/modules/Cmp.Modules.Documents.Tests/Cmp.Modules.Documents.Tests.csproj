@@ -13,5 +13,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\..\src\modules\Documents\Cmp.Modules.Documents.Application\Cmp.Modules.Documents.Application.csproj" />
     <ProjectReference Include="..\..\..\src\modules\Documents\Cmp.Modules.Documents.Domain\Cmp.Modules.Documents.Domain.csproj" />
+    <ProjectReference Include="..\..\..\src\modules\Documents\Cmp.Modules.Documents.Infrastructure\Cmp.Modules.Documents.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\..\src\modules\Documents\Cmp.Modules.Documents.PublicApi\Cmp.Modules.Documents.PublicApi.csproj" />
   </ItemGroup>
 </Project>

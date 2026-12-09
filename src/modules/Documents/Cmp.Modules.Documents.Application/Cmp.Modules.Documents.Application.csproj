@@ -4,6 +4,7 @@
     <PackageReference Include="FluentValidation" />
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="..\Cmp.Modules.Documents.PublicApi\Cmp.Modules.Documents.PublicApi.csproj" />
     <ProjectReference Include="..\Cmp.Modules.Documents.Domain\Cmp.Modules.Documents.Domain.csproj" />
     <ProjectReference Include="..\..\..\buildingblocks\Cmp.BuildingBlocks.Application\Cmp.BuildingBlocks.Application.csproj" />
     <ProjectReference Include="..\..\..\buildingblocks\Cmp.BuildingBlocks.Contracts\Cmp.BuildingBlocks.Contracts.csproj" />

@@ -12,10 +12,10 @@
 | :--- | :--- | :---: | :---: | :--- |
 | **Wave 0** | Cimientos, BuildingBlocks y Contratos Base | 6 | 6 | Completada |
 | **Wave 1** | Núcleo: Companies, Identity & Authorization | 6 | 6 | **Completada (100 %)** |
-| **Wave 2** | Transversales: Audit, Events & Documents | 6 | 3 | En progreso |
+| **Wave 2** | Transversales: Audit, Events & Documents | 6 | 5 | En progreso |
 | **Wave 3** | Comercial: Products, Subscriptions, Billing & Integrations | 8 | 0 | Pendiente |
 | **Wave 4** | Cumplimiento, Operación, Frontend & Staging | 8 | 0 | Pendiente |
-| **TOTAL** | **Proyecto CMP v1.0** | **34** | **15** | **44 %** |
+| **TOTAL** | **Proyecto CMP v1.0** | **34** | **17** | **50 %** |
 
 ---
 
@@ -59,8 +59,8 @@
 | **W2-T2** | **Verificación de Cadena, Retención y Endpoints `Audit`** | Doc 11 §4.3, §5-6 | `AuditChainVerificationJob`, `AuditPartitionManager` (`DETACH PARTITION` + checkpoints), script `verify-audit-chain.ps1`, auto-auditoría de consultas/exportaciones y pruebas `U1–U12`, `I1–I20`. | [ ] |
 | **W2-T3** | **Módulo `Events` (Transactional Outbox y Worker Poller)** | Doc 02 §3.7, Doc 10 §2-4 | `IOutboxWriter`, `OutboxPoller` con `FOR UPDATE SKIP LOCKED` y orden prioritario `HighPriorityRevocation`, `OutboxRecoverySweeper`, abstracción `IEventPublisher`/`IEventBus` y 11 JSON Schemas v1. | [x] |
 | **W2-T4** | **Webhooks HMAC-SHA256, Push Revocation y Dead Letter** | Doc 10 §5-7 | `WebhookDispatcher` con *fan-out* multi-endpoint, firma HMAC con anti-replay ±5 min, backoff exponencial con jitter, clasificación errores transitorios vs. permanentes, Dead Letter y pruebas `U1–U15`, `I1–I20`. | [x] |
-| **W2-T5** | **Módulo `Documents` (`IDocumentStorage` y Pipeline PDF)** | Doc 02 §3.9, Doc 12 §2-3 | `DocumentMetadata` (cero `BYTEA`), `MinIoDocumentStorage` / `S3DocumentStorage`, `StorageKey` aislado por tenant, `PdfValidationPipeline` en streaming (≤ 10 MB, firma `%PDF-`, `%%EOF`, bloqueo `/JS`/`/OpenAction`, SHA-256). | [ ] |
-| **W2-T6** | **Proxy PDF Seguro, Cuotas y Conservación Permanente** | Doc 12 §4-5 | Endpoints `/content`, `/download`, `/archive`, `/physical-delete` (solo `CMP Admin Full` + step-up MFA), inmunidad de `InvoiceOriginal`, `DocumentIntegrityReconciliationJob` y pruebas `U1–U13`, `I1–I26`. | [ ] |
+| **W2-T5** | **Módulo `Documents` (`IDocumentStorage` y Pipeline PDF)** | Doc 02 §3.9, Doc 12 §2-3 | `DocumentMetadata` (cero `BYTEA`), `MinIoDocumentStorage` / `S3DocumentStorage`, `StorageKey` aislado por tenant, `PdfValidationPipeline` en streaming (≤ 10 MB, firma `%PDF-`, `%%EOF`, bloqueo `/JS`/`/OpenAction`, SHA-256). | [x] |
+| **W2-T6** | **Proxy PDF Seguro, Cuotas y Conservación Permanente** | Doc 12 §4-5 | Endpoints `/content`, `/download`, `/archive`, `/physical-delete` (solo `CMP Admin Full` + step-up MFA), inmunidad de `InvoiceOriginal`, `DocumentIntegrityReconciliationJob` y pruebas `U1–U13`, `I1–I26`. | [x] |
 
 ---
 

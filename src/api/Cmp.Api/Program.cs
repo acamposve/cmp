@@ -10,6 +10,7 @@ using Cmp.Modules.Authorization.Application.Handlers;
 using Cmp.Modules.Authorization.Infrastructure;
 using Cmp.Modules.Companies.Application;
 using Cmp.Modules.Companies.Infrastructure;
+using Cmp.Modules.Documents.Infrastructure;
 using Cmp.Modules.Events.Infrastructure;
 using Cmp.Modules.Identity.Application;
 using Cmp.Modules.Identity.Application.Handlers;
@@ -48,6 +49,8 @@ builder.Services.AddDbContext<AuditDbContext>((sp, options) =>
     options.UseNpgsql(connectionString).AddInterceptors(sp.GetRequiredService<TenantSessionInterceptor>()));
 builder.Services.AddDbContext<EventsDbContext>((sp, options) =>
     options.UseNpgsql(connectionString).AddInterceptors(sp.GetRequiredService<TenantSessionInterceptor>()));
+builder.Services.AddDbContext<DocumentsDbContext>((sp, options) =>
+    options.UseNpgsql(connectionString).AddInterceptors(sp.GetRequiredService<TenantSessionInterceptor>()));
 
 // AddDbContext registra cada contexto con su tipo concreto: para que EfUnitOfWork
 // los reciba vía IEnumerable<DbContext> se exponen también como DbContext.
@@ -56,12 +59,14 @@ builder.Services.AddScoped<DbContext>(sp => sp.GetRequiredService<IdentityDbCont
 builder.Services.AddScoped<DbContext>(sp => sp.GetRequiredService<AuthorizationDbContext>());
 builder.Services.AddScoped<DbContext>(sp => sp.GetRequiredService<AuditDbContext>());
 builder.Services.AddScoped<DbContext>(sp => sp.GetRequiredService<EventsDbContext>());
+builder.Services.AddScoped<DbContext>(sp => sp.GetRequiredService<DocumentsDbContext>());
 
 builder.Services.AddCompaniesModule();
 builder.Services.AddIdentityModule();
 builder.Services.AddAuthorizationModule();
 builder.Services.AddAuditModule();
 builder.Services.AddEventsModule();
+builder.Services.AddDocumentsModule();
 
 // ==== Webhook HTTP sender (Doc 10 §5.2): cliente dedicado para entregas firmadas ====
 builder.Services.AddHttpClient<Cmp.Modules.Events.Application.IWebhookHttpSender,
@@ -173,6 +178,7 @@ app.MapCompaniesEndpoints();
 app.MapAuthorizationEndpoints();
 app.MapAuditEndpoints();
 app.MapEventsEndpoints();
+app.MapDocumentsEndpoints();
 
 // Inicialización de claves de firma ES256 (Doc 04 §4.2): genera la clave activa
 // si no existe (rotación multi-kid con claves retiradas conservadas en el vault).

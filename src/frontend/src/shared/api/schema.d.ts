@@ -696,6 +696,109 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Ingesta de documento PDF con pipeline de validación completo (Doc 12 §3, §5.2). */
+        post: operations["uploadDocument"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/documents/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Metadatos del documento (RLS; fuera de contexto → 404). */
+        get: operations["getDocumentMetadata"];
+        put?: never;
+        post?: never;
+        /** Archivo lógico permanente (constitution §13.6). */
+        delete: operations["archiveDocument"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/documents/{id}/content": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Stream inline para el visualizador con verificación SHA-256 (Doc 12 §4.1). */
+        get: operations["getDocumentContent"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/documents/{id}/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Descarga del original con Content-Disposition attachment y verificación SHA-256. */
+        get: operations["downloadDocument"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/documents/{id}/physical-delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Eliminación física (CMP Admin Full + step-up MFA; bloquea InvoiceOriginal, Doc 12 §4.3). */
+        post: operations["physicalDeleteDocument"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/documents/quota/{companyId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Consumo de cuota de almacenamiento (Doc 12 §4.4). */
+        get: operations["getStorageQuota"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1067,6 +1170,51 @@ export interface components {
             productId?: string | null;
             schemaVersion: string;
             status: string;
+        };
+        DocumentMetadata: {
+            /** Format: uuid */
+            documentId: string;
+            /** Format: uuid */
+            companyId: string;
+            storageKey: string;
+            fileName: string;
+            fileExtension: string;
+            mimeType: string;
+            /** Format: int64 */
+            sizeBytes: number;
+            sha256Hash: string;
+            /** @enum {string} */
+            documentType: "InvoiceOriginal" | "IncidentEvidence" | "ConsentEvidence" | "GeneralCommercial";
+            /** @enum {string} */
+            status: "Active" | "LogicallyArchived" | "PhysicallyDeleted";
+            /** Format: uuid */
+            uploadedByUserId: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            archivedAt?: string | null;
+            /** Format: date-time */
+            physicallyDeletedAt?: string | null;
+        };
+        UploadDocumentResult: {
+            /** Format: uuid */
+            documentId: string;
+            storageKey: string;
+            sha256Hash: string;
+            /** Format: int64 */
+            sizeBytes: number;
+        };
+        PhysicalDeleteRequest: {
+            reason: string;
+            stepUpVerified: boolean;
+        };
+        StorageQuotaUsage: {
+            /** Format: int64 */
+            usedBytes: number;
+            /** Format: int64 */
+            quotaBytes: number;
+            /** Format: double */
+            usageRatio: number;
         };
     };
     responses: {
@@ -2255,6 +2403,181 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SyncDigest"];
+                };
+            };
+            403: components["responses"]["Problem"];
+        };
+    };
+    uploadDocument: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file?: string;
+                    /** @enum {string} */
+                    documentType?: "InvoiceOriginal" | "IncidentEvidence" | "ConsentEvidence" | "GeneralCommercial";
+                };
+            };
+        };
+        responses: {
+            /** @description Documento aceptado por el pipeline; metadatos persistidos. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UploadDocumentResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            413: components["responses"]["Problem"];
+            415: components["responses"]["Problem"];
+        };
+    };
+    getDocumentMetadata: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Metadatos sin contenido binario. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentMetadata"];
+                };
+            };
+            404: components["responses"]["Problem"];
+        };
+    };
+    archiveDocument: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Documento archivado (LogicallyArchived). */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["Problem"];
+        };
+    };
+    getDocumentContent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Stream del PDF verificado (Cache-Control private, no-store). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                };
+            };
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+        };
+    };
+    downloadDocument: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Binario verificado. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                };
+            };
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+        };
+    };
+    physicalDeleteDocument: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PhysicalDeleteRequest"];
+            };
+        };
+        responses: {
+            /** @description Objeto borrado del bucket; metadatos retenidos como lápida. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+        };
+    };
+    getStorageQuota: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                companyId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Consumo y límite de cuota. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StorageQuotaUsage"];
                 };
             };
             403: components["responses"]["Problem"];

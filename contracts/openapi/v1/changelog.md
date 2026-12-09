@@ -4,6 +4,28 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 Cada PR que toca contratos actualiza este archivo (Doc 01 §6.1). Los cambios
 incompatibles exigen nueva versión (`/api/v2/`, Doc 09 §6.2).
 
+## [1.5.0] — 2026-12-09
+
+### Added (W2-T5 — Módulo Documents: S3/MinIO, Pipeline PDF, Proxy Autenticado y Cuotas, Doc 12)
+
+- Ingesta de documentos PDF (Doc 12 §3, §5.2): `POST /api/v1/documents`
+  (multipart/form-data) con pipeline multicapa — límite estricto 10 MB (`413`),
+  extensión/MIME/firma mágica `%PDF-` (`400`/`415`), estructura `%%EOF`/`startxref`,
+  bloqueo de contenido activo (`/JS`, `/JavaScript`, `/OpenAction`, `/Launch`, `/AA`,
+  `/EmbeddedFile`) y SHA-256 en streaming.
+- Proxy autenticado (Doc 12 §4.1): `GET /api/v1/documents/{id}/content` (stream inline
+  para el visualizador, `Cache-Control: private, no-store`) y
+  `GET /api/v1/documents/{id}/download` (attachment); verificación SHA-256 en cada
+  entrega — divergencia → `409 integrity_violation`.
+- Metadatos (RLS; fuera de contexto → 404): `GET /api/v1/documents/{id}`.
+- Archivo lógico permanente (constitution §13.6): `DELETE /api/v1/documents/{id}`.
+- Eliminación física (Doc 12 §4.3): `POST /api/v1/documents/{id}/physical-delete` —
+  CMP Admin Full + step-up MFA + motivo obligatorio; `409 protected_document_type`
+  para `InvoiceOriginal` (conservación permanente, constitution §13.6).
+- Cuotas (Doc 12 §4.4, constitution §19.5): `GET /api/v1/documents/quota/{companyId}`.
+- Esquemas nuevos: `DocumentMetadata`, `UploadDocumentResult`,
+  `PhysicalDeleteRequest`, `StorageQuotaUsage`.
+
 ## [1.4.0] — 2026-12-08
 
 ### Added (W2-T2 — Módulo Events: Transactional Outbox, Webhooks HMAC-SHA256, Dead Letter y Sync Digest, Doc 10)
