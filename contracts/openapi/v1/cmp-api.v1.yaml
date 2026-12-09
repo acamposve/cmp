@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: CMP — Central Management Platform API
-  version: 1.6.0
+  version: 1.7.0
   description: |
     API raíz de CMP bajo /api/v1/ (constitution.md v0.2.1, Doc 09). Contrato escrito a mano:
     el código lo implementa y Cmp.ContractTests verifica la conformidad bidireccional
@@ -2047,6 +2047,202 @@ paths:
         '409':
           $ref: '#/components/responses/Problem'
 
+
+  # ============================================================
+  # W3-T2 — Subscriptions y Licenses (Doc 07, constitution §§8-11)
+  # ============================================================
+  /api/v1/subscriptions:
+    get:
+      operationId: listSubscriptions
+      tags: [Subscriptions]
+      summary: Suscripciones (propias para Company Administrator; todas para CMP Admin).
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Listado de suscripciones.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/SubscriptionSummary' }
+        '403': { $ref: '#/components/responses/Problem' }
+    post:
+      operationId: registerSubscription
+      tags: [Subscriptions]
+      summary: Contratación directa de suscripción (CMP Admin, constitution §8.1).
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RegisterSubscriptionRequest' }
+      responses:
+        '201': { description: Suscripción creada (Active). }
+        '400': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+  /api/v1/subscriptions/{id}:
+    get:
+      operationId: getSubscriptionById
+      tags: [Subscriptions]
+      summary: "Suscripción por Id (RLS: 404 cross-tenant)."
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Suscripción.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SubscriptionSummary' }
+        '404': { $ref: '#/components/responses/Problem' }
+  /api/v1/subscriptions/{id}/scope:
+    put:
+      operationId: updateSubscriptionScope
+      tags: [Subscriptions]
+      summary: Actualiza cupo, módulos y capacidades contratadas (CMP Admin).
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateSubscriptionScopeRequest' }
+      responses:
+        '200': { description: Alcance actualizado. }
+        '400': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+  /api/v1/subscriptions/{id}/renew:
+    post:
+      operationId: renewSubscription
+      tags: [Subscriptions]
+      summary: Renueva el período pagado (constitution §8.3).
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RenewSubscriptionRequest' }
+      responses:
+        '200': { description: Período renovado. }
+        '400': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+  /api/v1/subscriptions/{id}/cancel:
+    post:
+      operationId: cancelSubscription
+      tags: [Subscriptions]
+      summary: Cancelación exclusiva de CMP Admin (constitution §8.4); respeta el período pagado.
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SubscriptionTransitionRequest' }
+      responses:
+        '200': { description: Cancelada (la licencia sigue activa hasta el fin del período pagado). }
+        '400': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+  /api/v1/licenses:
+    get:
+      operationId: listLicenses
+      tags: [Licenses]
+      summary: Licencias (propias para Company Administrator; todas para CMP Admin).
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Licencias.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/LicenseSummary' }
+        '403': { $ref: '#/components/responses/Problem' }
+  /api/v1/licenses/{id}/revoke:
+    post:
+      operationId: revokeLicense
+      tags: [Licenses]
+      summary: Revocación definitiva (CMP Admin, constitution §11.8 Push Revocation).
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LicenseTransitionRequest' }
+      responses:
+        '200': { description: Revocada (Push Revocation emitido). }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+  /api/v1/licenses/lease:
+    post:
+      operationId: issueSignedLease
+      tags: [Licenses]
+      summary: Emite el Signed License Lease ES256 de 72 h (constitution §11.7, Doc 07 §5).
+      description: |
+        Producto satélite (M2M con X-CMP-Product-Id) o usuario con contexto.
+        Invariante de seguridad (Doc 07 §4.3): 403 si la suscripción o la licencia
+        no están Active. TTL exacto de 72 h; el producto calcula la expiración real
+        como min(lease.expires_at, license.coverage_end_at) (Doc 07 §5.2).
+      security:
+        - BearerAuth: []
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LeaseRequest' }
+      responses:
+        '200':
+          description: JWS compacto ES256 firmado (72 h).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SignedLicenseLease' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+  /api/v1/licenses/status:
+    get:
+      operationId: getLicenseStatus
+      tags: [Licenses]
+      summary: Estado de licencia para el producto (M2M, X-CMP-Product-Id).
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Estado de la licencia activa (o null si no existe).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LicenseSummary' }
+        '400': { $ref: '#/components/responses/Problem' }
 components:
   securitySchemes:
     BearerAuth:
@@ -3082,4 +3278,108 @@ components:
           type: string
           minLength: 1
           description: Motivo obligatorio del rechazo (Doc 06 §4.1).
+      additionalProperties: false
+
+  # ============================================================
+  # W3-T2 — Esquemas de Subscriptions y Licenses (Doc 07)
+  # ============================================================
+    SubscriptionSummary:
+      type: object
+      required: [id, companyId, productId, billingCycle, startDate, currentPeriodEnd, userQuotaLimit, status]
+      properties:
+        id: { type: string, format: uuid }
+        companyId: { type: string, format: uuid }
+        productId: { type: string, format: uuid }
+        billingCycle: { type: string, enum: [Monthly, Annual] }
+        startDate: { type: string, format: date-time }
+        currentPeriodEnd: { type: string, format: date-time }
+        userQuotaLimit: { type: integer, minimum: 1 }
+        contractedModuleIds:
+          type: array
+          items: { type: string, format: uuid }
+        contractedCapabilityKeys:
+          type: array
+          items: { type: string }
+        status: { type: string, enum: [Active, GracePeriod, Suspended, Cancelled] }
+        gracePeriodEndsAt: { type: [string, 'null'], format: date-time }
+        cancelledAt: { type: [string, 'null'], format: date-time }
+        createdAt: { type: string, format: date-time }
+      additionalProperties: false
+    RegisterSubscriptionRequest:
+      type: object
+      required: [companyId, productId, billingCycle, userQuotaLimit]
+      properties:
+        companyId: { type: string, format: uuid }
+        productId: { type: string, format: uuid }
+        billingCycle: { type: string, enum: [Monthly, Annual] }
+        userQuotaLimit: { type: integer, minimum: 1 }
+        contractedModuleIds:
+          type: array
+          items: { type: string, format: uuid }
+        contractedCapabilityKeys:
+          type: array
+          items: { type: string }
+      additionalProperties: false
+    UpdateSubscriptionScopeRequest:
+      type: object
+      required: [userQuotaLimit]
+      properties:
+        userQuotaLimit: { type: integer, minimum: 1 }
+        contractedModuleIds:
+          type: array
+          items: { type: string, format: uuid }
+        contractedCapabilityKeys:
+          type: array
+          items: { type: string }
+      additionalProperties: false
+    RenewSubscriptionRequest:
+      type: object
+      required: [newPeriodEnd]
+      properties:
+        newPeriodEnd: { type: string, format: date-time }
+      additionalProperties: false
+    SubscriptionTransitionRequest:
+      type: object
+      required: [reason]
+      properties:
+        reason:
+          type: string
+          minLength: 1
+          description: Motivo obligatorio (constitution §8.4).
+      additionalProperties: false
+    LicenseSummary:
+      type: object
+      required: [id, companyId, subscriptionId, productId, status, issuedAt]
+      properties:
+        id: { type: string, format: uuid }
+        companyId: { type: string, format: uuid }
+        subscriptionId: { type: string, format: uuid }
+        productId: { type: string, format: uuid }
+        status: { type: string, enum: [Active, Suspended, Revoked] }
+        issuedAt: { type: string, format: date-time }
+        suspendedAt: { type: [string, 'null'], format: date-time }
+        revokedAt: { type: [string, 'null'], format: date-time }
+      additionalProperties: false
+    LicenseTransitionRequest:
+      type: object
+      required: [reason]
+      properties:
+        reason: { type: string, minLength: 1 }
+      additionalProperties: false
+    LeaseRequest:
+      type: object
+      properties:
+        companyId: { type: [string, 'null'], format: uuid, description: "Solo para M2M sin token contextual." }
+        productId: { type: [string, 'null'], format: uuid }
+      additionalProperties: false
+    SignedLicenseLease:
+      type: object
+      required: [leaseToken, keyId, issuedAt, expiresAt]
+      properties:
+        leaseToken:
+          type: string
+          description: JWS compacto ES256 (Doc 07 §5.1) con claims sub, company_id, product_id, subscription_id, license_status, user_quota_limit, enabled_modules, approved_capabilities, iat, exp (72 h), jti.
+        keyId: { type: string, description: "kid de la clave de firma, verificable en /.well-known/jwks.json." }
+        issuedAt: { type: string, format: date-time }
+        expiresAt: { type: string, format: date-time, description: "issued_at + 72 h (constitution §11.7)." }
       additionalProperties: false
