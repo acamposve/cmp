@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: CMP — Central Management Platform API
-  version: 1.2.0
+  version: 1.5.0
   description: |
     API raíz de CMP bajo /api/v1/ (constitution.md v0.2.1, Doc 09). Contrato escrito a mano:
     el código lo implementa y Cmp.ContractTests verifica la conformidad bidireccional
@@ -1447,6 +1447,179 @@ paths:
                 $ref: '#/components/schemas/SyncDigest'
         '403':
           $ref: '#/components/responses/Problem'
+
+  /api/v1/documents:
+    post:
+      tags: [Documents]
+      operationId: uploadDocument
+      summary: Ingesta de documento PDF con pipeline de validación completo (Doc 12 §3, §5.2).
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+                documentType:
+                  type: string
+                  enum: [InvoiceOriginal, IncidentEvidence, ConsentEvidence, GeneralCommercial]
+      responses:
+        '201':
+          description: Documento aceptado por el pipeline; metadatos persistidos.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UploadDocumentResult'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '413':
+          $ref: '#/components/responses/Problem'
+        '415':
+          $ref: '#/components/responses/Problem'
+
+  /api/v1/documents/{id}:
+    get:
+      tags: [Documents]
+      operationId: getDocumentMetadata
+      summary: Metadatos del documento (RLS; fuera de contexto → 404).
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Metadatos sin contenido binario.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DocumentMetadata'
+        '404':
+          $ref: '#/components/responses/Problem'
+    delete:
+      tags: [Documents]
+      operationId: archiveDocument
+      summary: Archivo lógico permanente (constitution §13.6).
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Documento archivado (LogicallyArchived).
+        '404':
+          $ref: '#/components/responses/Problem'
+
+  /api/v1/documents/{id}/content:
+    get:
+      tags: [Documents]
+      operationId: getDocumentContent
+      summary: Stream inline para el visualizador con verificación SHA-256 (Doc 12 §4.1).
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Stream del PDF verificado (Cache-Control private, no-store).
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+
+  /api/v1/documents/{id}/download:
+    get:
+      tags: [Documents]
+      operationId: downloadDocument
+      summary: Descarga del original con Content-Disposition attachment y verificación SHA-256.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Binario verificado.
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+
+  /api/v1/documents/{id}/physical-delete:
+    post:
+      tags: [Documents]
+      operationId: physicalDeleteDocument
+      summary: Eliminación física (CMP Admin Full + step-up MFA; bloquea InvoiceOriginal, Doc 12 §4.3).
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PhysicalDeleteRequest'
+      responses:
+        '200':
+          description: Objeto borrado del bucket; metadatos retenidos como lápida.
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+
+  /api/v1/documents/quota/{companyId}:
+    get:
+      tags: [Documents]
+      operationId: getStorageQuota
+      summary: Consumo de cuota de almacenamiento (Doc 12 §4.4).
+      parameters:
+        - name: companyId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Consumo y límite de cuota.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StorageQuotaUsage'
+        '403':
+          $ref: '#/components/responses/Problem'
+
 components:
   securitySchemes:
     BearerAuth:
@@ -2180,4 +2353,91 @@ components:
           type: string
         status:
           type: string
+      additionalProperties: false
+
+    DocumentMetadata:
+      type: object
+      required: [documentId, companyId, storageKey, fileName, fileExtension, mimeType, sizeBytes, sha256Hash, documentType, status, uploadedByUserId, createdAt]
+      properties:
+        documentId:
+          type: string
+          format: uuid
+        companyId:
+          type: string
+          format: uuid
+        storageKey:
+          type: string
+        fileName:
+          type: string
+        fileExtension:
+          type: string
+        mimeType:
+          type: string
+        sizeBytes:
+          type: integer
+          format: int64
+        sha256Hash:
+          type: string
+        documentType:
+          type: string
+          enum: [InvoiceOriginal, IncidentEvidence, ConsentEvidence, GeneralCommercial]
+        status:
+          type: string
+          enum: [Active, LogicallyArchived, PhysicallyDeleted]
+        uploadedByUserId:
+          type: string
+          format: uuid
+        createdAt:
+          type: string
+          format: date-time
+        archivedAt:
+          type: string
+          format: date-time
+          nullable: true
+        physicallyDeletedAt:
+          type: string
+          format: date-time
+          nullable: true
+      additionalProperties: false
+
+    UploadDocumentResult:
+      type: object
+      required: [documentId, storageKey, sha256Hash, sizeBytes]
+      properties:
+        documentId:
+          type: string
+          format: uuid
+        storageKey:
+          type: string
+        sha256Hash:
+          type: string
+        sizeBytes:
+          type: integer
+          format: int64
+      additionalProperties: false
+
+    PhysicalDeleteRequest:
+      type: object
+      required: [reason, stepUpVerified]
+      properties:
+        reason:
+          type: string
+          minLength: 1
+        stepUpVerified:
+          type: boolean
+      additionalProperties: false
+
+    StorageQuotaUsage:
+      type: object
+      required: [usedBytes, quotaBytes, usageRatio]
+      properties:
+        usedBytes:
+          type: integer
+          format: int64
+        quotaBytes:
+          type: integer
+          format: int64
+        usageRatio:
+          type: number
+          format: double
       additionalProperties: false

@@ -8,6 +8,7 @@
     <PackageReference Include="xunit" />
     <PackageReference Include="xunit.runner.visualstudio" />
     <PackageReference Include="Testcontainers.PostgreSql" />
+    <PackageReference Include="Testcontainers.Minio" />
     <PackageReference Include="coverlet.collector" />
     <PackageReference Include="Dapper" />
     <PackageReference Include="Shouldly" />
