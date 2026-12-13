@@ -4,6 +4,32 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 Cada PR que toca contratos actualiza este archivo (Doc 01 §6.1). Los cambios
 incompatibles exigen nueva versión (`/api/v2/`, Doc 09 §6.2).
 
+## [1.7.0] — 2026-12-09
+
+### Added (W3-T2 — Módulos Subscriptions y Licenses: Ciclo de Vida, Signed License Leases 72 h y Push Revocation, Doc 07)
+
+- Suscripciones (constitution §8, Doc 07 §2.1): `POST /api/v1/subscriptions`
+  (contratación directa, CMP Admin; valida producto Active y capacidades
+  `Approved` del catálogo — `400` si alguna no lo está), `GET /api/v1/subscriptions`
+  (propias para Company Administrator; todas para CMP Admin), `GET /api/v1/subscriptions/{id}`
+  (RLS: `404` cross-tenant), `PUT /api/v1/subscriptions/{id}/scope` (cupo, módulos
+  y capacidades contratadas), `POST /api/v1/subscriptions/{id}/renew` (renovación
+  de período pagado, constitution §8.3) y `POST /api/v1/subscriptions/{id}/cancel`
+  (exclusiva de CMP Admin, constitution §8.4; respeta el período ya pagado).
+  Invariante crítico (Doc 07 §2.2): el vencimiento del período jamás suspende
+  automáticamente la suscripción ni revoca licencias; la suspensión ocurre solo
+  por mora confirmada (`SuspendForDelinquency`) o cancelación explícita.
+- Licencias (constitution §8.2, Doc 07 §2.2): `GET /api/v1/licenses`,
+  `POST /api/v1/licenses/{id}/revoke` (revocación definitiva, CMP Admin).
+- Signed License Lease ES256 (constitution §11.7, Doc 07 §5): `POST /api/v1/licenses/lease`
+  (JWS compacto ES256 con TTL exacto de 72 h, kid verificable en el JWKS; `403`
+  inmediato si la suscripción o la licencia no están `Active` — Doc 07 §4.3) y
+  `GET /api/v1/licenses/status` (estado de licencia para el producto satélite, M2M).
+- Esquemas nuevos: `SubscriptionSummary`, `RegisterSubscriptionRequest`,
+  `UpdateSubscriptionScopeRequest`, `RenewSubscriptionRequest`,
+  `SubscriptionTransitionRequest`, `LicenseSummary`, `LicenseTransitionRequest`,
+  `LeaseRequest`, `SignedLicenseLease`.
+
 ## [1.6.0] — 2026-12-09
 
 ### Added (W3-T1 — Módulos Products y Modules: Catálogo, Capacidades y Aprobación Explícita, Doc 06)

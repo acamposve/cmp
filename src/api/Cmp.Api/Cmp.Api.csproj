@@ -58,6 +58,12 @@
     <ProjectReference Include="..\..\modules\Products\Cmp.Modules.Products.Application\Cmp.Modules.Products.Application.csproj" />
     <ProjectReference Include="..\..\modules\Products\Cmp.Modules.Products.Infrastructure\Cmp.Modules.Products.Infrastructure.csproj" />
     <ProjectReference Include="..\..\modules\Products\Cmp.Modules.Products.PublicApi\Cmp.Modules.Products.PublicApi.csproj" />
+    <ProjectReference Include="..\..\modules\Subscriptions\Cmp.Modules.Subscriptions.Application\Cmp.Modules.Subscriptions.Application.csproj" />
+    <ProjectReference Include="..\..\modules\Subscriptions\Cmp.Modules.Subscriptions.Infrastructure\Cmp.Modules.Subscriptions.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\modules\Subscriptions\Cmp.Modules.Subscriptions.PublicApi\Cmp.Modules.Subscriptions.PublicApi.csproj" />
+    <ProjectReference Include="..\..\modules\Licenses\Cmp.Modules.Licenses.Application\Cmp.Modules.Licenses.Application.csproj" />
+    <ProjectReference Include="..\..\modules\Licenses\Cmp.Modules.Licenses.Infrastructure\Cmp.Modules.Licenses.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\modules\Licenses\Cmp.Modules.Licenses.PublicApi\Cmp.Modules.Licenses.PublicApi.csproj" />
     <ProjectReference Include="..\..\modules\SecurityIncidents\Cmp.Modules.SecurityIncidents.Application\Cmp.Modules.SecurityIncidents.Application.csproj" />
     <ProjectReference Include="..\..\modules\SecurityIncidents\Cmp.Modules.SecurityIncidents.Infrastructure\Cmp.Modules.SecurityIncidents.Infrastructure.csproj" />
     <ProjectReference Include="..\..\modules\SecurityIncidents\Cmp.Modules.SecurityIncidents.PublicApi\Cmp.Modules.SecurityIncidents.PublicApi.csproj" />

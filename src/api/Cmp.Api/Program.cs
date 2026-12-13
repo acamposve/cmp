@@ -15,8 +15,11 @@ using Cmp.Modules.Events.Infrastructure;
 using Cmp.Modules.Identity.Application;
 using Cmp.Modules.Identity.Application.Handlers;
 using Cmp.Modules.Identity.Infrastructure;
+using Cmp.Modules.Licenses.Application;
+using Cmp.Modules.Licenses.Infrastructure;
 using Cmp.Modules.Modules.Infrastructure;
 using Cmp.Modules.Products.Infrastructure;
+using Cmp.Modules.Subscriptions.Infrastructure;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.JsonWebTokens;
@@ -57,6 +60,10 @@ builder.Services.AddDbContext<ProductsDbContext>((sp, options) =>
     options.UseNpgsql(connectionString).AddInterceptors(sp.GetRequiredService<TenantSessionInterceptor>()));
 builder.Services.AddDbContext<ModulesDbContext>((sp, options) =>
     options.UseNpgsql(connectionString).AddInterceptors(sp.GetRequiredService<TenantSessionInterceptor>()));
+builder.Services.AddDbContext<SubscriptionsDbContext>((sp, options) =>
+    options.UseNpgsql(connectionString).AddInterceptors(sp.GetRequiredService<TenantSessionInterceptor>()));
+builder.Services.AddDbContext<LicensesDbContext>((sp, options) =>
+    options.UseNpgsql(connectionString).AddInterceptors(sp.GetRequiredService<TenantSessionInterceptor>()));
 
 // AddDbContext registra cada contexto con su tipo concreto: para que EfUnitOfWork
 // los reciba vía IEnumerable<DbContext> se exponen también como DbContext.
@@ -68,6 +75,8 @@ builder.Services.AddScoped<DbContext>(sp => sp.GetRequiredService<EventsDbContex
 builder.Services.AddScoped<DbContext>(sp => sp.GetRequiredService<DocumentsDbContext>());
 builder.Services.AddScoped<DbContext>(sp => sp.GetRequiredService<ProductsDbContext>());
 builder.Services.AddScoped<DbContext>(sp => sp.GetRequiredService<ModulesDbContext>());
+builder.Services.AddScoped<DbContext>(sp => sp.GetRequiredService<SubscriptionsDbContext>());
+builder.Services.AddScoped<DbContext>(sp => sp.GetRequiredService<LicensesDbContext>());
 
 builder.Services.AddCompaniesModule();
 builder.Services.AddIdentityModule();
@@ -77,6 +86,14 @@ builder.Services.AddEventsModule();
 builder.Services.AddDocumentsModule();
 builder.Services.AddProductsModule();
 builder.Services.AddModulesModule();
+builder.Services.AddSubscriptionsModule();
+builder.Services.AddLicensesModule();
+
+// ==== Puertos reales de Identity/Authorization respaldados por Subscriptions/Products ====
+// Reemplaza los adaptadores iniciales ilimitados de W1-T4/W1-T5 (constitution §7.2, Doc 05 §2.2).
+builder.Services.AddScoped<IUserQuotaProvider, SubscriptionUserQuotaProvider>();
+builder.Services.AddScoped<IContractedCapabilitiesProvider, ContractedCapabilitiesProvider>();
+builder.Services.AddSingleton<ILeaseSigningKeyProvider, SecretVaultLeaseSigningKeyProvider>();
 
 // ==== Webhook HTTP sender (Doc 10 §5.2): cliente dedicado para entregas firmadas ====
 builder.Services.AddHttpClient<Cmp.Modules.Events.Application.IWebhookHttpSender,
@@ -91,6 +108,8 @@ builder.Services.AddMediatR(cfg =>
     cfg.RegisterServicesFromAssemblyContaining<RecordAuditEntryCommandHandler>();
     cfg.RegisterServicesFromAssemblyContaining<Cmp.Modules.Products.Application.RegisterProductCommandHandler>();
     cfg.RegisterServicesFromAssemblyContaining<Cmp.Modules.Modules.Application.RegisterProductModuleCommandHandler>();
+    cfg.RegisterServicesFromAssemblyContaining<Cmp.Modules.Subscriptions.Application.RegisterSubscriptionCommandHandler>();
+    cfg.RegisterServicesFromAssemblyContaining<Cmp.Modules.Licenses.Application.IssueLicenseCommandHandler>();
     cfg.RegisterServicesFromAssemblyContaining<LoggingBehavior<RegisterCompanyCommand, Guid>>();
     cfg.AddOpenBehavior(typeof(UnitOfWorkBehavior<,>));
     cfg.AddOpenBehavior(typeof(ValidationBehavior<,>));
@@ -194,6 +213,9 @@ app.MapDocumentsEndpoints();
 app.MapProductsEndpoints();
 app.MapCapabilityReviewEndpoints();
 app.MapModulesEndpoints();
+app.MapSubscriptionsEndpoints();
+app.MapSubscriptionLifecycleEndpoints();
+app.MapLicensesEndpoints();
 
 // Inicialización de claves de firma ES256 (Doc 04 §4.2): genera la clave activa
 // si no existe (rotación multi-kid con claves retiradas conservadas en el vault).

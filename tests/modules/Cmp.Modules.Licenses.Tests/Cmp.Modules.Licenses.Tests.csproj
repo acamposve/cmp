@@ -11,7 +11,13 @@
     <PackageReference Include="Shouldly" />
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="..\..\..\src\buildingblocks\Cmp.BuildingBlocks.Domain\Cmp.BuildingBlocks.Domain.csproj" />
+    <ProjectReference Include="..\..\..\src\buildingblocks\Cmp.BuildingBlocks.Application\Cmp.BuildingBlocks.Application.csproj" />
+    <ProjectReference Include="..\..\..\src\buildingblocks\Cmp.BuildingBlocks.Infrastructure\Cmp.BuildingBlocks.Infrastructure.csproj" />
     <ProjectReference Include="..\..\..\src\modules\Licenses\Cmp.Modules.Licenses.Application\Cmp.Modules.Licenses.Application.csproj" />
     <ProjectReference Include="..\..\..\src\modules\Licenses\Cmp.Modules.Licenses.Domain\Cmp.Modules.Licenses.Domain.csproj" />
+    <ProjectReference Include="..\..\..\src\modules\Licenses\Cmp.Modules.Licenses.PublicApi\Cmp.Modules.Licenses.PublicApi.csproj" />
+    <ProjectReference Include="..\..\..\src\modules\Subscriptions\Cmp.Modules.Subscriptions.PublicApi\Cmp.Modules.Subscriptions.PublicApi.csproj" />
+    <ProjectReference Include="..\..\..\src\modules\Products\Cmp.Modules.Products.PublicApi\Cmp.Modules.Products.PublicApi.csproj" />
   </ItemGroup>
 </Project>
