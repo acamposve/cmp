@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cmp.example.com/schemas/events/v1/InvoiceRegistered.v1.json",
+  "title": "InvoiceRegistered payload v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["companyId", "invoiceId", "externalDocumentRef", "issuedAt", "dueAt"],
+  "properties": {
+    "companyId": { "type": "string", "format": "uuid" },
+    "invoiceId": { "type": "string", "format": "uuid" },
+    "externalDocumentRef": { "type": "string", "minLength": 1 },
+    "issuedAt": { "type": "string", "format": "date-time" },
+    "dueAt": { "type": "string", "format": "date-time" }
+  }
+}

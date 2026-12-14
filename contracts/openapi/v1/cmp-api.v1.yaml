@@ -2243,6 +2243,129 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/LicenseSummary' }
         '400': { $ref: '#/components/responses/Problem' }
+  # ============================================================
+  # W3-T4 — Facturas externas y cobertura (Doc 08, constitution §9)
+  # ============================================================
+  /api/v1/billing-documents:
+    get:
+      operationId: listBillingDocuments
+      tags: [BillingDocuments]
+      summary: Facturas externas (propias para Company Administrator; todas para CMP Admin).
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Listado de facturas externas registradas.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/InvoiceSummary' }
+        '403': { $ref: '#/components/responses/Problem' }
+    post:
+      operationId: registerInvoice
+      tags: [BillingDocuments]
+      summary: Registro de factura externa (CMP Admin, constitution §9.1). No activa licencias.
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RegisterInvoiceRequest' }
+      responses:
+        '201': { description: Factura registrada (Pending). }
+        '400': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+  /api/v1/billing-documents/{id}:
+    get:
+      operationId: getInvoiceById
+      tags: [BillingDocuments]
+      summary: "Factura por Id (RLS: 404 cross-tenant)."
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Factura con sus ítems de cobertura.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/InvoiceSummary' }
+        '404': { $ref: '#/components/responses/Problem' }
+  /api/v1/billing-documents/{id}/mark-as-paid:
+    post:
+      operationId: markInvoiceAsPaid
+      tags: [BillingDocuments]
+      summary: "Confirmación de pago con fecha efectiva (CMP Admin, constitution §9.3). Único disparador de activación de licencias."
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MarkInvoiceAsPaidRequest' }
+      responses:
+        '200': { description: Factura marcada como pagada; emite InvoicePaid. }
+        '400': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+  /api/v1/billing-documents/{id}/void:
+    post:
+      operationId: voidInvoice
+      tags: [BillingDocuments]
+      summary: "Anulación con motivo (constitution §9.4). Anular una factura Paid exige confirmación administrativa especial (CMP Admin Full)."
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/VoidInvoiceRequest' }
+      responses:
+        '200': { description: "Anulada; evalúa huecos de cobertura y emite InvoiceVoided o InvoiceVoidedCoverageGap." }
+        '400': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+  /api/v1/billing-documents/{id}/replace:
+    post:
+      operationId: replaceInvoice
+      tags: [BillingDocuments]
+      summary: "Crea la factura de reemplazo enlazada a la original anulada (constitution §9.4, Doc 08 §2.3)."
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ReplaceInvoiceRequest' }
+      responses:
+        '201': { description: Factura de reemplazo creada y enlazada. }
+        '400': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
 components:
   securitySchemes:
     BearerAuth:
@@ -3382,4 +3505,83 @@ components:
         keyId: { type: string, description: "kid de la clave de firma, verificable en /.well-known/jwks.json." }
         issuedAt: { type: string, format: date-time }
         expiresAt: { type: string, format: date-time, description: "issued_at + 72 h (constitution §11.7)." }
+      additionalProperties: false
+
+  # ============================================================
+  # W3-T4 — Esquemas de BillingDocuments (Doc 08, constitution §9)
+  # ============================================================
+    InvoiceSummary:
+      type: object
+      required: [id, companyId, externalDocumentRef, issuedAt, dueAt, status, items]
+      properties:
+        id: { type: string, format: uuid }
+        companyId: { type: string, format: uuid }
+        externalDocumentRef: { type: string, minLength: 1 }
+        issuedAt: { type: string, format: date-time }
+        dueAt: { type: string, format: date-time }
+        paidAt: { type: [string, 'null'], format: date-time, description: "Fecha efectiva de pago (constitution §9.3)." }
+        status: { type: string, enum: [Pending, Paid, Anulada] }
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/InvoiceItemSummary' }
+      additionalProperties: false
+    InvoiceItemSummary:
+      type: object
+      required: [id, subscriptionId, moduleId, coverageStartAt, coverageEndAt]
+      properties:
+        id: { type: string, format: uuid }
+        subscriptionId: { type: string, format: uuid }
+        moduleId: { type: string, format: uuid }
+        coverageStartAt: { type: string, format: date-time, description: "Inicio de cobertura, inclusivo (constitution §9.1)." }
+        coverageEndAt: { type: string, format: date-time, description: "Fin de cobertura, exclusivo: [start, end)." }
+      additionalProperties: false
+    RegisterInvoiceRequest:
+      type: object
+      required: [companyId, externalDocumentRef, issuedAt, dueAt, items]
+      properties:
+        companyId: { type: string, format: uuid }
+        externalDocumentRef: { type: string, minLength: 1 }
+        issuedAt: { type: string, format: date-time }
+        dueAt: { type: string, format: date-time }
+        items:
+          type: array
+          minItems: 1
+          items: { $ref: '#/components/schemas/InvoiceItemRequest' }
+      additionalProperties: false
+    InvoiceItemRequest:
+      type: object
+      required: [subscriptionId, moduleId, coverageStartAt, coverageEndAt]
+      properties:
+        subscriptionId: { type: string, format: uuid }
+        moduleId: { type: string, format: uuid }
+        coverageStartAt: { type: string, format: date-time }
+        coverageEndAt: { type: string, format: date-time }
+      additionalProperties: false
+    MarkInvoiceAsPaidRequest:
+      type: object
+      required: [paidAt]
+      properties:
+        paidAt: { type: string, format: date-time, description: "Fecha efectiva de pago (constitution §9.3)." }
+      additionalProperties: false
+    VoidInvoiceRequest:
+      type: object
+      required: [reason, specialAdministrativeConfirmation]
+      properties:
+        reason: { type: string, minLength: 1 }
+        specialAdministrativeConfirmation:
+          type: boolean
+          description: "Obligatoria (true) para anular una factura Paid (CMP Admin Full, constitution §9.4)."
+      additionalProperties: false
+    ReplaceInvoiceRequest:
+      type: object
+      required: [externalDocumentRef, issuedAt, dueAt, items, reason]
+      properties:
+        externalDocumentRef: { type: string, minLength: 1 }
+        issuedAt: { type: string, format: date-time }
+        dueAt: { type: string, format: date-time }
+        items:
+          type: array
+          minItems: 1
+          items: { $ref: '#/components/schemas/InvoiceItemRequest' }
+        reason: { type: string, minLength: 1, description: "Motivo obligatorio de la corrección (constitution §9.4)." }
       additionalProperties: false

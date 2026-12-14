@@ -1154,6 +1154,92 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/billing-documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Facturas externas (propias para Company Administrator; todas para CMP Admin). */
+        get: operations["listBillingDocuments"];
+        put?: never;
+        /** Registro de factura externa (CMP Admin, constitution §9.1). No activa licencias. */
+        post: operations["registerInvoice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/billing-documents/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Factura por Id (RLS: 404 cross-tenant). */
+        get: operations["getInvoiceById"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/billing-documents/{id}/mark-as-paid": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confirmación de pago con fecha efectiva (CMP Admin, constitution §9.3). Único disparador de activación de licencias. */
+        post: operations["markInvoiceAsPaid"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/billing-documents/{id}/void": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Anulación con motivo (constitution §9.4). Anular una factura Paid exige confirmación administrativa especial (CMP Admin Full). */
+        post: operations["voidInvoice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/billing-documents/{id}/replace": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Crea la factura de reemplazo enlazada a la original anulada (constitution §9.4, Doc 08 §2.3). */
+        post: operations["replaceInvoice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1763,6 +1849,85 @@ export interface components {
              * @description issued_at + 72 h (constitution §11.7).
              */
             expiresAt: string;
+        };
+        InvoiceSummary: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            companyId: string;
+            externalDocumentRef: string;
+            /** Format: date-time */
+            issuedAt: string;
+            /** Format: date-time */
+            dueAt: string;
+            /**
+             * Format: date-time
+             * @description Fecha efectiva de pago (constitution §9.3).
+             */
+            paidAt?: string | null;
+            /** @enum {string} */
+            status: "Pending" | "Paid" | "Anulada";
+            items: components["schemas"]["InvoiceItemSummary"][];
+        };
+        InvoiceItemSummary: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            subscriptionId: string;
+            /** Format: uuid */
+            moduleId: string;
+            /**
+             * Format: date-time
+             * @description Inicio de cobertura, inclusivo (constitution §9.1).
+             */
+            coverageStartAt: string;
+            /**
+             * Format: date-time
+             * @description Fin de cobertura, exclusivo: [start, end).
+             */
+            coverageEndAt: string;
+        };
+        RegisterInvoiceRequest: {
+            /** Format: uuid */
+            companyId: string;
+            externalDocumentRef: string;
+            /** Format: date-time */
+            issuedAt: string;
+            /** Format: date-time */
+            dueAt: string;
+            items: components["schemas"]["InvoiceItemRequest"][];
+        };
+        InvoiceItemRequest: {
+            /** Format: uuid */
+            subscriptionId: string;
+            /** Format: uuid */
+            moduleId: string;
+            /** Format: date-time */
+            coverageStartAt: string;
+            /** Format: date-time */
+            coverageEndAt: string;
+        };
+        MarkInvoiceAsPaidRequest: {
+            /**
+             * Format: date-time
+             * @description Fecha efectiva de pago (constitution §9.3).
+             */
+            paidAt: string;
+        };
+        VoidInvoiceRequest: {
+            reason: string;
+            /** @description Obligatoria (true) para anular una factura Paid (CMP Admin Full, constitution §9.4). */
+            specialAdministrativeConfirmation: boolean;
+        };
+        ReplaceInvoiceRequest: {
+            externalDocumentRef: string;
+            /** Format: date-time */
+            issuedAt: string;
+            /** Format: date-time */
+            dueAt: string;
+            items: components["schemas"]["InvoiceItemRequest"][];
+            /** @description Motivo obligatorio de la corrección (constitution §9.4). */
+            reason: string;
         };
     };
     responses: {
@@ -3780,6 +3945,159 @@ export interface operations {
                 };
             };
             400: components["responses"]["Problem"];
+        };
+    };
+    listBillingDocuments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Listado de facturas externas registradas. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvoiceSummary"][];
+                };
+            };
+            403: components["responses"]["Problem"];
+        };
+    };
+    registerInvoice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegisterInvoiceRequest"];
+            };
+        };
+        responses: {
+            /** @description Factura registrada (Pending). */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+        };
+    };
+    getInvoiceById: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Factura con sus ítems de cobertura. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvoiceSummary"];
+                };
+            };
+            404: components["responses"]["Problem"];
+        };
+    };
+    markInvoiceAsPaid: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MarkInvoiceAsPaidRequest"];
+            };
+        };
+        responses: {
+            /** @description Factura marcada como pagada; emite InvoicePaid. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+        };
+    };
+    voidInvoice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VoidInvoiceRequest"];
+            };
+        };
+        responses: {
+            /** @description Anulada; evalúa huecos de cobertura y emite InvoiceVoided o InvoiceVoidedCoverageGap. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+        };
+    };
+    replaceInvoice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReplaceInvoiceRequest"];
+            };
+        };
+        responses: {
+            /** @description Factura de reemplazo creada y enlazada. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
         };
     };
 }
