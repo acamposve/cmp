@@ -1,0 +1,178 @@
+# CMP — Estado del Proyecto (Auditoría SDD)
+
+**Base normativa:** `constitution.md` v0.2.1 · **Metodología:** Specification-Driven Development (`constitution.md` §21.4, §26)
+**Fecha de auditoría:** 14/12/2026 · **Rama:** `feat/W3-T2-subscriptions-and-signed-leases` (commit `38069c8`)
+**Complemento de:** `docs/implementation/01-implementation-tracker.md` (tracker operativo por tareas)
+
+---
+
+## 1. Resumen Ejecutivo
+
+| Dimensión | Peso | Avance | Ponderado |
+| :--- | :---: | :---: | :---: |
+| Decisiones pendientes §25 resueltas (ADRs + especificaciones) | 20 % | 55 % | 11,0 % |
+| Especificaciones, contratos y criterios de aceptación (§26, pasos 1–17) | 30 % | 90 % | 27,0 % |
+| Implementación backend, worker, DB/RLS y frontend (§3, §3.4) | 35 % | 40 % | 14,0 % |
+| Pruebas automatizadas (≥ 80 % Dominio/Aplicación) y CI/CD (§20–22) | 15 % | 60 % | 9,0 % |
+| **TOTAL PONDERADO** | **100 %** | — | **≈ 61 %** |
+
+> Nota: el tracker operativo (`docs/implementation/01-implementation-tracker.md`) reporta 50 % (17/34 tareas). Esta auditoría usa una ponderación por dimensiones que valora el diseño aprobado (16/17 documentos de arquitectura aprobados) por encima del conteo lineal de tareas, por lo que el resultado difiere.
+
+---
+
+## 2. Decisiones Pendientes §25 — Estado de Resolución (peso 20 %)
+
+### 2.1. Resueltas (con evidencia)
+
+| Decisión §25 | Resolución | Evidencia |
+| :--- | :--- | :--- |
+| §25.1 Estructura de módulos y dependencias | ADR-0001 + Doc 01 aprobado | `docs/adr/0001-modular-monolith-architecture.md`, `docs/architecture/01-general-architecture-and-monorepo.md` |
+| §25.1 Aislamiento / RLS | ADR-0002 + Doc 03 aprobado | `docs/adr/0002-postgresql-rls-multi-tenancy.md`, `docs/architecture/03-companies-and-isolation.md` |
+| §25.2 Identidad global, tokens contextuales | ADR-0003 + Doc 04 aprobado | `docs/adr/0003-global-identity-contextual-tokens.md`, `docs/architecture/04-identity-and-authentication.md` |
+| §25.4 Outbox y Worker | ADR-0004 + Doc 10 aprobado | `docs/adr/0004-transactional-outbox-and-worker.md`, `docs/architecture/10-events-and-synchronization.md` |
+| §25.5 Crypto-Shredding / anonimización por referencia | ADR-0005 + Doc 13 aprobado | `docs/adr/0005-crypto-shredding-audit-immutability.md`, `docs/architecture/13-privacy-and-data-protection.md` |
+| §25.3 Modelo exacto de Signed License Lease (72 h) | ADR-0008 + Doc 07 aprobado | `docs/adr/0008-signed-license-leases-offline-tolerance.md`, `docs/architecture/07-subscriptions-and-licenses.md` |
+| §25.3 Exclusión de datos monetarios/fiscales | ADR-0007 + Doc 08 aprobado | `docs/adr/0007-exclusion-of-monetary-fiscal-data.md`, `docs/architecture/08-billing-and-delinquency.md` |
+| §25.1/§25.2 UUID v7 y UTC estricto | ADR-0009 | `docs/adr/0009-uuid-v7-and-strict-utc.md` |
+| §25.1 Almacenamiento documental (S3, sin BYTEA) | ADR-0006 + Doc 12 aprobado | `docs/adr/0006-s3-object-storage-no-bytea.md`, `docs/architecture/12-document-management.md` |
+
+### 2.2. Aún abiertas (requieren decisión del propietario)
+
+| Categoría §25 | Decisiones abiertas |
+| :--- | :--- |
+| §25.1 Persistencia y operación | Esquema relacional completo consolidado; estrategia de migraciones formal; índices y restricciones globales; estrategia de conexiones PostgreSQL; implementación concreta de alta disponibilidad; tecnología de balanceador y WAF; proveedor de respaldos externo; tecnología del gestor centralizado de secretos |
+| §25.2 Identidad y seguridad | Duración de refresh tokens; política exacta de expiración de sesiones; duración de códigos MFA; política de recuperación break-glass; estrategia de rotación de claves JWT; política de revocación anticipada de tokens |
+| §25.3 Licencias | Frecuencia de renovación/sincronización operativa; parámetros finales de períodos de gracia (configurables por defecto ya definidos en Doc 07) |
+| §25.4 Eventos | Política de reintentos exacta; timeout de webhooks; condiciones de ACK; política de Dead Letter definitiva; frecuencia de sincronización periódica; política de retiro de versiones |
+| §25.5 Privacidad | Plazos por categoría documental; bases jurídicas por jurisdicción; procedimientos de anonimización/eliminación física; plazos SLA de solicitudes; tratamiento en respaldos |
+| §25.6 Operación | Objetivos de disponibilidad (SLO); RPO/RTO; frecuencia y retención de respaldos; umbrales de alertas; cuotas iniciales; umbrales de rate limiting; política de respuesta automática ante amenazas |
+
+**Avance §25: 55 %** — las decisiones estructurales y de seguridad de diseño están cerradas vía ADRs 0001–0009 y Docs 01–16; los parámetros operativos (§25.6 completo, parte de §25.2/§25.4/§25.5) siguen abiertos.
+
+---
+
+## 3. Especificaciones Detalladas §26, Pasos 1–17 (peso 30 %)
+
+| Paso §26 | Documento | Estado | Contratos | Evidencia |
+| :---: | :--- | :---: | :--- | :--- |
+| 1 | Arquitectura general y monorepo | ✅ Aprobado | OpenAPI raíz, envelope v1 | `docs/architecture/01-general-architecture-and-monorepo.md`, `contracts/openapi/v1/cmp-api.v1.yaml`, `contracts/events/v1/envelope.v1.json` |
+| 2 | Modelo de datos y relaciones | ✅ Aprobado | — | `docs/architecture/02-data-model-and-relationships.md` |
+| 3 | Companies y aislamiento | ✅ Aprobado | `/api/v1/companies*` | `docs/architecture/03-companies-and-isolation.md` |
+| 4 | Identity y autenticación | ✅ Aprobado | `/api/v1/auth/*`, `/invitations/*`, `/sessions/*`, JWKS | `docs/architecture/04-identity-and-authentication.md` |
+| 5 | Roles y autorización | ✅ Aprobado | `/api/v1/roles*`, `/memberships/*` | `docs/architecture/05-roles-and-authorization.md` |
+| 6 | Productos y módulos | ✅ Aprobado | `/api/v1/products*`, `/modules*`, `/capabilities*` | `docs/architecture/06-products-and-modules.md` |
+| 7 | Suscripciones y licencias | ✅ Aprobado | `/api/v1/subscriptions*`, `/licenses*` | `docs/architecture/07-subscriptions-and-licenses.md` |
+| 8 | Facturas y mora | ✅ Aprobado | Pendiente de publicar endpoints | `docs/architecture/08-billing-and-delinquency.md` |
+| 9 | API e integraciones | ✅ Aprobado | Parcial (M2M pendiente) | `docs/architecture/09-api-and-integrations.md` |
+| 10 | Eventos y sincronización | ✅ Aprobado | 11 JSON Schemas v1 + `/sync/digest` | `docs/architecture/10-events-and-synchronization.md`, `contracts/events/v1/` |
+| 11 | Auditoría | ✅ Aprobado | `/api/v1/audit/*` | `docs/architecture/11-audit-and-logging.md` |
+| 12 | Documentos | ✅ Aprobado | `/api/v1/documents*` | `docs/architecture/12-document-management.md` |
+| 13 | Privacidad | ✅ Aprobado | Pendiente de publicar endpoints | `docs/architecture/13-privacy-and-data-protection.md` |
+| 14 | Seguridad e incidentes | ✅ Aprobado | Pendiente de publicar endpoints | `docs/architecture/14-security-and-incidents.md` |
+| 15 | Operación e infraestructura | ✅ Aprobado | N/A (operacional) | `docs/architecture/15-operations-and-infrastructure.md` |
+| 16 | Frontend administrativo | ✅ Aprobado | Cliente TS generado | `docs/architecture/16-administrative-frontend.md`, `src/frontend/src/shared/api/schema.d.ts` |
+| 17 | Estrategia de pruebas y despliegue | ⚠️ **Propuesta — pendiente de aprobación** | N/A | `docs/architecture/17-testing-and-deployment-strategy.md` |
+
+**Avance §26: 90 %** (16/17 documentos aprobados; el 17 está en propuesta y bloquea formalmente el cierre de la fase de diseño).
+
+---
+
+## 4. Implementación (peso 35 %)
+
+### 4.1. Módulos con implementación real (código + migración + endpoints + pruebas)
+
+| Módulo | Evidencia | Pruebas unitarias | Migración SQL | RLS |
+| :--- | :--- | :---: | :---: | :---: |
+| Companies | `src/modules/Companies/` | 37 | ✅ | ✅ |
+| Identity | `src/modules/Identity/` | 91 | ✅ | ✅ |
+| Authorization | `src/modules/Authorization/` | 48 | ✅ | ✅ |
+| Audit | `src/modules/Audit/` | 11 | ✅ | ✅ |
+| Events (Outbox + Webhooks) | `src/modules/Events/` | 45 | ✅ | n/a |
+| Documents (S3/MinIO + PDF) | `src/modules/Documents/` | 36 | ✅ | ✅ |
+| Products | `src/modules/Products/` | 35 | ✅ | ✅ |
+| Modules | `src/modules/Modules/` | 22 | ✅ | ✅ |
+| Subscriptions | `src/modules/Subscriptions/` | 30 | ✅ | ✅ |
+| Licenses (leases 72 h) | `src/modules/Licenses/` | 35 | ✅ | ✅ |
+
+### 4.2. Módulos pendientes (solo scaffolding `Placeholder.cs`)
+
+| Módulo | Especificación aprobada | Estado |
+| :--- | :--- | :--- |
+| BillingDocuments | Doc 08 ✅ | Placeholder (0 %) — `src/modules/BillingDocuments/*/Placeholder.cs` |
+| Integrations | Doc 09 ✅ | Placeholder (0 %) |
+| Privacy | Doc 13 ✅ | Placeholder (0 %) |
+| Notifications | Doc 15 ✅ | Placeholder (0 %) |
+| SecurityIncidents | Doc 14 ✅ | Placeholder (0 %) |
+| Administration | Doc 15 ✅ | Placeholder (0 %) |
+
+### 4.3. Componentes transversales
+
+| Componente | Estado | Evidencia |
+| :--- | :--- | :--- |
+| BuildingBlocks (RLS interceptor, OTel, mediador) | ✅ | `src/buildingblocks/` |
+| API host (composición, JWT ES256, JWKS, RFC 9457) | ✅ | `src/api/Cmp.Api/Program.cs` |
+| Worker host | ⚠️ Stub — `OutboxDispatcherJob` existe en `Cmp.Modules.Events.Application` pero **no está registrado como hosted service en `Cmp.Worker`** | `src/worker/Cmp.Worker/Program.cs` |
+| Frontend | ⚠️ ~5 % — solo `shared/` (formatters DD/MM/YYYY y 1.234,56, cliente OpenAPI generado); `app/`, `app-company/`, `app-platform/` vacíos | `src/frontend/src/` |
+| Contratos OpenAPI | ⚠️ ~70 rutas documentadas (Waves 1–3); faltan endpoints de BillingDocuments, Privacy, SecurityIncidents, Administration | `contracts/openapi/v1/cmp-api.v1.yaml` |
+| Entornos Staging/Production | ⚠️ Directorios vacíos (`deploy/staging/`, `deploy/production/`); CD solo despliega Development | `.github/workflows/cd-deploy.yml` |
+
+**Avance implementación: 40 %** (10/16 módulos con implementación real; worker sin jobs hospedados; frontend sin vistas).
+
+### 4.4. Verificación de exclusiones §2.2
+
+✅ **Sin violaciones detectadas.** Búsqueda exhaustiva de `amount|currency|price|tax|iva|importe|moneda` en `src/**/*.cs` sin resultados de lógica monetaria. El uso de `bytea` en `src/modules/Identity/.../0001_create_identity.sql` corresponde a hashes y cifrados de PII (permitido; la prohibición §13.1 aplica al contenido de documentos). ADR-0007 y las pruebas de arquitectura (`tests/architecture/`) refuerzan la exclusión.
+
+---
+
+## 5. Pruebas y CI/CD (peso 15 %)
+
+| Ítem | Estado | Evidencia |
+| :--- | :--- | :--- |
+| Pruebas unitarias | ⚠️ 390 pruebas en 10 módulos; **6 proyectos de pruebas vacíos** (BillingDocuments, Integrations, Notifications, Privacy, SecurityIncidents, Administration) | `tests/modules/` |
+| Pruebas de integración (Testcontainers PG + MinIO) | ✅ 11 suites | `tests/integration/Cmp.IntegrationTests/` |
+| Pruebas de arquitectura (NetArchTest) | ✅ | `tests/architecture/Cmp.ArchitectureTests` |
+| Pruebas de contratos | ✅ | `tests/contracts/Cmp.ContractTests` |
+| CI (build, format, vulnerable, Spectral, oasdiff, Gitleaks, frontend) | ✅ | `.github/workflows/ci.yml` |
+| CD Development | ✅ | `.github/workflows/cd-deploy.yml` |
+| **Umbral de cobertura ≥ 80 % Dominio/Aplicación** | ⚠️ **Defecto:** el gate de CI solo mide `Cmp.BuildingBlocks.Domain*` y `Cmp.BuildingBlocks.Application*`, no los módulos; última medición local: 61 % line coverage global | `.github/workflows/ci.yml` (job `backend-ci`, paso "Coverage threshold") |
+| E2E Playwright | ❌ Ausente (W4-T7) | — |
+| Validación Staging / PITR | ❌ Ausente (W4-T8) | `deploy/staging/` vacío |
+
+**Avance pruebas/CI: 60 %.**
+
+---
+
+## 6. Próxima Tarea de Desarrollo
+
+**Criterio de inicio (§26):** *no comenzar a desarrollar un módulo hasta que su especificación, contratos, reglas de negocio, criterios de aceptación y pruebas hayan sido revisados y aprobados.* Todos los módulos con código pendiente (Waves 2–3) tienen especificación aprobada (Docs 08–11), por lo que la implementación puede continuar.
+
+### Tarea siguiente: **W2-T2 — Verificación de Cadena de Auditoría, Retención y Endpoints** (la primera tarea no completada del tracker)
+
+**Estado real detectado (parcial):**
+- ✅ `AuditChainVerifier` y `AuditChainVerificationJob` existen: `src/modules/Audit/Cmp.Modules.Audit.Application/`
+- ✅ `AuditPartitionManager` existe: `src/modules/Audit/Cmp.Modules.Audit.Infrastructure/`
+- ✅ Endpoint `POST /api/v1/audit/verify-chain` en contrato: `contracts/openapi/v1/cmp-api.v1.yaml`
+- ❌ Falta `scripts/verify-audit-chain.ps1` (DoD del tracker)
+- ❌ Faltan las pruebas `U1–U12` e `I1–I20` (solo existe `AuditDomainTests.cs` con 11 pruebas)
+- ❌ Auto-auditoría de consultas/exportaciones sin verificar
+
+**Definición de Terminación (DoD):**
+1. Script `scripts/verify-audit-chain.ps1` operativo contra PostgreSQL.
+2. Matriz de pruebas `U1–U12` en `tests/modules/Cmp.Modules.Audit.Tests/` y `I1–I20` en `tests/integration/Cmp.IntegrationTests/` en verde.
+3. Auto-auditoría de accesos al módulo Audit verificada.
+4. Cobertura ≥ 80 % en `Cmp.Modules.Audit.Domain` y `.Application`.
+5. CI en verde y tracker actualizado marcando W2-T2 `[x]`.
+
+**Por qué bloquea:** la verificación de la cadena criptográfica es prerrequisito de confianza para el motor de mora (W3-T5) y para la orquestación de Crypto-Shredding (W4-T2), que dependen de una auditoría demostrablemente inmutable (§14, Doc 11 §4.3).
+
+**Tareas siguientes en cola:** W3-T3 (cierre de jobs de renovación/gracia de Licenses — parcialmente cubierto por W3-T2), W3-T4 (BillingDocuments), W3-T5 (motor de mora), W3-T6 (Integrations M2M), W3-T7 (Sync Digest — endpoint ya contratado), W3-T8 (contratos completos), y la **aprobación del Doc 17** (única especificación §26 no aprobada).
+
+---
+
+## 7. Defectos y Riesgos Detectados
+
+1. **Gate de cobertura insuficiente (§22.2):** el filtro de ReportGenerator en CI no incluye los proyectos `Cmp.Modules.*.Domain/Application`; el umbral ≥ 80 % no se aplica realmente a los módulos. Medición local: 61 % global.
+2. **Worker sin jobs hospedados:** `OutboxDispatcherJob` y `AuditChainVerificationJob` no están registrados en `src/worker/Cmp.Worker/Program.cs`; el Outbox no se procesa en el host del Worker (contradice §11.5 y ADR-0004).
+3. **Tracker desactualizado:** W2-T2 tiene componentes implementados pero sin marcar; W3-T3 está mayormente absorbido por W3-T2 (leases 72 h ya implementadas según commit `38069c8`).
+4. **Doc 17 sin aprobar:** único documento §26 en estado "Propuesta"; debe aprobarse antes del cierre de la fase de diseño (§26).
+5. **Cambios sin commitear:** 7 archivos modificados en el working tree (rama `feat/W3-T2-subscriptions-and-signed-leases`) pendientes de PR/revisión.

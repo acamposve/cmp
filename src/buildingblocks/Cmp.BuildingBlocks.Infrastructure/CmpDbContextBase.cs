@@ -16,6 +16,17 @@ public abstract class CmpDbContextBase(DbContextOptions options, ITenantContextA
 {
     private readonly ITenantContextAccessor _tenantAccessor = tenantAccessor;
 
+    /// <summary>
+    /// Empresa del contexto de tenant actual, leída por EF en cada ejecución de
+    /// consulta (los filtros globales que referencian propiedades del contexto se
+    /// evalúan por ejecución; los que capturan servicios como constantes quedan
+    /// inlinados en el SQL cacheado — bug de contexto obsoleto multi-request).
+    /// </summary>
+    public Guid? TenantCompanyId => _tenantAccessor.Current.CompanyId;
+
+    /// <summary>Indica si el contexto actual es de administrador de plataforma.</summary>
+    public bool TenantIsPlatformAdmin => _tenantAccessor.Current.IsPlatformAdmin;
+
     /// <summary>Esquema PostgreSQL del módulo, p. ej. "cmp_licenses" (Doc 01 §5.5).</summary>
     protected abstract string SchemaName { get; }
 
@@ -39,20 +50,20 @@ public abstract class CmpDbContextBase(DbContextOptions options, ITenantContextA
             {
                 var parameter = Expression.Parameter(entityType.ClrType, "e");
                 var companyIdProperty = Expression.Property(parameter, nameof(ITenantEntity.CompanyId));
-                var tenantCompany = Expression.Property(
-                    Expression.Constant(_tenantAccessor),
-                    nameof(ITenantContextAccessor.Current));
-                var tenantCompanyId = Expression.Property(tenantCompany, nameof(TenantContext.CompanyId));
+                var contextConstant = Expression.Constant(this);
 
-                // e.CompanyId == tenantAccessor.Current.CompanyId
+                // e.CompanyId == TenantCompanyId
                 // (ambos lados elevados a Guid?: cuando el contexto no tiene empresa
                 // —login/registro— la comparación es simplemente false, nunca lanza).
+                // La propiedad del contexto se evalúa en CADA ejecución: los filtros
+                // que capturan el accessor como constante quedan inlinados en el SQL
+                // cacheado de EF y reutilizan el CompanyId del primer request.
                 var companyMatches = Expression.Equal(
                     Expression.Convert(companyIdProperty, typeof(Guid?)),
-                    tenantCompanyId);
+                    Expression.Property(contextConstant, nameof(TenantCompanyId)));
 
-                // || tenantAccessor.Current.IsPlatformAdmin
-                var isPlatformAdmin = Expression.Property(tenantCompany, nameof(TenantContext.IsPlatformAdmin));
+                // || TenantIsPlatformAdmin
+                var isPlatformAdmin = Expression.Property(contextConstant, nameof(TenantIsPlatformAdmin));
                 var predicate = Expression.OrElse(companyMatches, isPlatformAdmin);
 
                 var filterLambda = Expression.Lambda(predicate, parameter);

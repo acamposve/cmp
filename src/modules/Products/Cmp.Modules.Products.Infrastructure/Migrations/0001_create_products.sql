@@ -15,7 +15,7 @@ CREATE TABLE IF NOT EXISTS cmp_products.products (
     code                    text        NOT NULL
                             CHECK (code ~ '^[a-z0-9]+(-[a-z0-9]+)*$'),  -- p. ej. presencia-web
     name                    text        NOT NULL,
-    description             text        NULL,
+    description             text        NOT NULL DEFAULT '',  -- el dominio normaliza NULL a vacío (Doc 06 §4)
     requires_mfa_by_default boolean     NOT NULL DEFAULT false,     -- constitution §6.2
     status                  text        NOT NULL
                             CHECK (status IN ('Active','Deprecated','Retired')),
@@ -37,7 +37,7 @@ CREATE TABLE IF NOT EXISTS cmp_products.product_capabilities (
     capability_key          text        NOT NULL
                             CHECK (capability_key ~ '^[a-z0-9]+(-[a-z0-9]+)*(\.[a-z0-9]+)+$'),  -- <product>.<module>.<action> (códigos con guiones)
     name                    text        NOT NULL,
-    description             text        NULL,
+    description             text        NOT NULL DEFAULT '',  -- el dominio normaliza NULL a vacío (Doc 06 §4)
     approval_status         text        NOT NULL
                             CHECK (approval_status IN ('PendingApproval','Approved','Rejected')),
     requested_by_product_id uuid        NULL,           -- propuesta M2M del producto satélite

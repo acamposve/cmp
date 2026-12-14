@@ -42,7 +42,14 @@ ALTER TABLE cmp_licenses.licenses FORCE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS tenant_isolation_licenses ON cmp_licenses.licenses;
 CREATE POLICY tenant_isolation_licenses
     ON cmp_licenses.licenses
-    USING (company_id = current_setting('app.current_company_id', true)::uuid);
+    USING (
+        company_id = NULLIF(current_setting('app.current_company_id', true), '')::uuid
+        OR current_setting('app.bypass_rls', true) = 'on'
+    )
+    WITH CHECK (
+        company_id = NULLIF(current_setting('app.current_company_id', true), '')::uuid
+        OR current_setting('app.bypass_rls', true) = 'on'
+    );
 
 -- Permisos: el rol de aplicación opera vía RLS; el owner (migraciones) administra.
 DO $$

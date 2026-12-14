@@ -44,10 +44,17 @@ public sealed class Wave1CoreIntegrationTests : IAsyncLifetime
 
         await admin.ExecuteAsync($"CREATE ROLE {AppRole} LOGIN PASSWORD '{AppPassword}' NOSUPERUSER NOBYPASSRLS;");
 
-        // Migraciones de los tres módulos fundacionales.
+        // Migraciones de los módulos fundacionales + Subscriptions/Licenses
+        // (el host ahora resuelve el cupo vía ISubscriptionsApi real) y
+        // Products/Modules (el techo del plan interseca capacidades aprobadas
+        // del catálogo vía IContractedCapabilitiesProvider, Doc 05 §2.2).
         await admin.ExecuteAsync(await File.ReadAllTextAsync(FindMigration("Identity")));
         await admin.ExecuteAsync(await File.ReadAllTextAsync(FindMigration("Companies")));
         await admin.ExecuteAsync(await File.ReadAllTextAsync(FindMigration("Authorization")));
+        await admin.ExecuteAsync(await File.ReadAllTextAsync(FindMigration("Subscriptions")));
+        await admin.ExecuteAsync(await File.ReadAllTextAsync(FindMigration("Licenses")));
+        await admin.ExecuteAsync(await File.ReadAllTextAsync(FindMigration("Products")));
+        await admin.ExecuteAsync(await File.ReadAllTextAsync(FindMigration("Modules")));
 
         const string externalSchemas = """
             CREATE SCHEMA cmp_events;
@@ -67,10 +74,14 @@ public sealed class Wave1CoreIntegrationTests : IAsyncLifetime
         await admin.ExecuteAsync(externalSchemas);
 
         await admin.ExecuteAsync($"""
-            GRANT USAGE ON SCHEMA cmp_identity, cmp_companies, cmp_authorization, cmp_events TO {AppRole};
+            GRANT USAGE ON SCHEMA cmp_identity, cmp_companies, cmp_authorization, cmp_subscriptions, cmp_licenses, cmp_products, cmp_modules, cmp_events TO {AppRole};
             GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA cmp_identity TO {AppRole};
             GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA cmp_companies TO {AppRole};
             GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA cmp_authorization TO {AppRole};
+            GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA cmp_subscriptions TO {AppRole};
+            GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA cmp_licenses TO {AppRole};
+            GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA cmp_products TO {AppRole};
+            GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA cmp_modules TO {AppRole};
             GRANT SELECT, INSERT ON cmp_events.outbox_messages TO {AppRole};
             """);
 
@@ -105,6 +116,50 @@ public sealed class Wave1CoreIntegrationTests : IAsyncLifetime
         }
 
         await _container.DisposeAsync();
+    }
+
+    /// <summary>
+    /// Siembra una suscripción Active con cupo amplio para la empresa (Doc 07 §6.1):
+    /// el host aplica el cupo real desde cmp_subscriptions, así que las pruebas de
+    /// Wave 1 necesitan una suscripción vigente para poder invitar usuarios.
+    /// El techo del plan (Doc 05 §2.2 invariante 3) interseca las capacidades
+    /// contratadas con las aprobadas del catálogo; se contratan las capacidades
+    /// usadas por las pruebas E2E de roles y overrides.
+    /// </summary>
+    private async Task SeedUnlimitedSubscriptionAsync(Guid companyId)
+    {
+        await using var admin = new NpgsqlConnection(_adminConnectionString);
+        await admin.OpenAsync();
+
+        // Techo del plan (Doc 05 §2.2 invariante 3 + Doc 06 §4.3.1): el techo es
+        // contratado ∩ aprobado. Se aprueba en el catálogo de plataforma
+        // (ProductId = Guid.Empty, Doc 05 §3.2) la capacidad usada por los E2E.
+        await admin.ExecuteAsync("""
+            INSERT INTO cmp_products.product_capabilities
+                (id, product_id, capability_key, name, approval_status)
+            VALUES
+                (@id, @platformProductId, 'licenses.core.activate', 'Activación de licencias', 'Approved')
+            ON CONFLICT (capability_key) DO NOTHING
+            """, new
+        {
+            id = Guid.CreateVersion7(),
+            platformProductId = Guid.Empty
+        });
+
+        await admin.ExecuteAsync("""
+            INSERT INTO cmp_subscriptions.subscriptions
+                (id, company_id, product_id, billing_cycle, start_date, current_period_end,
+                 user_quota_limit, contracted_module_ids, contracted_capability_keys, status)
+            VALUES
+                (@id, @companyId, @productId, 'Monthly', now(), now() + interval '1 year',
+                 100, '[]'::jsonb, @capabilities::jsonb, 'Active')
+            """, new
+        {
+            id = Guid.CreateVersion7(),
+            companyId,
+            productId = Guid.CreateVersion7(),
+            capabilities = """["licenses.core.activate", "companies.core.read", "authorization.roles.manage"]"""
+        });
     }
 
     private static string FindMigration(string module)
@@ -184,6 +239,11 @@ public sealed class Wave1CoreIntegrationTests : IAsyncLifetime
         companyResponse.StatusCode.ShouldBe(HttpStatusCode.Created, await companyResponse.Content.ReadAsStringAsync());
         var companyBody = await companyResponse.Content.ReadFromJsonAsync<JsonElement>();
         var companyId = companyBody.GetProperty("id").GetGuid();
+
+        // Suscripción con cupo amplio (Doc 07 §6.1): el host ahora aplica el cupo
+        // real desde cmp_subscriptions; sin ella el cupo sería 0 y las invitaciones
+        // fallarían con 403.
+        await SeedUnlimitedSubscriptionAsync(companyId);
 
         // 2. Registro de usuario global.
         var registerResponse = await _client.PostAsJsonAsync("/api/v1/users", new
