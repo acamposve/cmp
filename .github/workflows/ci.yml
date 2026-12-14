@@ -42,12 +42,21 @@ jobs:
           --results-directory ./coverage
 
       - name: Coverage threshold (Domain & Application >= 80%)
-        run: >
-          dotnet tool install -g dotnet-reportgenerator-globaltool &&
-          reportgenerator -reports:"./coverage/**/coverage.cobertura.xml"
-          -targetdir:"./coverage/report" -reporttypes:"TextSummary"
-          -filters:"+[Cmp.BuildingBlocks.Domain*]* +[Cmp.BuildingBlocks.Application*]*" &&
+        run: |
+          dotnet tool install -g dotnet-reportgenerator-globaltool
+          reportgenerator -reports:"./coverage/**/coverage.cobertura.xml" \
+            -targetdir:"./coverage/report" -reporttypes:"TextSummary" \
+            "-assemblyfilters:+Cmp.BuildingBlocks.Domain*;+Cmp.BuildingBlocks.Application*;+Cmp.Modules.*.Domain;+Cmp.Modules.*.Application;-Cmp.Modules.Administration.*;-Cmp.Modules.BillingDocuments.*;-Cmp.Modules.Integrations.*;-Cmp.Modules.Notifications.*;-Cmp.Modules.Privacy.*;-Cmp.Modules.SecurityIncidents.*"
           grep -E "Line coverage" ./coverage/report/Summary.txt
+          # constitution.md §22.2: Dominio y Aplicación >= 80% (agregado de los
+          # ensamblados Domain/Application implementados; los módulos placeholder
+          # se excluyen hasta entrar en implementación según el Tracker).
+          COVERAGE=$(grep -oP 'Line coverage: \K[0-9]+(\.[0-9]+)?' ./coverage/report/Summary.txt)
+          echo "Aggregate Domain/Application line coverage: ${COVERAGE}%"
+          awk -v cov="$COVERAGE" 'BEGIN { exit (cov >= 80) ? 0 : 1 }' || {
+            echo "::error::Cobertura agregada de Domain/Application por debajo del 80% (constitution.md §22.2)"
+            exit 1
+          }
 
   integration-tests:
     name: Integration tests (Testcontainers)
