@@ -38,7 +38,8 @@ public class SubscriptionLifecycleTests
         var from = new DateTimeOffset(2026, 3, 15, 0, 0, 0, TimeSpan.FromHours(-3));
         var next = AnniversaryCalculator.NextCoverageEnd(31, from, CommercialTz);
 
-        next.LocalDateTime.ShouldBe(new DateTime(2026, 4, 30, 23, 59, 59));
+        var local = TimeZoneInfo.ConvertTime(next, CommercialTz);
+        local.DateTime.ShouldBe(new DateTime(2026, 4, 30, 23, 59, 59));
     }
 
     // ================================================================
