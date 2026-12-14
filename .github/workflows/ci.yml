@@ -55,7 +55,7 @@ jobs:
           dotnet tool install -g dotnet-reportgenerator-globaltool &&
           reportgenerator -reports:"./coverage/**/coverage.cobertura.xml"
           -targetdir:"./coverage/report" -reporttypes:"TextSummary"
-          -filters:"+[Cmp.BuildingBlocks.Domain*]* +[Cmp.BuildingBlocks.Application*]*" &&
+          -filters:"+[Cmp.BuildingBlocks.Domain*]* +[Cmp.BuildingBlocks.Application*]* +[Cmp.Modules.BillingDocuments.Domain*]* +[Cmp.Modules.BillingDocuments.Application*]*" &&
           grep -E "Line coverage" ./coverage/report/Summary.txt
 
   integration-tests:

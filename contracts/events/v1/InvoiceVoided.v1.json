@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cmp.example.com/schemas/events/v1/InvoiceVoided.v1.json",
+  "title": "InvoiceVoided payload v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["companyId", "invoiceId", "reason", "coverageGaps"],
+  "properties": {
+    "companyId": { "type": "string", "format": "uuid" },
+    "invoiceId": { "type": "string", "format": "uuid" },
+    "reason": { "type": "string", "minLength": 1 },
+    "coverageGaps": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["subscriptionId", "moduleId", "start", "end"],
+        "properties": {
+          "subscriptionId": { "type": "string", "format": "uuid" },
+          "moduleId": { "type": "string", "format": "uuid" },
+          "start": { "type": "string", "format": "date-time" },
+          "end": { "type": "string", "format": "date-time" }
+        }
+      }
+    }
+  }
+}

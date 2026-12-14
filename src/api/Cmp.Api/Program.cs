@@ -8,6 +8,7 @@ using Cmp.Modules.Audit.Infrastructure;
 using Cmp.Modules.Authorization.Application;
 using Cmp.Modules.Authorization.Application.Handlers;
 using Cmp.Modules.Authorization.Infrastructure;
+using Cmp.Modules.BillingDocuments.Infrastructure;
 using Cmp.Modules.Companies.Application;
 using Cmp.Modules.Companies.Infrastructure;
 using Cmp.Modules.Documents.Infrastructure;
@@ -62,6 +63,8 @@ builder.Services.AddDbContext<ModulesDbContext>((sp, options) =>
     options.UseNpgsql(connectionString).AddInterceptors(sp.GetRequiredService<TenantSessionInterceptor>()));
 builder.Services.AddDbContext<SubscriptionsDbContext>((sp, options) =>
     options.UseNpgsql(connectionString).AddInterceptors(sp.GetRequiredService<TenantSessionInterceptor>()));
+builder.Services.AddDbContext<BillingDocumentsDbContext>((sp, options) =>
+    options.UseNpgsql(connectionString).AddInterceptors(sp.GetRequiredService<TenantSessionInterceptor>()));
 builder.Services.AddDbContext<LicensesDbContext>((sp, options) =>
     options.UseNpgsql(connectionString).AddInterceptors(sp.GetRequiredService<TenantSessionInterceptor>()));
 
@@ -76,6 +79,7 @@ builder.Services.AddScoped<DbContext>(sp => sp.GetRequiredService<DocumentsDbCon
 builder.Services.AddScoped<DbContext>(sp => sp.GetRequiredService<ProductsDbContext>());
 builder.Services.AddScoped<DbContext>(sp => sp.GetRequiredService<ModulesDbContext>());
 builder.Services.AddScoped<DbContext>(sp => sp.GetRequiredService<SubscriptionsDbContext>());
+builder.Services.AddScoped<DbContext>(sp => sp.GetRequiredService<BillingDocumentsDbContext>());
 builder.Services.AddScoped<DbContext>(sp => sp.GetRequiredService<LicensesDbContext>());
 
 builder.Services.AddCompaniesModule();
@@ -87,6 +91,7 @@ builder.Services.AddDocumentsModule();
 builder.Services.AddProductsModule();
 builder.Services.AddModulesModule();
 builder.Services.AddSubscriptionsModule();
+builder.Services.AddBillingDocumentsModule();
 builder.Services.AddLicensesModule();
 
 // ==== Puertos reales de Identity/Authorization respaldados por Subscriptions/Products ====
@@ -109,6 +114,7 @@ builder.Services.AddMediatR(cfg =>
     cfg.RegisterServicesFromAssemblyContaining<Cmp.Modules.Products.Application.RegisterProductCommandHandler>();
     cfg.RegisterServicesFromAssemblyContaining<Cmp.Modules.Modules.Application.RegisterProductModuleCommandHandler>();
     cfg.RegisterServicesFromAssemblyContaining<Cmp.Modules.Subscriptions.Application.RegisterSubscriptionCommandHandler>();
+    cfg.RegisterServicesFromAssemblyContaining<Cmp.Modules.BillingDocuments.Application.RegisterInvoiceCommandHandler>();
     cfg.RegisterServicesFromAssemblyContaining<Cmp.Modules.Licenses.Application.IssueLicenseCommandHandler>();
     cfg.RegisterServicesFromAssemblyContaining<LoggingBehavior<RegisterCompanyCommand, Guid>>();
     cfg.AddOpenBehavior(typeof(UnitOfWorkBehavior<,>));
@@ -214,6 +220,7 @@ app.MapProductsEndpoints();
 app.MapCapabilityReviewEndpoints();
 app.MapModulesEndpoints();
 app.MapSubscriptionsEndpoints();
+app.MapBillingDocumentsEndpoints();
 app.MapSubscriptionLifecycleEndpoints();
 app.MapLicensesEndpoints();
 

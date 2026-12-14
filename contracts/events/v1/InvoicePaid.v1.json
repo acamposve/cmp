@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cmp.example.com/schemas/events/v1/InvoicePaid.v1.json",
+  "title": "InvoicePaid payload v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["companyId", "invoiceId", "performedBy"],
+  "properties": {
+    "companyId": { "type": "string", "format": "uuid" },
+    "invoiceId": { "type": "string", "format": "uuid" },
+    "performedBy": { "type": "string", "format": "uuid" }
+  }
+}
