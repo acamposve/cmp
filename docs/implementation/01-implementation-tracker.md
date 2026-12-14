@@ -2,7 +2,7 @@
 
 **Base Normativa:** `constitution.md` v0.2.1 | Documentos de Arquitectura `01` al `17`  
 **Playbook:** `docs/implementation/00-implementation-playbook.md`  
-**Última actualización:** 07/12/2026
+**Última actualización:** 14/12/2026
 
 ---
 
@@ -12,10 +12,10 @@
 | :--- | :--- | :---: | :---: | :--- |
 | **Wave 0** | Cimientos, BuildingBlocks y Contratos Base | 6 | 6 | Completada |
 | **Wave 1** | Núcleo: Companies, Identity & Authorization | 6 | 6 | **Completada (100 %)** |
-| **Wave 2** | Transversales: Audit, Events & Documents | 6 | 5 | En progreso |
-| **Wave 3** | Comercial: Products, Subscriptions, Billing & Integrations | 8 | 0 | Pendiente |
+| **Wave 2** | Transversales: Audit, Events & Documents | 6 | 6 | Completada |
+| **Wave 3** | Comercial: Products, Subscriptions, Billing & Integrations | 8 | 4 | En progreso |
 | **Wave 4** | Cumplimiento, Operación, Frontend & Staging | 8 | 0 | Pendiente |
-| **TOTAL** | **Proyecto CMP v1.0** | **34** | **17** | **50 %** |
+| **TOTAL** | **Proyecto CMP v1.0** | **34** | **22** | **65 %** |
 
 ---
 
@@ -56,7 +56,7 @@
 | ID | Tarea | Spec Ref. | Criterio de Terminación (DoD) | Estado |
 | :--- | :--- | :--- | :--- | :---: |
 | **W2-T1** | **Módulo `Audit` (Hash Chaining, Particiones y Sanitizador)** | Doc 02 §3.8, Doc 11 §2-4 | `AuditEntry`, `AuditChain` (génesis + SHA-256 canónico), particionamiento mensual `PARTITION BY RANGE (occurred_at)`, `pg_advisory_xact_lock`, triggers anti-mutación, `AuditPayloadSanitizer` *fail-closed*, `IAuditRecorder`. | [x] |
-| **W2-T2** | **Verificación de Cadena, Retención y Endpoints `Audit`** | Doc 11 §4.3, §5-6 | `AuditChainVerificationJob`, `AuditPartitionManager` (`DETACH PARTITION` + checkpoints), script `verify-audit-chain.ps1`, auto-auditoría de consultas/exportaciones y pruebas `U1–U12`, `I1–I20`. | [ ] |
+| **W2-T2** | **Verificación de Cadena, Retención y Endpoints `Audit`** | Doc 11 §4.3, §5-6 | `AuditChainVerificationJob`, `AuditPartitionManager` (`DETACH PARTITION` + checkpoints), script `verify-audit-chain.ps1`, auto-auditoría de consultas/exportaciones y pruebas `U1–U12`, `I1–I20`. | [x] |
 | **W2-T3** | **Módulo `Events` (Transactional Outbox y Worker Poller)** | Doc 02 §3.7, Doc 10 §2-4 | `IOutboxWriter`, `OutboxPoller` con `FOR UPDATE SKIP LOCKED` y orden prioritario `HighPriorityRevocation`, `OutboxRecoverySweeper`, abstracción `IEventPublisher`/`IEventBus` y 11 JSON Schemas v1. | [x] |
 | **W2-T4** | **Webhooks HMAC-SHA256, Push Revocation y Dead Letter** | Doc 10 §5-7 | `WebhookDispatcher` con *fan-out* multi-endpoint, firma HMAC con anti-replay ±5 min, backoff exponencial con jitter, clasificación errores transitorios vs. permanentes, Dead Letter y pruebas `U1–U15`, `I1–I20`. | [x] |
 | **W2-T5** | **Módulo `Documents` (`IDocumentStorage` y Pipeline PDF)** | Doc 02 §3.9, Doc 12 §2-3 | `DocumentMetadata` (cero `BYTEA`), `MinIoDocumentStorage` / `S3DocumentStorage`, `StorageKey` aislado por tenant, `PdfValidationPipeline` en streaming (≤ 10 MB, firma `%PDF-`, `%%EOF`, bloqueo `/JS`/`/OpenAction`, SHA-256). | [x] |
@@ -72,7 +72,7 @@
 | :--- | :--- | :--- | :--- | :---: |
 | **W3-T1** | **Módulos `Products` y `Modules` (Catálogo y Retiro)** | Doc 02 §3.3, Doc 06 §2-5 | Agregados `Product` y `Module` (UUID v7, sin versiones técnicas ni infraestructura), retiro comercial irreversible respetando derechos adquiridos, flujo de aprobación de capacidades por `CMP Admin Full`, `IProductsApi`, `IModulesApi`, pruebas `U1–U10`, `I1–I15`. | [x] |
 | **W3-T2** | **Módulos `Subscriptions` y `Licenses` (Ciclo de Vida, Signed License Leases 72 h y Push Revocation)** | Doc 02 §3.4/§3.6, Doc 07 §§2-6, constitution §§8-11 | Agregados `Subscription` (cupo, módulos y capacidades contratadas; el vencimiento del período jamás suspende — solo mora confirmada o cancelación explícita) y `License` (Push Revocation con `HighPriorityRevocation` en Outbox), `Signed License Lease` ES256 de 72 h verificable en JWKS, `ISubscriptionsApi`/`ILicensesApi` con adaptadores reales de cupo y techo de plan, RLS por `company_id`, pruebas `U1–U14` (30+30 unitarias) e integración. | [x] |
-| **W3-T3** | **Módulo `Licenses` y *Signed License Leases* (72h)** | Doc 02 §3.6, Doc 07 §2, §5-6 | Agregado `License`, job diario de renovaciones anticipadas (15 días) y períodos de gracia, emisión y firma JWS ES256 de `SignedLicenseLease` (72 h) con $\min(\text{lease.expires\_at}, \text{license.coverage\_end\_at})$, pruebas `U1–U12`, `I1–I17`. | [ ] |
+| **W3-T3** | **Módulo `Licenses` y *Signed License Leases* (72h)** | Doc 02 §3.6, Doc 07 §2, §5-6 | Agregado `License`, job diario de renovaciones anticipadas (15 días) y períodos de gracia, emisión y firma JWS ES256 de `SignedLicenseLease` (72 h) con $\min(\text{lease.expires\_at}, \text{license.coverage\_end\_at})$, pruebas `U1–U12`, `I1–I17`. | [x] |
 | **W3-T4** | **Módulo `BillingDocuments` (Facturas Externas y Cobertura)** | Doc 02 §3.5, Doc 08 §2-4 | Agregados `Invoice` (cero importes), `InvoiceItem` (períodos `[start, end)`), `InvoiceReplacement`, inmutabilidad, anulación de `Paid` exclusiva de `CMP Admin Full` + step-up MFA, `CoverageGapDetector` (solo facturas `Paid` sustentan cobertura). | [x] |
 | **W3-T5** | **Motor de Estado Comercial y Política de Mora** | Doc 08 §5-7 | `CommercialStatusEngine` (`En mora > Pendiente > Al día > Sin actividad`), umbral 1 vs. 2+ facturas vencidas, eventos `CompanyDelinquencyThresholdExceeded` / `Regularized`, reactivación automática sin extensión gratuita y pruebas `U1–U18`, `I1–I16`. | [ ] |
 | **W3-T6** | **Módulo `Integrations` (Credenciales M2M y Rotación)** | Doc 02 §3.9ter, Doc 09 §2-4 | `M2mCredential` con `ClientId` estable y coexistencia de hasta 2 secretos activos (`SecretHash` + `RotatedSecretHash` HMAC-SHA256 con pepper), `CredentialRotationSweeper`, validación dual (Modo 3) y `CapabilityEnforcementMiddleware`. | [ ] |

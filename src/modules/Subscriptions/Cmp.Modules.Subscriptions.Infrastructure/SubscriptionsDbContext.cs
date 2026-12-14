@@ -41,6 +41,7 @@ public sealed class SubscriptionsDbContext(DbContextOptions<SubscriptionsDbConte
                 .HasConversion(new EnumToStringConverter<SubscriptionStatus>());
             entity.Property(s => s.GracePeriodEndsAt).HasColumnName("grace_period_ends_at");
             entity.Property(s => s.CancelledAt).HasColumnName("cancelled_at");
+            entity.Property(s => s.RenewalRequestedForPeriodEnd).HasColumnName("renewal_requested_for_period_end");
             entity.Property(s => s.CreatedAt).HasColumnName("created_at");
 
             // Módulos y capacidades contratadas como listas JSON (Doc 02 §3.4).

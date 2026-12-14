@@ -1,7 +1,7 @@
 # CMP — Estado del Proyecto (Auditoría SDD)
 
 **Base normativa:** `constitution.md` v0.2.1 · **Metodología:** Specification-Driven Development (`constitution.md` §21.4, §26)
-**Fecha de auditoría:** 14/12/2026 · **Rama:** `feat/W3-T4-billing-documents` (base `main` en `2a3d693`, PR #13 de W3-T3 pendiente de merge)
+**Fecha de auditoría:** 14/12/2026 · **Rama:** `feat/W3-T4-billing-documents` (PR #13 integrado en `main`)
 **Complemento de:** `docs/implementation/01-implementation-tracker.md` (tracker operativo por tareas)
 
 ---
@@ -16,7 +16,7 @@
 | Pruebas automatizadas (≥ 80 % Dominio/Aplicación) y CI/CD (§20–22) | 15 % | 70 % | 10,5 % |
 | **TOTAL PONDERADO** | **100 %** | — | **≈ 63 %** |
 
-> Nota: el tracker operativo (`docs/implementation/01-implementation-tracker.md`) reporta 53 % (18/34 tareas). Esta auditoría usa una ponderación por dimensiones que valora el diseño aprobado (16/17 documentos de arquitectura aprobados) por encima del conteo lineal de tareas, por lo que el resultado difiere.
+> Nota: el tracker operativo (`docs/implementation/01-implementation-tracker.md`) reporta 65 % (22/34 tareas). Esta auditoría usa una ponderación por dimensiones que valora el diseño aprobado (16/17 documentos de arquitectura aprobados) por encima del conteo lineal de tareas, por lo que el resultado difiere.
 
 ---
 
@@ -85,14 +85,14 @@
 | :--- | :--- | :---: | :---: | :---: |
 | Companies | `src/modules/Companies/` | 37 | ✅ | ✅ |
 | Identity | `src/modules/Identity/` | 91 | ✅ | ✅ |
-| Authorization | `src/modules/Authorization/` | 48 | ✅ | ✅ |
-| Audit | `src/modules/Audit/` | 11 | ✅ | ✅ |
+| Authorization | `src/modules/Authorization/` | 54 | ✅ | ✅ |
+| Audit | `src/modules/Audit/` | 17 | ✅ | ✅ |
 | Events (Outbox + Webhooks) | `src/modules/Events/` | 45 | ✅ | n/a |
-| Documents (S3/MinIO + PDF) | `src/modules/Documents/` | 36 | ✅ | ✅ |
+| Documents (S3/MinIO + PDF) | `src/modules/Documents/` | 41 | ✅ | ✅ |
 | Products | `src/modules/Products/` | 35 | ✅ | ✅ |
 | Modules | `src/modules/Modules/` | 22 | ✅ | ✅ |
-| Subscriptions | `src/modules/Subscriptions/` | 30 | ✅ | ✅ |
-| Licenses (leases 72 h) | `src/modules/Licenses/` | 35 | ✅ | ✅ |
+| Subscriptions | `src/modules/Subscriptions/` | 40 | ✅ | ✅ |
+| Licenses (leases 72 h) | `src/modules/Licenses/` | 38 | ✅ | ✅ |
 | BillingDocuments (facturas externas) | `src/modules/BillingDocuments/` | 45 | ✅ | ✅ |
 
 ### 4.2. Módulos pendientes (solo scaffolding `Placeholder.cs`)
@@ -111,12 +111,12 @@
 | :--- | :--- | :--- |
 | BuildingBlocks (RLS interceptor, OTel, mediador) | ✅ | `src/buildingblocks/` |
 | API host (composición, JWT ES256, JWKS, RFC 9457) | ✅ | `src/api/Cmp.Api/Program.cs` |
-| Worker host | ⚠️ Stub — `OutboxDispatcherJob` existe en `Cmp.Modules.Events.Application` pero **no está registrado como hosted service en `Cmp.Worker`** | `src/worker/Cmp.Worker/Program.cs` |
+| Worker host | ✅ Jobs hospedados para auditoría, Outbox, ciclo de vida de suscripciones/licencias y entregas de webhook | `src/worker/Cmp.Worker/Program.cs` |
 | Frontend | ⚠️ ~5 % — solo `shared/` (formatters DD/MM/YYYY y 1.234,56, cliente OpenAPI generado); `app/`, `app-company/`, `app-platform/` vacíos | `src/frontend/src/` |
-| Contratos OpenAPI | ⚠️ ~70 rutas documentadas (Waves 1–3); faltan endpoints de BillingDocuments, Privacy, SecurityIncidents, Administration | `contracts/openapi/v1/cmp-api.v1.yaml` |
+| Contratos OpenAPI | ⚠️ ~70 rutas documentadas (Waves 1–3); faltan endpoints de Privacy, SecurityIncidents, Administration | `contracts/openapi/v1/cmp-api.v1.yaml` |
 | Entornos Staging/Production | ⚠️ Directorios vacíos (`deploy/staging/`, `deploy/production/`); CD solo despliega Development | `.github/workflows/cd-deploy.yml` |
 
-**Avance implementación: 40 %** (10/16 módulos con implementación real; worker sin jobs hospedados; frontend sin vistas).
+**Avance implementación: 40 %** (11/16 módulos con implementación real; frontend sin vistas).
 
 ### 4.4. Verificación de exclusiones §2.2
 
@@ -128,7 +128,7 @@
 
 | Ítem | Estado | Evidencia |
 | :--- | :--- | :--- |
-| Pruebas unitarias | ✅ 589 pruebas en 14 proyectos de módulos + BuildingBlocks (BillingDocuments: 45 tras W3-T4); 5 proyectos de pruebas aún vacíos (Integrations, Notifications, Privacy, SecurityIncidents, Administration) | `tests/modules/` |
+| Pruebas no integración | ✅ 608 pruebas en 14 proyectos (módulos, BuildingBlocks, arquitectura y contratos); 5 proyectos de módulos aún sin pruebas (Integrations, Notifications, Privacy, SecurityIncidents, Administration) | `tests/` |
 | Pruebas de integración (Testcontainers PG + MinIO) | ✅ 11 suites | `tests/integration/Cmp.IntegrationTests/` |
 | Pruebas de arquitectura (NetArchTest) | ✅ | `tests/architecture/Cmp.ArchitectureTests` |
 | Pruebas de contratos | ✅ | `tests/contracts/Cmp.ContractTests` |
@@ -146,7 +146,13 @@
 
 **Criterio de inicio (§26):** *no comenzar a desarrollar un módulo hasta que su especificación, contratos, reglas de negocio, criterios de aceptación y pruebas hayan sido revisados y aprobados.* Todos los módulos con código pendiente (Waves 2–3) tienen especificación aprobada (Docs 08–11), por lo que la implementación puede continuar.
 
-### Tarea siguiente: **W3-T5 — Motor de Estado Comercial y Política de Mora** (la primera tarea no completada del tracker)
+**W3-T3 completada (2026-12-14, PR #13 integrado en `main`):**
+- ✅ `AnniversaryCalculator` (Doc 07 §3.3): próximo vencimiento por aniversario en la Zona Horaria Comercial Oficial (`America/Montevideo`), persistido en UTC; día 31 en meses cortos vence el último día.
+- ✅ `SubscriptionLifecycleJob` (Doc 07 §3.2): ciclo diario con renovación anticipada idempotente (15 días, evento `SubscriptionRenewalRequested` para W3-T4), transición a gracia configurable (§8.1) y corte por expiración sin extensión gratuita (§8.3) con `SubscriptionExpired` de alta prioridad en el Outbox.
+- ✅ `LicenseExpirationJob`: expira licencias Active/Suspended de suscripciones expiradas y encola `LicenseSuspended` (Push Revocation, §11.8), auditado.
+- ✅ `OutboxDispatcherJob` hospedado en `Cmp.Worker` (`OutboxDispatcherService`, constitution §11.5, ADR-0004).
+- ✅ Pruebas: 40 unitarias de Subscriptions (incl. aniversarios 31/abril, 31/feb, bisiesto), 38 de Licenses; 3 de integración I2/I4/I5/I8 sobre PostgreSQL real con verificación de Outbox.
+- ✅ Cobertura: `Licenses.Domain` **90,7 %**, `Licenses.Application` **88,9 %** (≥ 80 %, §22.2); agregado Domain/Application **87,8 %**.
 
 **W3-T4 completada (2026-12-14, rama `feat/W3-T4-billing-documents`):**
 - ✅ Agregado `Invoice` (Doc 08 §2.1, constitution §9.1): registro de facturas externas con cero datos monetarios (I-1, ADR-0007), ítems `InvoiceItem` con cobertura `[start, end)` por suscripción/módulo, inmutabilidad (I-2) y anulación idempotente con motivo (I-7).
@@ -156,7 +162,9 @@
 - ✅ Migración `cmp_billing` con RLS estricta por `company_id` en las 3 tablas, unicidad de referencias externas vigentes (I-7) y auditoría (§14).
 - ✅ Endpoints `/api/v1/billing-documents*` (RFC 9457, español §23.1) contratados en `cmp-api.v1.yaml`; eventos `InvoiceRegistered`, `InvoicePaid`, `InvoiceVoided` en `contracts/events/v1/`.
 - ✅ Pruebas: 45 unitarias (dominio, detector de huecos, handlers, consumidor) + 4 de integración (RLS cross-tenant, unicidad, Outbox) sobre PostgreSQL real.
-- ✅ Cobertura: `BillingDocuments.Domain` **88 %**, `BillingDocuments.Application` **90,8 %** (≥ 80 %, §22.2); agregado **89,9 %**. Gate de CI actualizado con los nuevos ensamblados.
+- ✅ Cobertura: `BillingDocuments.Domain` **88 %**, `BillingDocuments.Application` **90,8 %** (≥ 80 %, §22.2); agregado **89,9 %**.
+
+### Tarea siguiente: **W3-T5 — Motor de Estado Comercial y Política de Mora** (la primera tarea no completada del tracker)
 
 **Tareas siguientes en cola:** W3-T5 (motor de mora — consumirá `InvoiceVoidedCoverageGap` y estados de factura), W3-T6 (Integrations M2M), W3-T7 (Sync Digest — endpoint ya contratado), W3-T8 (contratos completos), y la **aprobación del Doc 17** (única especificación §26 no aprobada).
 
@@ -165,8 +173,8 @@
 ## 7. Defectos y Riesgos Detectados
 
 1. **~~Gate de cobertura insuficiente (§22.2)~~ RESUELTO (W2-T2):** el gate ahora usa `-assemblyfilters` (sintaxis ReportGenerator 5.x) sobre todos los ensamblados `Domain/Application` implementados y falla si el agregado < 80 % (medición local: 87,7 %). Los 6 módulos placeholder permanecen excluidos hasta su implementación.
-2. **~~Worker sin jobs hospedados~~ RESUELTO (W2-T2 + W3-T3):** `AuditChainVerificationJob` (W2-T2) y `OutboxDispatcherJob` (W3-T3, `OutboxDispatcherService` cada 10 s) están hospedados en `src/worker/Cmp.Worker/Program.cs`, junto con el ciclo de vida diario de suscripciones/licencias (Doc 07 §3).
-3. **~~Tracker desactualizado~~ RESUELTO (W2-T2 + W3-T3):** W2-T2 y W3-T3 marcadas `[x]` con entregables completos.
+2. **~~Worker sin jobs hospedados~~ RESUELTO (W2-T2 + W3-T3 + W3-T4):** `AuditChainVerificationJob`, `OutboxDispatcherJob`, el ciclo de vida de suscripciones/licencias y la entrega de webhooks están hospedados en `src/worker/Cmp.Worker/Program.cs`.
+3. **~~Tracker desactualizado~~ RESUELTO (W2-T2 + W3-T3 + W3-T4):** W2-T2, W3-T3 y W3-T4 están marcadas `[x]` con sus entregables completos.
 4. **Doc 17 sin aprobar:** único documento §26 en estado "Propuesta"; debe aprobarse antes del cierre de la fase de diseño (§26).
-5. **~~Cambios sin commitear~~ RESUELTO:** los 7 archivos fueron verificados (544 unitarias + 121 de integración en verde) y commiteados en `feat/W3-T2-subscriptions-and-signed-leases` (commit `6637561`); W2-T2 y W3-T3 continúan en ramas propias.
+5. **~~Cambios sin commitear~~ RESUELTO:** los cambios de W2-T2 y W3-T3 están integrados en `main`; W3-T4 está implementada en la rama actual.
 6. **Cobertura por ensamblado desigual (deuda técnica):** el gate es agregado (87,8 %); `Modules.Domain` (74,8 %), `BuildingBlocks.Application` (75,3 %) y `Events.Domain` (79,7 %) están por debajo de 80 % individualmente. `Licenses.Domain` quedó en 90,7 % tras W3-T3. Deuda a cerrar en las waves correspondientes.

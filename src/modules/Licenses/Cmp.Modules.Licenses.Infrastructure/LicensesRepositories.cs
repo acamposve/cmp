@@ -31,6 +31,13 @@ public sealed class LicenseRepository(LicensesDbContext dbContext) : ILicenseRep
             .OrderBy(l => l.IssuedAt)
             .ToListAsync(ct);
 
+    public async Task<IReadOnlyList<License>> ListExpirableBySubscriptionAsync(
+        Guid subscriptionId, CancellationToken ct = default)
+        => await dbContext.Licenses
+            .Where(l => l.SubscriptionId == subscriptionId
+                && (l.Status == LicenseStatus.Active || l.Status == LicenseStatus.Suspended))
+            .ToListAsync(ct);
+
     public async Task<bool> ExistsActiveByCompanyAndProductAsync(
         Guid companyId, Guid productId, CancellationToken ct = default)
         => await dbContext.Licenses.AnyAsync(l =>

@@ -25,6 +25,9 @@ public static class LicensesModuleExtensions
         services.AddScoped<ICommandHandler<RevokeLicenseCommand>, RevokeLicenseCommandHandler>();
         services.AddScoped<ICommandHandler<IssueSignedLeaseCommand, SignedLicenseLeaseDto>, IssueSignedLeaseCommandHandler>();
 
+        // ==== Jobs de ciclo de vida (Doc 07 §3.2 paso 3) ====
+        services.AddScoped<LicenseExpirationJob>();
+
         // ==== Handlers de consultas ====
         services.AddScoped<IQueryHandler<GetLicenseByIdQuery, LicenseResponse?>, GetLicenseByIdQueryHandler>();
         services.AddScoped<IQueryHandler<ListLicensesQuery, IReadOnlyList<LicenseResponse>>, ListLicensesQueryHandler>();

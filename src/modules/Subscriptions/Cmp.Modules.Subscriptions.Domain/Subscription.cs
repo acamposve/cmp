@@ -31,6 +31,13 @@ public sealed class Subscription : AggregateRoot<SubscriptionId>, ITenantEntity
     public DateTimeOffset? CancelledAt { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
 
+    /// <summary>
+    /// Clave de idempotencia del paso 1 del job diario (Doc 07 §3.1: job_date +
+    /// subscription_id): fin de período para el que ya se solicitó la renovación
+    /// anticipada. Evita duplicar el evento de renovación ante re-ejecuciones.
+    /// </summary>
+    public DateTimeOffset? RenewalRequestedForPeriodEnd { get; private set; }
+
     /// <summary>Implementación de ITenantEntity: permite a CmpDbContextBase asignar
     /// el CompanyId del contexto en entidades nuevas sin exponer un setter público.</summary>
     Guid ITenantEntity.CompanyId
@@ -212,6 +219,57 @@ public sealed class Subscription : AggregateRoot<SubscriptionId>, ITenantEntity
         CancelledAt = now;
         AddDomainEvent(new SubscriptionCancelledDomainEvent(
             Guid.CreateVersion7(), now, CompanyId, Id.Value, reason.Trim()));
+    }
+
+    /// <summary>
+    /// Registra la solicitud de renovación anticipada (Doc 07 §3.2 paso 1,
+    /// constitution §8.3): marca la clave de idempotencia y emite
+    /// <see cref="SubscriptionRenewalRequestedDomainEvent"/> para que
+    /// BillingDocuments genere la factura de renovación (W3-T4). No extiende la
+    /// cobertura: eso ocurre solo con la confirmación de pago (paso 4).
+    /// </summary>
+    public void RequestRenewal(DateTimeOffset now)
+    {
+        if (Status is SubscriptionStatus.Cancelled or SubscriptionStatus.Expired)
+        {
+            throw new InvalidOperationException(
+                $"No se solicita renovación de una suscripción {Status} (Doc 07 §3.2 paso 1).");
+        }
+
+        if (RenewalRequestedForPeriodEnd == CurrentPeriodEnd)
+        {
+            return; // Idempotente: la renovación de este período ya fue solicitada.
+        }
+
+        RenewalRequestedForPeriodEnd = CurrentPeriodEnd;
+        AddDomainEvent(new SubscriptionRenewalRequestedDomainEvent(
+            Guid.CreateVersion7(), now, CompanyId, Id.Value, ProductId, CurrentPeriodEnd));
+    }
+
+    /// <summary>
+    /// Corte por expiración (Doc 07 §3.2 paso 3, constitution §8.3): la gracia
+    /// venció sin pago confirmado. La suscripción pasa a <c>Expired</c> SIN
+    /// extender la cobertura (jamás se otorga tiempo no pagado, §8.3). Solo
+    /// procede desde Active/GracePeriod/Suspended con la cobertura vencida.
+    /// </summary>
+    public void Expire(DateTimeOffset now)
+    {
+        if (Status is SubscriptionStatus.Expired or SubscriptionStatus.Cancelled)
+        {
+            throw new InvalidOperationException(
+                $"Solo una suscripción vigente puede expirar. Estado actual: {Status}.");
+        }
+
+        if (CurrentPeriodEnd > now)
+        {
+            throw new InvalidOperationException(
+                "No puede expirar una suscripción con cobertura pagada vigente (constitution §8.3: sin extensión ni recorte de períodos pagados).");
+        }
+
+        Status = SubscriptionStatus.Expired;
+        GracePeriodEndsAt = null;
+        AddDomainEvent(new SubscriptionExpiredDomainEvent(
+            Guid.CreateVersion7(), now, CompanyId, Id.Value, CurrentPeriodEnd));
     }
 
     /// <summary>
