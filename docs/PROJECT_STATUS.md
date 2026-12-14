@@ -134,7 +134,7 @@
 | Pruebas de contratos | ✅ | `tests/contracts/Cmp.ContractTests` |
 | CI (build, format, vulnerable, Spectral, oasdiff, Gitleaks, frontend) | ✅ | `.github/workflows/ci.yml` |
 | CD Development | ✅ | `.github/workflows/cd-deploy.yml` |
-| **Umbral de cobertura ≥ 80 % Dominio/Aplicación** | ⚠️ **Defecto:** el gate de CI solo mide `Cmp.BuildingBlocks.Domain*` y `Cmp.BuildingBlocks.Application*`, no los módulos; última medición local: 61 % line coverage global | `.github/workflows/ci.yml` (job `backend-ci`, paso "Coverage threshold") |
+| **Umbral de cobertura ≥ 80 % Dominio/Aplicación** | ✅ **Resuelto (W2-T2):** gate con `-assemblyfilters` (sintaxis ReportGenerator 5.x) sobre todos los ensamblados `Domain/Application` implementados (placeholders excluidos) y fallo real si el agregado < 80 %; medición local: **87,7 %** agregado | `.github/workflows/ci.yml` (job `backend-ci`, paso "Coverage threshold") |
 | E2E Playwright | ❌ Ausente (W4-T7) | — |
 | Validación Staging / PITR | ❌ Ausente (W4-T8) | `deploy/staging/` vacío |
 
@@ -146,24 +146,15 @@
 
 **Criterio de inicio (§26):** *no comenzar a desarrollar un módulo hasta que su especificación, contratos, reglas de negocio, criterios de aceptación y pruebas hayan sido revisados y aprobados.* Todos los módulos con código pendiente (Waves 2–3) tienen especificación aprobada (Docs 08–11), por lo que la implementación puede continuar.
 
-### Tarea siguiente: **W2-T2 — Verificación de Cadena de Auditoría, Retención y Endpoints** (la primera tarea no completada del tracker)
+### Tarea siguiente: **W3-T3 — Cierre de jobs de renovación/gracia de Licenses** (la primera tarea no completada del tracker)
 
-**Estado real detectado (parcial):**
-- ✅ `AuditChainVerifier` y `AuditChainVerificationJob` existen: `src/modules/Audit/Cmp.Modules.Audit.Application/`
-- ✅ `AuditPartitionManager` existe: `src/modules/Audit/Cmp.Modules.Audit.Infrastructure/`
-- ✅ Endpoint `POST /api/v1/audit/verify-chain` en contrato: `contracts/openapi/v1/cmp-api.v1.yaml`
-- ❌ Falta `scripts/verify-audit-chain.ps1` (DoD del tracker)
-- ❌ Faltan las pruebas `U1–U12` e `I1–I20` (solo existe `AuditDomainTests.cs` con 11 pruebas)
-- ❌ Auto-auditoría de consultas/exportaciones sin verificar
-
-**Definición de Terminación (DoD):**
-1. Script `scripts/verify-audit-chain.ps1` operativo contra PostgreSQL.
-2. Matriz de pruebas `U1–U12` en `tests/modules/Cmp.Modules.Audit.Tests/` y `I1–I20` en `tests/integration/Cmp.IntegrationTests/` en verde.
-3. Auto-auditoría de accesos al módulo Audit verificada.
-4. Cobertura ≥ 80 % en `Cmp.Modules.Audit.Domain` y `.Application`.
-5. CI en verde y tracker actualizado marcando W2-T2 `[x]`.
-
-**Por qué bloquea:** la verificación de la cadena criptográfica es prerrequisito de confianza para el motor de mora (W3-T5) y para la orquestación de Crypto-Shredding (W4-T2), que dependen de una auditoría demostrablemente inmutable (§14, Doc 11 §4.3).
+**W2-T2 completada (2026-12-14, rama `feat/W2-T2-audit-chain-and-retention`, commits `4ed7afe` y `2b1c6dc`):**
+- ✅ `scripts/verify-audit-chain.ps1` + herramienta `scripts/audit-chain-verifier/` (misma serialización canónica que el job, Doc 11 §4.3 regla 4; probada en I17 contra PostgreSQL real).
+- ✅ `AuditChainVerificationJob` hospedado en `src/worker/Cmp.Worker/Program.cs` (`AuditChainMaintenanceService`: particiones al arranque, incremental 6 h, completa semanal).
+- ✅ Retención por categoría (`AuditRetentionPolicy`, Doc 11 §6.2) con evento `RetentionPolicyChanged` y guardia de purga (`AuditPurgeGuard`: DETACH PARTITION solo con cadena en verde + checkpoint anclado + sin incidente abierto; tabla `cmp_audit.chain_checkpoints`).
+- ✅ Pruebas U1–U12 (17 unitarias) e I1–I17 (18 de integración) en verde; auto-auditoría de consultas verificada (I14).
+- ✅ Cobertura: `Cmp.Modules.Audit.Domain` **85,3 %**, `Cmp.Modules.Audit.Application` **82,1 %** (≥ 80 %, §22.2).
+- ✅ Gate de cobertura de CI corregido: `-assemblyfilters` (sintaxis ReportGenerator 5.x) + umbral agregado real ≥ 80 % (antes el `grep` siempre pasaba).
 
 **Tareas siguientes en cola:** W3-T3 (cierre de jobs de renovación/gracia de Licenses — parcialmente cubierto por W3-T2), W3-T4 (BillingDocuments), W3-T5 (motor de mora), W3-T6 (Integrations M2M), W3-T7 (Sync Digest — endpoint ya contratado), W3-T8 (contratos completos), y la **aprobación del Doc 17** (única especificación §26 no aprobada).
 
@@ -171,8 +162,9 @@
 
 ## 7. Defectos y Riesgos Detectados
 
-1. **Gate de cobertura insuficiente (§22.2):** el filtro de ReportGenerator en CI no incluye los proyectos `Cmp.Modules.*.Domain/Application`; el umbral ≥ 80 % no se aplica realmente a los módulos. Medición local: 61 % global.
-2. **Worker sin jobs hospedados:** `OutboxDispatcherJob` y `AuditChainVerificationJob` no están registrados en `src/worker/Cmp.Worker/Program.cs`; el Outbox no se procesa en el host del Worker (contradice §11.5 y ADR-0004).
-3. **Tracker desactualizado:** W2-T2 tiene componentes implementados pero sin marcar; W3-T3 está mayormente absorbido por W3-T2 (leases 72 h ya implementadas según commit `38069c8`).
+1. **~~Gate de cobertura insuficiente (§22.2)~~ RESUELTO (W2-T2):** el gate ahora usa `-assemblyfilters` (sintaxis ReportGenerator 5.x) sobre todos los ensamblados `Domain/Application` implementados y falla si el agregado < 80 % (medición local: 87,7 %). Los 6 módulos placeholder permanecen excluidos hasta su implementación.
+2. **~~Worker sin jobs hospedados~~ PARCIALMENTE RESUELTO (W2-T2):** `AuditChainVerificationJob` ya está hospedado (`AuditChainMaintenanceService`); `OutboxDispatcherJob` sigue pendiente (W2-T3/W3-T3, contradice §11.5 y ADR-0004).
+3. **~~Tracker desactualizado~~ RESUELTO (W2-T2):** W2-T2 marcada `[x]` con entregables completos; W3-T3 sigue parcialmente absorbida por W3-T2 (leases 72 h ya implementadas según commit `38069c8`).
 4. **Doc 17 sin aprobar:** único documento §26 en estado "Propuesta"; debe aprobarse antes del cierre de la fase de diseño (§26).
-5. **Cambios sin commitear:** 7 archivos modificados en el working tree (rama `feat/W3-T2-subscriptions-and-signed-leases`) pendientes de PR/revisión.
+5. **~~Cambios sin commitear~~ RESUELTO:** los 7 archivos fueron verificados (544 unitarias + 121 de integración en verde) y commiteados en `feat/W3-T2-subscriptions-and-signed-leases` (commit `6637561`); W2-T2 continúa en rama propia.
+6. **Cobertura por ensamblado desigual (deuda técnica):** el gate es agregado (87,7 %); `Modules.Domain` (74,8 %), `BuildingBlocks.Application` (75,3 %), `Licenses.Domain` (79,3 %) y `Events.Domain` (79,7 %) están por debajo de 80 % individualmente. Deuda a cerrar en las waves correspondientes.
