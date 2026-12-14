@@ -1,7 +1,9 @@
 # CMP — Estado del Proyecto (Auditoría SDD)
 
+# CMP — Estado del Proyecto (Auditoría SDD)
+
 **Base normativa:** `constitution.md` v0.2.1 · **Metodología:** Specification-Driven Development (`constitution.md` §21.4, §26)
-**Fecha de auditoría:** 14/12/2026 · **Rama:** `feat/W3-T2-subscriptions-and-signed-leases` (commit `38069c8`)
+**Fecha de auditoría:** 14/12/2026 · **Rama:** `feat/W3-T3-licenses-renewal-and-grace-jobs` (commit `8fce2f3`, base `0d6bb2a` de `feat/W2-T2-audit-chain-and-retention`)
 **Complemento de:** `docs/implementation/01-implementation-tracker.md` (tracker operativo por tareas)
 
 ---
@@ -12,11 +14,11 @@
 | :--- | :---: | :---: | :---: |
 | Decisiones pendientes §25 resueltas (ADRs + especificaciones) | 20 % | 55 % | 11,0 % |
 | Especificaciones, contratos y criterios de aceptación (§26, pasos 1–17) | 30 % | 90 % | 27,0 % |
-| Implementación backend, worker, DB/RLS y frontend (§3, §3.4) | 35 % | 40 % | 14,0 % |
-| Pruebas automatizadas (≥ 80 % Dominio/Aplicación) y CI/CD (§20–22) | 15 % | 60 % | 9,0 % |
-| **TOTAL PONDERADO** | **100 %** | — | **≈ 61 %** |
+| Implementación backend, worker, DB/RLS y frontend (§3, §3.4) | 35 % | 43 % | 15,1 % |
+| Pruebas automatizadas (≥ 80 % Dominio/Aplicación) y CI/CD (§20–22) | 15 % | 70 % | 10,5 % |
+| **TOTAL PONDERADO** | **100 %** | — | **≈ 63 %** |
 
-> Nota: el tracker operativo (`docs/implementation/01-implementation-tracker.md`) reporta 50 % (17/34 tareas). Esta auditoría usa una ponderación por dimensiones que valora el diseño aprobado (16/17 documentos de arquitectura aprobados) por encima del conteo lineal de tareas, por lo que el resultado difiere.
+> Nota: el tracker operativo (`docs/implementation/01-implementation-tracker.md`) reporta 53 % (18/34 tareas). Esta auditoría usa una ponderación por dimensiones que valora el diseño aprobado (16/17 documentos de arquitectura aprobados) por encima del conteo lineal de tareas, por lo que el resultado difiere.
 
 ---
 
@@ -146,25 +148,25 @@
 
 **Criterio de inicio (§26):** *no comenzar a desarrollar un módulo hasta que su especificación, contratos, reglas de negocio, criterios de aceptación y pruebas hayan sido revisados y aprobados.* Todos los módulos con código pendiente (Waves 2–3) tienen especificación aprobada (Docs 08–11), por lo que la implementación puede continuar.
 
-### Tarea siguiente: **W3-T3 — Cierre de jobs de renovación/gracia de Licenses** (la primera tarea no completada del tracker)
+### Tarea siguiente: **W3-T4 — Módulo `BillingDocuments` (Facturas Externas y Cobertura)** (la primera tarea no completada del tracker)
 
-**W2-T2 completada (2026-12-14, rama `feat/W2-T2-audit-chain-and-retention`, commits `4ed7afe` y `2b1c6dc`):**
-- ✅ `scripts/verify-audit-chain.ps1` + herramienta `scripts/audit-chain-verifier/` (misma serialización canónica que el job, Doc 11 §4.3 regla 4; probada en I17 contra PostgreSQL real).
-- ✅ `AuditChainVerificationJob` hospedado en `src/worker/Cmp.Worker/Program.cs` (`AuditChainMaintenanceService`: particiones al arranque, incremental 6 h, completa semanal).
-- ✅ Retención por categoría (`AuditRetentionPolicy`, Doc 11 §6.2) con evento `RetentionPolicyChanged` y guardia de purga (`AuditPurgeGuard`: DETACH PARTITION solo con cadena en verde + checkpoint anclado + sin incidente abierto; tabla `cmp_audit.chain_checkpoints`).
-- ✅ Pruebas U1–U12 (17 unitarias) e I1–I17 (18 de integración) en verde; auto-auditoría de consultas verificada (I14).
-- ✅ Cobertura: `Cmp.Modules.Audit.Domain` **85,3 %**, `Cmp.Modules.Audit.Application` **82,1 %** (≥ 80 %, §22.2).
-- ✅ Gate de cobertura de CI corregido: `-assemblyfilters` (sintaxis ReportGenerator 5.x) + umbral agregado real ≥ 80 % (antes el `grep` siempre pasaba).
+**W3-T3 completada (2026-12-14, rama `feat/W3-T3-licenses-renewal-and-grace-jobs`, commit `8fce2f3`):**
+- ✅ `AnniversaryCalculator` (Doc 07 §3.3): próximo vencimiento por aniversario en la Zona Horaria Comercial Oficial (`America/Montevideo`), persistido en UTC; día 31 en meses cortos vence el último día.
+- ✅ `SubscriptionLifecycleJob` (Doc 07 §3.2): ciclo diario con renovación anticipada idempotente (15 días, evento `SubscriptionRenewalRequested` para W3-T4), transición a gracia configurable (§8.1) y corte por expiración sin extensión gratuita (§8.3) con `SubscriptionExpired` de alta prioridad en el Outbox.
+- ✅ `LicenseExpirationJob`: expira licencias Active/Suspended de suscripciones expiradas y encola `LicenseSuspended` (Push Revocation, §11.8), auditado.
+- ✅ `OutboxDispatcherJob` hospedado en `Cmp.Worker` (`OutboxDispatcherService`, constitution §11.5, ADR-0004) — defecto 2 de la sección 7 resuelto.
+- ✅ Pruebas: 40 unitarias de Subscriptions (incl. aniversarios 31/abril, 31/feb, bisiesto), 38 de Licenses; 3 de integración I2/I4/I5/I8 sobre PostgreSQL real con verificación de Outbox.
+- ✅ Cobertura: `Licenses.Domain` **90,7 %**, `Licenses.Application` **88,9 %** (≥ 80 %, §22.2); agregado Domain/Application **87,8 %**.
 
-**Tareas siguientes en cola:** W3-T3 (cierre de jobs de renovación/gracia de Licenses — parcialmente cubierto por W3-T2), W3-T4 (BillingDocuments), W3-T5 (motor de mora), W3-T6 (Integrations M2M), W3-T7 (Sync Digest — endpoint ya contratado), W3-T8 (contratos completos), y la **aprobación del Doc 17** (única especificación §26 no aprobada).
+**Tareas siguientes en cola:** W3-T4 (BillingDocuments — consumirá `SubscriptionRenewalRequested` del Outbox), W3-T5 (motor de mora), W3-T6 (Integrations M2M), W3-T7 (Sync Digest — endpoint ya contratado), W3-T8 (contratos completos), y la **aprobación del Doc 17** (única especificación §26 no aprobada).
 
 ---
 
 ## 7. Defectos y Riesgos Detectados
 
 1. **~~Gate de cobertura insuficiente (§22.2)~~ RESUELTO (W2-T2):** el gate ahora usa `-assemblyfilters` (sintaxis ReportGenerator 5.x) sobre todos los ensamblados `Domain/Application` implementados y falla si el agregado < 80 % (medición local: 87,7 %). Los 6 módulos placeholder permanecen excluidos hasta su implementación.
-2. **~~Worker sin jobs hospedados~~ PARCIALMENTE RESUELTO (W2-T2):** `AuditChainVerificationJob` ya está hospedado (`AuditChainMaintenanceService`); `OutboxDispatcherJob` sigue pendiente (W2-T3/W3-T3, contradice §11.5 y ADR-0004).
-3. **~~Tracker desactualizado~~ RESUELTO (W2-T2):** W2-T2 marcada `[x]` con entregables completos; W3-T3 sigue parcialmente absorbida por W3-T2 (leases 72 h ya implementadas según commit `38069c8`).
+2. **~~Worker sin jobs hospedados~~ RESUELTO (W2-T2 + W3-T3):** `AuditChainVerificationJob` (W2-T2) y `OutboxDispatcherJob` (W3-T3, `OutboxDispatcherService` cada 10 s) están hospedados en `src/worker/Cmp.Worker/Program.cs`, junto con el ciclo de vida diario de suscripciones/licencias (Doc 07 §3).
+3. **~~Tracker desactualizado~~ RESUELTO (W2-T2 + W3-T3):** W2-T2 y W3-T3 marcadas `[x]` con entregables completos.
 4. **Doc 17 sin aprobar:** único documento §26 en estado "Propuesta"; debe aprobarse antes del cierre de la fase de diseño (§26).
-5. **~~Cambios sin commitear~~ RESUELTO:** los 7 archivos fueron verificados (544 unitarias + 121 de integración en verde) y commiteados en `feat/W3-T2-subscriptions-and-signed-leases` (commit `6637561`); W2-T2 continúa en rama propia.
-6. **Cobertura por ensamblado desigual (deuda técnica):** el gate es agregado (87,7 %); `Modules.Domain` (74,8 %), `BuildingBlocks.Application` (75,3 %), `Licenses.Domain` (79,3 %) y `Events.Domain` (79,7 %) están por debajo de 80 % individualmente. Deuda a cerrar en las waves correspondientes.
+5. **~~Cambios sin commitear~~ RESUELTO:** los 7 archivos fueron verificados (544 unitarias + 121 de integración en verde) y commiteados en `feat/W3-T2-subscriptions-and-signed-leases` (commit `6637561`); W2-T2 y W3-T3 continúan en ramas propias.
+6. **Cobertura por ensamblado desigual (deuda técnica):** el gate es agregado (87,8 %); `Modules.Domain` (74,8 %), `BuildingBlocks.Application` (75,3 %) y `Events.Domain` (79,7 %) están por debajo de 80 % individualmente. `Licenses.Domain` quedó en 90,7 % tras W3-T3. Deuda a cerrar en las waves correspondientes.
