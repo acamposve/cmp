@@ -3,11 +3,17 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Cmp.BuildingBlocks.Application;
+using Cmp.Modules.Authorization.Application;
+using Cmp.Modules.Authorization.Infrastructure;
+using Cmp.Modules.Identity.Application;
+using Cmp.Modules.Identity.Infrastructure;
 using Dapper;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 using Npgsql;
 using Shouldly;
@@ -102,6 +108,20 @@ public sealed class Wave1CoreIntegrationTests : IAsyncLifetime
                     {
                         ["ConnectionStrings:Default"] = appConnectionString
                     }));
+
+                // E2E de cierre de Wave 1: esta fixture solo aplica las migraciones
+                // del núcleo (Identity, Companies, Authorization). El host compone
+                // también los adaptadores reales de W3 (cupo por suscripción y techo
+                // del plan por capacidades contratadas/aprobadas), que consultarían
+                // cmp_subscriptions/cmp_products inexistentes aquí. Se restauran los
+                // puertos W1 ilimitados para aislar el alcance de la suite.
+                builder.ConfigureTestServices(services =>
+                {
+                    services.RemoveAll<IUserQuotaProvider>();
+                    services.AddSingleton<IUserQuotaProvider, UnlimitedUserQuotaProvider>();
+                    services.RemoveAll<IContractedCapabilitiesProvider>();
+                    services.AddSingleton<IContractedCapabilitiesProvider, UnlimitedContractedCapabilitiesProvider>();
+                });
             });
 
         _client = _factory.CreateClient();

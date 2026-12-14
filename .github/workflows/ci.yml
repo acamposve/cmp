@@ -32,7 +32,16 @@ jobs:
         run: dotnet build CMP.slnx --configuration Release --no-restore
 
       - name: Vulnerable packages audit (incl. transitive)
-        run: dotnet list CMP.slnx package --vulnerable --include-transitive > /dev/null
+        # Auditoría en restore (NuGetAuditMode=all) en lugar de `dotnet list
+        # --vulnerable`: éste enumera las páginas de registro de todas las
+        # versiones y falla si nuget.org devuelve 5xx/timeout en una de ellas
+        # (p. ej. awssdk.core). El audit de restore cubre también transitivas y
+        # eleva NU1901–NU1904 a error vía TreatWarningsAsErrors.
+        run: >
+          dotnet restore CMP.slnx
+          -p:NuGetAuditMode=all
+          -p:NuGetAuditLevel=low
+          --force-evaluate
 
       - name: Unit + architecture + contract tests with coverage
         run: >

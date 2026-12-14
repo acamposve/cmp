@@ -1,3 +1,6 @@
+using Cmp.BuildingBlocks.Application;
+using Cmp.BuildingBlocks.Domain;
+using Cmp.BuildingBlocks.Infrastructure;
 using Cmp.Modules.Audit.Application;
 using Cmp.Modules.Audit.Infrastructure;
 using Cmp.Modules.Events.Application;
@@ -6,15 +9,42 @@ using Cmp.Modules.Licenses.Application;
 using Cmp.Modules.Licenses.Infrastructure;
 using Cmp.Modules.Subscriptions.Application;
 using Cmp.Modules.Subscriptions.Infrastructure;
+using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 var builder = Host.CreateApplicationBuilder(args);
 
 // W0-T1: host de composición sin lógica de negocio. Los jobs programados se
 // registran aquí conforme entran en implementación (W2-T2, W2-T3, W3-T3).
+var connectionString = builder.Configuration.GetConnectionString("Default")
+    ?? "Host=localhost;Database=cmp;Username=cmp_worker;Password=cmp_local_dev";
+
+builder.Services.AddSingleton<ITenantContextAccessor, AsyncLocalTenantContextAccessor>();
+builder.Services.AddSingleton<TenantSessionInterceptor>();
+builder.Services.AddSingleton<IClock, SystemClock>();
+builder.Services.AddSingleton(new NpgsqlDataSourceBuilder(connectionString).Build());
+builder.Services.AddScoped<IOutboxWriter, OutboxWriter>();
+builder.Services.AddScoped<IUnitOfWork, EfUnitOfWork>();
+
+builder.Services.AddDbContext<AuditDbContext>((sp, options) =>
+    options.UseNpgsql(connectionString).AddInterceptors(sp.GetRequiredService<TenantSessionInterceptor>()));
+builder.Services.AddDbContext<EventsDbContext>((sp, options) =>
+    options.UseNpgsql(connectionString).AddInterceptors(sp.GetRequiredService<TenantSessionInterceptor>()));
+builder.Services.AddDbContext<SubscriptionsDbContext>((sp, options) =>
+    options.UseNpgsql(connectionString).AddInterceptors(sp.GetRequiredService<TenantSessionInterceptor>()));
+builder.Services.AddDbContext<LicensesDbContext>((sp, options) =>
+    options.UseNpgsql(connectionString).AddInterceptors(sp.GetRequiredService<TenantSessionInterceptor>()));
+
+builder.Services.AddScoped<DbContext>(sp => sp.GetRequiredService<AuditDbContext>());
+builder.Services.AddScoped<DbContext>(sp => sp.GetRequiredService<EventsDbContext>());
+builder.Services.AddScoped<DbContext>(sp => sp.GetRequiredService<SubscriptionsDbContext>());
+builder.Services.AddScoped<DbContext>(sp => sp.GetRequiredService<LicensesDbContext>());
+
 builder.Services.AddAuditModule();
 builder.Services.AddEventsModule();
 builder.Services.AddSubscriptionsModule();
 builder.Services.AddLicensesModule();
+builder.Services.AddHttpClient<IWebhookHttpSender, WebhookHttpSender>();
 
 // W2-T2 (Doc 11 §4.3): particiones mensuales al arranque + verificación de la
 // cadena criptográfica (incremental cada 6 h, completa semanal) en el Worker.
@@ -23,6 +53,7 @@ builder.Services.AddHostedService<Cmp.Worker.AuditChainMaintenanceService>();
 // W3-T3 (constitution §11.5, ADR-0004): el Worker procesa el Transactional
 // Outbox en producción (fan-out de webhooks, Doc 10 §4.2).
 builder.Services.AddHostedService<Cmp.Worker.OutboxDispatcherService>();
+builder.Services.AddHostedService<Cmp.Worker.WebhookDeliveryMaintenanceService>();
 
 // W3-T3 (Doc 07 §3): ciclo de vida diario de suscripciones y licencias
 // (renovación anticipada 15 días, gracia configurable, corte por expiración).
@@ -123,6 +154,45 @@ namespace Cmp.Worker
                 {
                     using var scope = scopeFactory.CreateScope();
                     var job = scope.ServiceProvider.GetRequiredService<OutboxDispatcherJob>();
+                    await job.RunAsync(BatchSize, stoppingToken);
+                }
+                catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+                {
+                    break;
+                }
+                catch (Exception ex)
+                {
+                    LogCycleFailed(ex);
+                }
+
+                await Task.Delay(PollInterval, stoppingToken);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Entrega las ramas webhook creadas por el dispatcher del outbox. Ejecuta
+    /// reintentos y clasificación Dead Letter mediante <see cref="WebhookDeliveryJob"/>.
+    /// </summary>
+    public sealed partial class WebhookDeliveryMaintenanceService(
+        IServiceScopeFactory scopeFactory,
+        ILogger<WebhookDeliveryMaintenanceService> logger) : BackgroundService
+    {
+        private const int BatchSize = 100;
+        private static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(10);
+
+        [LoggerMessage(Level = LogLevel.Error,
+            Message = "Webhook delivery cycle failed; retrying next interval.")]
+        private partial void LogCycleFailed(Exception exception);
+
+        protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+        {
+            while (!stoppingToken.IsCancellationRequested)
+            {
+                try
+                {
+                    using var scope = scopeFactory.CreateScope();
+                    var job = scope.ServiceProvider.GetRequiredService<WebhookDeliveryJob>();
                     await job.RunAsync(BatchSize, stoppingToken);
                 }
                 catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
