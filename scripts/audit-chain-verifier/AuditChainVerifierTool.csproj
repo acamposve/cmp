@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Verificador fuera de banda de la cadena de auditoría (Doc 11 §4.3 regla 3):
+    herramienta de consola invocada por scripts/verify-audit-chain.ps1. Reutiliza
+    AuditChainVerifier (Cmp.Modules.Audit.Application) para garantizar que el job
+    del Worker y este script usan exactamente la misma serialización canónica
+    (Doc 11 §4.3 regla 4; vectores fijos U9).
+  -->
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\modules\Audit\Cmp.Modules.Audit.Application\Cmp.Modules.Audit.Application.csproj" />
+    <PackageReference Include="Npgsql" />
+  </ItemGroup>
+
+</Project>

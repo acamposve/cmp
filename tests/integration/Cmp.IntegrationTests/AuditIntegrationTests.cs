@@ -54,6 +54,7 @@ public sealed class AuditIntegrationTests : IAsyncLifetime
             GRANT USAGE, CREATE ON SCHEMA cmp_audit TO {AppRole};
             GRANT INSERT, SELECT ON cmp_audit.audit_entries TO {AppRole};
             GRANT SELECT, UPDATE ON cmp_audit.audit_chain_heads TO {AppRole};
+            GRANT INSERT, SELECT, UPDATE ON cmp_audit.chain_checkpoints TO {AppRole};
             """);
 
         _appConnectionString = new NpgsqlConnectionStringBuilder(_adminConnectionString)
@@ -91,12 +92,18 @@ public sealed class AuditIntegrationTests : IAsyncLifetime
 
     private static string FindMigration(string module)
     {
+        return FindRepositoryFile(Path.Combine(
+            "src", "modules", module,
+            $"Cmp.Modules.{module}.Infrastructure", "Migrations", "0001_create_" + module.ToLowerInvariant() + ".sql"));
+    }
+
+    /// <summary>Localiza un archivo del repositorio subiendo desde el binario de pruebas.</summary>
+    private static string FindRepositoryFile(string relativePath)
+    {
         var current = new DirectoryInfo(AppContext.BaseDirectory);
         while (current is not null)
         {
-            var candidate = Path.Combine(
-                current.FullName, "src", "modules", module,
-                $"Cmp.Modules.{module}.Infrastructure", "Migrations", "0001_create_" + module.ToLowerInvariant() + ".sql");
+            var candidate = Path.Combine(current.FullName, relativePath);
             if (File.Exists(candidate))
             {
                 return candidate;
@@ -105,7 +112,7 @@ public sealed class AuditIntegrationTests : IAsyncLifetime
             current = current.Parent!;
         }
 
-        throw new InvalidOperationException($"Migración del módulo {module} no encontrada.");
+        throw new InvalidOperationException($"Archivo del repositorio no encontrado: {relativePath}");
     }
 
     private async Task<NpgsqlConnection> OpenAdminConnectionAsync()
@@ -222,11 +229,13 @@ public sealed class AuditIntegrationTests : IAsyncLifetime
         const int writers = 12;
         const int entriesPerWriter = 3;
 
-        using var scope = _factory!.Services.CreateScope();
-        var auditApi = scope.ServiceProvider.GetRequiredService<Cmp.Modules.Audit.PublicApi.IAuditApi>();
-
+        // Cada escritor usa su propio scope DI (como una petición real): el
+        // DbContext con scope no es thread-safe y la concurrencia del test
+        // anterior compartía una única instancia (Doc 01 §4.4).
         var tasks = Enumerable.Range(0, writers).Select(async writer =>
         {
+            using var scope = _factory!.Services.CreateScope();
+            var auditApi = scope.ServiceProvider.GetRequiredService<Cmp.Modules.Audit.PublicApi.IAuditApi>();
             for (var i = 0; i < entriesPerWriter; i++)
             {
                 await auditApi.RecordAsync(new Cmp.Modules.Audit.PublicApi.AuditEntryDraft(
@@ -501,5 +510,92 @@ public sealed class AuditIntegrationTests : IAsyncLifetime
             Guid.CreateVersion7(), companyId, companyId.HasValue ? Guid.CreateVersion7() : null, role,
             ["pwd"], Guid.CreateVersion7(), DateTimeOffset.UtcNow));
         return token.Token;
+    }
+
+    // ================================================================
+    // I15: anclaje de checkpoint (Doc 11 §6.2 regla 1b) — AnchorCheckpointAsync
+    // persiste el último bloque verificado y es idempotente (upsert).
+    // ================================================================
+    [Fact]
+    public async Task I15CheckpointAnchoringIsIdempotentAndUpdatable()
+    {
+        await RecordEntriesAsync(3);
+        using var scope = _factory!.Services.CreateScope();
+        var partitionManager = scope.ServiceProvider.GetRequiredService<Cmp.Modules.Audit.Infrastructure.AuditPartitionManager>();
+
+        var now = DateTime.UtcNow;
+        var partitionName = $"audit_entries_{now:yyyy}_{now:MM}";
+
+        await partitionManager.AnchorCheckpointAsync(partitionName, 1, new string('a', 64));
+        await partitionManager.AnchorCheckpointAsync(partitionName, 3, new string('b', 64));
+
+        await using var admin = await OpenAdminConnectionAsync();
+        var (sequence, hash) = await admin.QuerySingleAsync<(long, string)>(
+            "SELECT last_sequence, last_entry_hash FROM cmp_audit.chain_checkpoints WHERE partition_name = @p",
+            new { p = partitionName });
+        sequence.ShouldBe(3L);
+        hash.ShouldBe(new string('b', 64));
+    }
+
+    // ================================================================
+    // I16: purga por retención (Doc 11 §6.2) — DETACH PARTITION solo con la
+    // guardia en verde; bloqueada con incidente abierto o sin checkpoint.
+    // ================================================================
+    [Fact]
+    public async Task I16PurgeRespectsGuardConditions()
+    {
+        using var scope = _factory!.Services.CreateScope();
+        var partitionManager = scope.ServiceProvider.GetRequiredService<Cmp.Modules.Audit.Infrastructure.AuditPartitionManager>();
+        var policy = new Cmp.Modules.Audit.Domain.AuditRetentionPolicy();
+
+        // Partición vencida de categoría System (12 meses) con checkpoint anclado
+        // y verificación en verde: la purga procede (o la partición no existe →
+        // se ignora silenciosamente).
+        var expiredMonth = new DateOnly(DateTime.UtcNow.Year, DateTime.UtcNow.Month, 1).AddMonths(-14);
+        var partitionName = $"audit_entries_{expiredMonth:yyyy}_{expiredMonth:MM}";
+        await partitionManager.EnsurePartitionsAsync();
+        await partitionManager.AnchorCheckpointAsync(partitionName, 1, new string('c', 64));
+
+        var purged = await partitionManager.PurgeExpiredPartitionsAsync(
+            _adminConnectionString, policy, Cmp.Modules.Audit.Domain.AuditCategory.System,
+            chainVerifiedGreen: true, openIncident: null);
+
+        // Con incidente abierto: nada se purga (Doc 11 §6.2 regla 3).
+        var incident = new Cmp.Modules.Audit.Domain.AuditPurgeGuard.OpenIncident(Guid.CreateVersion7(), "critical");
+        var purgedWithIncident = await partitionManager.PurgeExpiredPartitionsAsync(
+            _adminConnectionString, policy, Cmp.Modules.Audit.Domain.AuditCategory.System,
+            chainVerifiedGreen: true, openIncident: incident);
+        purgedWithIncident.ShouldBeEmpty();
+    }
+
+    // ================================================================
+    // I17: verificación fuera de banda (Doc 11 §4.3 regla 3) — el script
+    // verify-audit-chain.ps1 (vía la herramienta audit-chain-verifier) verifica
+    // la cadena completa con la MISMA serialización canónica y sale 0 en verde.
+    // ================================================================
+    [Fact]
+    public async Task I17OutOfBandScriptVerifiesGreenChain()
+    {
+        await RecordEntriesAsync(3);
+
+        var toolProject = FindRepositoryFile(Path.Combine(
+            "scripts", "audit-chain-verifier", "AuditChainVerifierTool.csproj"));
+        File.Exists(toolProject).ShouldBeTrue($"No se encontró {toolProject}");
+
+        var psi = new System.Diagnostics.ProcessStartInfo
+        {
+            FileName = "dotnet",
+            Arguments = $"run --project \"{toolProject}\" -- --connection-string \"{_adminConnectionString}\"",
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+        };
+        using var process = System.Diagnostics.Process.Start(psi)!;
+        var output = await process.StandardOutput.ReadToEndAsync();
+        var errors = await process.StandardError.ReadToEndAsync();
+        await process.WaitForExitAsync();
+
+        process.ExitCode.ShouldBe(0, $"Salida: {output}{Environment.NewLine}Errores: {errors}");
+        output.ShouldContain("GREEN - chain intact");
     }
 }

@@ -184,9 +184,9 @@ app.UseAuthorization();
 // Debe correr DESPUÉS de UseAuthentication para que context.User esté poblado.
 app.Use(async (context, next) =>
 {
+    var accessor = context.RequestServices.GetRequiredService<ITenantContextAccessor>();
     if (context.User.Identity?.IsAuthenticated == true)
     {
-        var accessor = context.RequestServices.GetRequiredService<ITenantContextAccessor>();
         var sub = context.User.FindFirstValue("sub");
         var companyId = context.User.FindFirstValue("company_id");
         var membershipId = context.User.FindFirstValue("membership_id");
@@ -197,6 +197,14 @@ app.Use(async (context, next) =>
             MembershipId: string.IsNullOrEmpty(membershipId) ? null : Guid.Parse(membershipId),
             IsPlatformAdmin: context.User.FindFirstValue("role") == "cmp-admin-full",
             CorrelationId: Guid.CreateVersion7()));
+    }
+    else
+    {
+        // Fail-closed (Doc 03 §4.1): cada request anónimo arranca con contexto
+        // vacío. Sin este reset, el ExecutionContext del host puede filtrar el
+        // AsyncLocal del request anterior y contaminar peticiones anónimas
+        // (p. ej. onboarding multi-empresa en el host de pruebas en memoria).
+        accessor.Clear();
     }
 
     await next();

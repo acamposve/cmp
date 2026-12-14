@@ -38,4 +38,6 @@ public enum SubscriptionStatus
     GracePeriod = 2,
     Suspended = 3,
     Cancelled = 4,
+    /// <summary>Corte por expiración: gracia vencida sin pago (Doc 07 §3.2 paso 3).</summary>
+    Expired = 5,
 }

@@ -34,6 +34,17 @@ public sealed record LicenseReactivatedDomainEvent(
     Guid LicenseId,
     Guid SubscriptionId) : IDomainEvent;
 
+/// <summary>Corte por expiración (Doc 07 §3.2 paso 3): gracia de la suscripción
+/// vencida sin pago. La licencia pasa a Expired (terminal) y el producto corta el
+/// acceso vía Push Revocation. Sin extensión gratuita de cobertura (§8.3).</summary>
+public sealed record LicenseExpiredDomainEvent(
+    Guid EventId,
+    DateTimeOffset OccurredAtUtc,
+    Guid CompanyId,
+    Guid LicenseId,
+    Guid SubscriptionId,
+    Guid ProductId) : IDomainEvent;
+
 /// <summary>Revocación definitiva de la licencia (constitution §11.8 Push Revocation).</summary>
 public sealed record LicenseRevokedDomainEvent(
     Guid EventId,

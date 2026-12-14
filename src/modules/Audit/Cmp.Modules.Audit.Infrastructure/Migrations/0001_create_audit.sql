@@ -105,6 +105,22 @@ VALUES (1, 0, '6b061dddaacb326df3e91e759dfacd451e5c39954801fc76864c5234b2fdd685'
 ON CONFLICT (id) DO NOTHING;
 
 -- ============================================================
+-- 3bis. Checkpoints de verificación (Doc 11 §4.3 y §6.2): último
+--    sequence_number verificado en verde con su hash anclado. La purga por
+--    DETACH PARTITION solo procede con checkpoint anclado (regla 1b) y la
+--    verificación completa valida que el primer bloque vivo encadena contra
+--    el checkpoint del último bloque purgado (regla 2).
+-- ============================================================
+CREATE TABLE IF NOT EXISTS cmp_audit.chain_checkpoints
+(
+    partition_name   text        NOT NULL,   -- p. ej. audit_entries_2026_12
+    last_sequence    bigint      NOT NULL,
+    last_entry_hash  char(64)    NOT NULL,
+    verified_at      timestamptz NOT NULL,
+    CONSTRAINT pk_audit_chain_checkpoints PRIMARY KEY (partition_name)
+);
+
+-- ============================================================
 -- 4. Defensa en profundidad append-only (Doc 11 §4.1, §4.2)
 -- ============================================================
 -- Capa 1: permisos PostgreSQL (INSERT únicamente para roles de aplicación).
@@ -114,12 +130,14 @@ BEGIN
         REVOKE UPDATE, DELETE, TRUNCATE ON cmp_audit.audit_entries FROM cmp_app;
         GRANT INSERT, SELECT ON cmp_audit.audit_entries TO cmp_app;
         GRANT SELECT, UPDATE ON cmp_audit.audit_chain_heads TO cmp_app;
+        GRANT INSERT, SELECT, UPDATE ON cmp_audit.chain_checkpoints TO cmp_app;
     END IF;
 
     IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'cmp_worker') THEN
         REVOKE UPDATE, DELETE, TRUNCATE ON cmp_audit.audit_entries FROM cmp_worker;
         GRANT INSERT, SELECT ON cmp_audit.audit_entries TO cmp_worker;
         GRANT SELECT, UPDATE ON cmp_audit.audit_chain_heads TO cmp_worker;
+        GRANT INSERT, SELECT, UPDATE ON cmp_audit.chain_checkpoints TO cmp_worker;
     END IF;
 
     IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'cmp_migrator') THEN

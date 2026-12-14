@@ -303,4 +303,60 @@ public class AuditDomainTests
         gapResult.IsValid.ShouldBeFalse();
         (gapResult.FailureReason ?? string.Empty).ShouldContain("Sequence gap");
     }
+
+    // ================================================================
+    // U11: política de retención por categoría (Doc 11 §6.4 U11, §6.2).
+    // ================================================================
+    [Fact]
+    public void U11RetentionPolicyAppliesPerCategoryAndRecordsChanges()
+    {
+        var policy = new AuditRetentionPolicy();
+
+        // Valores iniciales del Doc 11 §6.2 por categoría.
+        policy.GetRetentionMonths(AuditCategory.Billing).ShouldBe(120);
+        policy.GetRetentionMonths(AuditCategory.Security).ShouldBe(60);
+        policy.GetRetentionMonths(AuditCategory.System).ShouldBe(12);
+
+        // Cambio de política genera RetentionPolicyChanged con Before/After (Doc 11 §5 regla 4).
+        var change = policy.SetRetentionMonths(AuditCategory.System, 24);
+        change.Category.ShouldBe(AuditCategory.System);
+        change.PreviousMonths.ShouldBe(12);
+        change.NewMonths.ShouldBe(24);
+        policy.GetRetentionMonths(AuditCategory.System).ShouldBe(24);
+
+        // La retención jamás por debajo de 1 mes (Doc 11 §6.2 regla 4).
+        Should.Throw<ArgumentOutOfRangeException>(() => policy.SetRetentionMonths(AuditCategory.System, 0));
+    }
+
+    // ================================================================
+    // U12: purga condicionada (Doc 11 §6.4 U12, §6.2 reglas 1-3).
+    // ================================================================
+    [Fact]
+    public void U12PurgeIsBlockedWithoutGreenVerificationCheckpointOrWithOpenIncident()
+    {
+        var policy = new AuditRetentionPolicy();
+        var expiredMonth = new DateOnly(2024, 1, 1);
+
+        // Billing (120 meses): enero 2024 vence en enero 2034 — no vencida.
+        policy.IsPartitionExpired(AuditCategory.Billing, expiredMonth, Clock.GetUtcNow()).ShouldBeFalse();
+
+        // System (12 meses): vencida.
+        policy.IsPartitionExpired(AuditCategory.System, expiredMonth, Clock.GetUtcNow()).ShouldBeTrue();
+
+        // Guardia: sin verificación en verde → bloqueada.
+        (AuditPurgeGuard.EvaluatePurgeBlock(false, true, null) ?? string.Empty)
+            .ShouldContain("not green");
+
+        // Guardia: sin checkpoint anclado → bloqueada.
+        (AuditPurgeGuard.EvaluatePurgeBlock(true, false, null) ?? string.Empty)
+            .ShouldContain("not anchored");
+
+        // Guardia: incidente de cadena abierto → bloqueado con prioridad máxima.
+        var incident = new AuditPurgeGuard.OpenIncident(Guid.CreateVersion7(), "critical");
+        (AuditPurgeGuard.EvaluatePurgeBlock(true, true, incident) ?? string.Empty)
+            .ShouldContain("open chain security incident");
+
+        // Guardia: condiciones completas → autorizada (null = sin bloqueo).
+        AuditPurgeGuard.EvaluatePurgeBlock(true, true, null).ShouldBeNull();
+    }
 }

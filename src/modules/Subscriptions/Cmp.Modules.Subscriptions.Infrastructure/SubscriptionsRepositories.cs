@@ -40,6 +40,31 @@ public sealed class SubscriptionRepository(SubscriptionsDbContext dbContext) : I
             && s.ProductId == productId
             && (s.Status == SubscriptionStatus.Active || s.Status == SubscriptionStatus.GracePeriod), ct);
 
+    public async Task<IReadOnlyList<Subscription>> ListDueForRenewalAsync(
+        DateTimeOffset nowUtc, CancellationToken ct = default)
+        => await dbContext.Subscriptions
+            .Where(s => (s.Status == SubscriptionStatus.Active || s.Status == SubscriptionStatus.GracePeriod)
+                && s.CurrentPeriodEnd <= nowUtc.AddDays(AnniversaryCalculator.RenewalLeadDays)
+                && s.RenewalRequestedForPeriodEnd == null)
+            .ToListAsync(ct);
+
+    public async Task<IReadOnlyList<Subscription>> ListPendingGraceTransitionAsync(
+        DateTimeOffset nowUtc, CancellationToken ct = default)
+        => await dbContext.Subscriptions
+            .Where(s => s.Status == SubscriptionStatus.Active
+                && s.CurrentPeriodEnd < nowUtc
+                && s.GracePeriodEndsAt == null)
+            .ToListAsync(ct);
+
+    public async Task<IReadOnlyList<Subscription>> ListGraceExpiredAsync(
+        DateTimeOffset nowUtc, CancellationToken ct = default)
+        => await dbContext.Subscriptions
+            .Where(s => s.GracePeriodEndsAt != null
+                && s.GracePeriodEndsAt < nowUtc
+                && s.Status != SubscriptionStatus.Expired
+                && s.Status != SubscriptionStatus.Cancelled)
+            .ToListAsync(ct);
+
     public async Task AddAsync(Subscription subscription, CancellationToken ct = default)
         => await dbContext.Subscriptions.AddAsync(subscription, ct);
 }
