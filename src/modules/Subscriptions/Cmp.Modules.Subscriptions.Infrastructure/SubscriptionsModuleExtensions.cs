@@ -25,6 +25,11 @@ public static class SubscriptionsModuleExtensions
 
         // ==== Handlers de consultas ====
         services.AddScoped<IQueryHandler<GetSubscriptionByIdQuery, SubscriptionResponse?>, GetSubscriptionByIdQueryHandler>();
+
+        // ==== Jobs de ciclo de vida (Doc 07 §3, constitution §8.1-8.4) ====
+        services.AddOptions<SubscriptionLifecycleOptions>()
+            .BindConfiguration(SubscriptionLifecycleOptions.SectionName);
+        services.AddScoped<SubscriptionLifecycleJob>();
         services.AddScoped<IQueryHandler<ListSubscriptionsQuery, IReadOnlyList<SubscriptionResponse>>, ListSubscriptionsQueryHandler>();
 
         return services;

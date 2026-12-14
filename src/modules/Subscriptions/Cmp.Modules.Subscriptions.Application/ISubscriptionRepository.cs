@@ -22,4 +22,15 @@ public interface ISubscriptionRepository
     Task<bool> ExistsActiveByCompanyAndProductAsync(Guid companyId, Guid productId, CancellationToken ct = default);
 
     Task AddAsync(Subscription subscription, CancellationToken ct = default);
+
+    /// <summary>Suscripciones candidatas a renovación anticipada: vigentes cuya
+    /// cobertura vence dentro de la ventana de 15 días (Doc 07 §3.2 paso 1).</summary>
+    Task<IReadOnlyList<Subscription>> ListDueForRenewalAsync(DateTimeOffset nowUtc, CancellationToken ct = default);
+
+    /// <summary>Suscripciones con cobertura vencida y gracia aún no abierta
+    /// (Doc 07 §3.2 paso 2).</summary>
+    Task<IReadOnlyList<Subscription>> ListPendingGraceTransitionAsync(DateTimeOffset nowUtc, CancellationToken ct = default);
+
+    /// <summary>Suscripciones con la gracia vencida sin pago (Doc 07 §3.2 paso 3).</summary>
+    Task<IReadOnlyList<Subscription>> ListGraceExpiredAsync(DateTimeOffset nowUtc, CancellationToken ct = default);
 }

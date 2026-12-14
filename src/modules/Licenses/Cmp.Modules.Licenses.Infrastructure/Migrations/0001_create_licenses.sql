@@ -13,13 +13,13 @@ CREATE TABLE IF NOT EXISTS cmp_licenses.licenses (
     subscription_id     uuid        NOT NULL,       -- lógica → cmp_subscriptions (Doc 02 R8)
     product_id          uuid        NOT NULL,       -- lógica → cmp_products (Doc 02 R8)
     status              text        NOT NULL
-                        CHECK (status IN ('Active','Suspended','Revoked')),
+                        CHECK (status IN ('Active','Suspended','Revoked','Expired')),
     issued_at           timestamptz NOT NULL,
     suspended_at        timestamptz,
     revoked_at          timestamptz,
     suspension_reason   text,
     CHECK (revoked_at IS NULL OR status = 'Revoked'),
-    CHECK (suspended_at IS NULL OR status IN ('Suspended','Revoked'))
+    CHECK (suspended_at IS NULL OR status IN ('Suspended','Revoked','Expired'))
 );
 
 CREATE INDEX IF NOT EXISTS ix_licenses_company_status

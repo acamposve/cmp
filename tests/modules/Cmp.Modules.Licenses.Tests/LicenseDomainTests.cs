@@ -44,7 +44,13 @@ public sealed class LicenseDomainTests
         license.Status.ShouldBe(LicenseStatus.Suspended);
         license.SuspendedAt.ShouldBe(Now.AddHours(1));
         license.SuspensionReason.ShouldBe("mora confirmada");
-        license.DomainEvents.OfType<LicenseSuspendedDomainEvent>().ShouldNotBeEmpty();
+        var suspendedEvent = license.DomainEvents.OfType<LicenseSuspendedDomainEvent>().Single();
+        suspendedEvent.CompanyId.ShouldBe(CompanyId);
+        suspendedEvent.LicenseId.ShouldBe(license.Id.Value);
+        suspendedEvent.SubscriptionId.ShouldBe(SubscriptionId);
+        suspendedEvent.ProductId.ShouldBe(ProductId);
+        suspendedEvent.Reason.ShouldBe("mora confirmada");
+        suspendedEvent.OccurredAtUtc.ShouldBe(Now.AddHours(1));
     }
 
     // ================================================================
@@ -88,7 +94,11 @@ public sealed class LicenseDomainTests
         license.Status.ShouldBe(LicenseStatus.Active);
         license.SuspendedAt.ShouldBeNull();
         license.SuspensionReason.ShouldBeNull();
-        license.DomainEvents.OfType<LicenseReactivatedDomainEvent>().ShouldNotBeEmpty();
+        var reactivatedEvent = license.DomainEvents.OfType<LicenseReactivatedDomainEvent>().Single();
+        reactivatedEvent.CompanyId.ShouldBe(CompanyId);
+        reactivatedEvent.LicenseId.ShouldBe(license.Id.Value);
+        reactivatedEvent.SubscriptionId.ShouldBe(SubscriptionId);
+        reactivatedEvent.OccurredAtUtc.ShouldBe(Now.AddHours(2));
     }
 
     // ================================================================
@@ -116,7 +126,13 @@ public sealed class LicenseDomainTests
 
         license.Status.ShouldBe(LicenseStatus.Revoked);
         license.RevokedAt.ShouldBe(Now.AddHours(1));
-        license.DomainEvents.OfType<LicenseRevokedDomainEvent>().ShouldNotBeEmpty();
+        var revokedEvent = license.DomainEvents.OfType<LicenseRevokedDomainEvent>().Single();
+        revokedEvent.CompanyId.ShouldBe(CompanyId);
+        revokedEvent.LicenseId.ShouldBe(license.Id.Value);
+        revokedEvent.SubscriptionId.ShouldBe(SubscriptionId);
+        revokedEvent.ProductId.ShouldBe(ProductId);
+        revokedEvent.Reason.ShouldBe("fraude");
+        revokedEvent.OccurredAtUtc.ShouldBe(Now.AddHours(1));
     }
 
     // ================================================================
@@ -208,5 +224,58 @@ public sealed class LicenseDomainTests
 
         license.DomainEvents.Count.ShouldBe(1);
         license.DomainEvents.Single().ShouldBeOfType<LicenseActivatedDomainEvent>();
+    }
+
+    // ================================================================
+    // W3-T3: corte por expiración (Doc 07 §3.2 paso 3) — Active → Expired
+    // con evento LicenseExpired y motivo de gracia vencida.
+    // ================================================================
+    [Fact]
+    public void U15ExpireFromActiveSetsExpiredWithEvent()
+    {
+        var license = License.Activate(CompanyId, SubscriptionId, ProductId, Now);
+
+        license.Expire(Now.AddHours(1));
+
+        license.Status.ShouldBe(LicenseStatus.Expired);
+        license.SuspensionReason.ShouldBe("grace_period_expired");
+        var expiredEvent = license.DomainEvents.OfType<LicenseExpiredDomainEvent>().Single();
+        expiredEvent.CompanyId.ShouldBe(CompanyId);
+        expiredEvent.LicenseId.ShouldBe(license.Id.Value);
+        expiredEvent.SubscriptionId.ShouldBe(SubscriptionId);
+        expiredEvent.ProductId.ShouldBe(ProductId);
+        expiredEvent.OccurredAtUtc.ShouldBe(Now.AddHours(1));
+    }
+
+    // ================================================================
+    // W3-T3: Suspended → Expired (gracia vencida tras suspensión por mora).
+    // ================================================================
+    [Fact]
+    public void U16ExpireFromSuspendedIsAllowed()
+    {
+        var license = License.Activate(CompanyId, SubscriptionId, ProductId, Now);
+        license.Suspend("mora", Now);
+
+        license.Expire(Now.AddHours(1));
+
+        license.Status.ShouldBe(LicenseStatus.Expired);
+        license.SuspendedAt.ShouldBe(Now.AddHours(1));
+    }
+
+    // ================================================================
+    // W3-T3: Expired y Revoked son terminales — no se expiran dos veces.
+    // ================================================================
+    [Fact]
+    public void U16ExpireTwiceOrFromRevokedFails()
+    {
+        var license = License.Activate(CompanyId, SubscriptionId, ProductId, Now);
+        license.Expire(Now);
+        var act = () => license.Expire(Now.AddHours(1));
+        act.ShouldThrow<InvalidOperationException>();
+
+        var revoked = License.Activate(CompanyId, SubscriptionId, ProductId, Now);
+        revoked.Revoke("fraude", Now);
+        var actRevoked = () => revoked.Expire(Now.AddHours(1));
+        actRevoked.ShouldThrow<InvalidOperationException>();
     }
 }

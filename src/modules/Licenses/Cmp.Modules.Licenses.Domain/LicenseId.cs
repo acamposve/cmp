@@ -25,4 +25,6 @@ public enum LicenseStatus
     Active = 1,
     Suspended = 2,
     Revoked = 3,
+    /// <summary>Corte por expiración: gracia de la suscripción vencida sin pago (Doc 07 §3.2 paso 3).</summary>
+    Expired = 4,
 }

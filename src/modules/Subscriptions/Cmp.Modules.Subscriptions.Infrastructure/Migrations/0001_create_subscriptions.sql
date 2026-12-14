@@ -20,9 +20,10 @@ CREATE TABLE IF NOT EXISTS cmp_subscriptions.subscriptions (
     contracted_module_ids       jsonb       NOT NULL DEFAULT '[]'::jsonb,
     contracted_capability_keys  jsonb       NOT NULL DEFAULT '[]'::jsonb,
     status                      text        NOT NULL
-                                CHECK (status IN ('Active','GracePeriod','Suspended','Cancelled')),
+                                CHECK (status IN ('Active','GracePeriod','Suspended','Cancelled','Expired')),
     grace_period_ends_at        timestamptz,
     cancelled_at                timestamptz,
+    renewal_requested_for_period_end timestamptz,
     created_at                  timestamptz NOT NULL DEFAULT now(),
     CHECK (current_period_end > start_date)
 );

@@ -112,6 +112,28 @@ public sealed class License : AggregateRoot<LicenseId>, ITenantEntity
     }
 
     /// <summary>
+    /// Corte por expiración (Doc 07 §3.2 paso 3): la gracia de la suscripción
+    /// venció sin pago. La licencia pasa a <c>Expired</c> (terminal) y la
+    /// Application encola <c>LicenseSuspended</c> (Push Revocation, §11.8) para
+    /// que el producto corte el acceso. Sin extensión gratuita de cobertura.
+    /// </summary>
+    public void Expire(DateTimeOffset now)
+    {
+        if (Status is LicenseStatus.Expired or LicenseStatus.Revoked)
+        {
+            throw new InvalidOperationException(
+                $"Solo una licencia Active o Suspended puede expirar. Estado actual: {Status}.");
+        }
+
+        Status = LicenseStatus.Expired;
+        SuspendedAt = now;
+        SuspensionReason = "grace_period_expired";
+
+        AddDomainEvent(new LicenseExpiredDomainEvent(
+            Guid.CreateVersion7(), now, CompanyId, Id.Value, SubscriptionId, ProductId));
+    }
+
+    /// <summary>
     /// Revocación definitiva (constitution §11.8): terminal; emite evento para
     /// Push Revocation inmediata del lease activo.
     /// </summary>

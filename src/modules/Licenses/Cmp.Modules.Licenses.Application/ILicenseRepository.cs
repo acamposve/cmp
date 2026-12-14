@@ -16,6 +16,10 @@ public interface ILicenseRepository
 
     Task<IReadOnlyList<License>> ListAllAsync(CancellationToken ct = default);
 
+    /// <summary>Licencias Active/Suspended de la suscripción indicada (corte por
+    /// expiración, Doc 07 §3.2 paso 3).</summary>
+    Task<IReadOnlyList<License>> ListExpirableBySubscriptionAsync(Guid subscriptionId, CancellationToken ct = default);
+
     Task<bool> ExistsActiveByCompanyAndProductAsync(Guid companyId, Guid productId, CancellationToken ct = default);
 
     Task AddAsync(License license, CancellationToken ct = default);
