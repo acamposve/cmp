@@ -16,6 +16,8 @@ using Cmp.Modules.Events.Infrastructure;
 using Cmp.Modules.Identity.Application;
 using Cmp.Modules.Identity.Application.Handlers;
 using Cmp.Modules.Identity.Infrastructure;
+using Cmp.Modules.Integrations.Application;
+using Cmp.Modules.Integrations.Infrastructure;
 using Cmp.Modules.Licenses.Application;
 using Cmp.Modules.Licenses.Infrastructure;
 using Cmp.Modules.Modules.Infrastructure;
@@ -68,6 +70,8 @@ builder.Services.AddDbContext<BillingDocumentsDbContext>((sp, options) =>
     options.UseNpgsql(connectionString).AddInterceptors(sp.GetRequiredService<TenantSessionInterceptor>()));
 builder.Services.AddDbContext<LicensesDbContext>((sp, options) =>
     options.UseNpgsql(connectionString).AddInterceptors(sp.GetRequiredService<TenantSessionInterceptor>()));
+builder.Services.AddDbContext<IntegrationsDbContext>((sp, options) =>
+    options.UseNpgsql(connectionString).AddInterceptors(sp.GetRequiredService<TenantSessionInterceptor>()));
 
 // AddDbContext registra cada contexto con su tipo concreto: para que EfUnitOfWork
 // los reciba vía IEnumerable<DbContext> se exponen también como DbContext.
@@ -82,6 +86,7 @@ builder.Services.AddScoped<DbContext>(sp => sp.GetRequiredService<ModulesDbConte
 builder.Services.AddScoped<DbContext>(sp => sp.GetRequiredService<SubscriptionsDbContext>());
 builder.Services.AddScoped<DbContext>(sp => sp.GetRequiredService<BillingDocumentsDbContext>());
 builder.Services.AddScoped<DbContext>(sp => sp.GetRequiredService<LicensesDbContext>());
+builder.Services.AddScoped<DbContext>(sp => sp.GetRequiredService<IntegrationsDbContext>());
 
 builder.Services.AddCompaniesModule();
 builder.Services.AddIdentityModule();
@@ -94,6 +99,13 @@ builder.Services.AddModulesModule();
 builder.Services.AddSubscriptionsModule();
 builder.Services.AddBillingDocumentsModule();
 builder.Services.AddLicensesModule();
+builder.Services.AddIntegrationsModule();
+
+// W3-T6: pepper HMAC M2M sobre el Secret Manager de Identity (Doc 09 §3.2).
+builder.Services.AddSingleton<IM2mPepperProvider, SecretVaultM2mPepperProvider>();
+builder.Services.AddSingleton<Cmp.Modules.Integrations.Infrastructure.HmacM2mSecretHasher>();
+builder.Services.AddSingleton<Cmp.Modules.Integrations.Application.IM2mSecretHasher>(sp =>
+    sp.GetRequiredService<Cmp.Modules.Integrations.Infrastructure.HmacM2mSecretHasher>());
 
 // ==== Puertos reales de Identity/Authorization respaldados por Subscriptions/Products ====
 // Reemplaza los adaptadores iniciales ilimitados de W1-T4/W1-T5 (constitution §7.2, Doc 05 §2.2).
@@ -126,7 +138,7 @@ builder.Services.AddMediatR(cfg =>
 // ==== Autenticación JWT ES256 (Doc 04 §4.1): valida contra las claves activas ====
 // Sin mapeo de claims: los nombres del token (sub, company_id, ...) se leen tal cual.
 Microsoft.IdentityModel.JsonWebTokens.JsonWebTokenHandler.DefaultInboundClaimTypeMap.Clear();
-builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+builder.Services.AddAuthentication("Smart")
     .AddJwtBearer(options =>
     {
         options.TokenValidationParameters = new TokenValidationParameters
@@ -151,6 +163,26 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
                 context.Options.TokenValidationParameters.IssuerSigningKeys =
                     new JsonWebKeySet(jwksJson).GetSigningKeys();
             }
+        };
+    })
+    .AddScheme<Microsoft.AspNetCore.Authentication.AuthenticationSchemeOptions,
+        Cmp.Api.M2mAuthenticationHandler>(Cmp.Api.M2mAuthenticationHandler.SchemeName, _ => { })
+    .AddPolicyScheme("Smart", "Selector de esquema (JWT o M2M)", options =>
+    {
+        // Enruta al esquema correcto según la forma del token: JWT contextual
+        // (3 segmentos) → JwtBearer; token opaco M2M → handler M2M (Doc 09 §4).
+        options.ForwardDefaultSelector = context =>
+        {
+            var authorization = context.Request.Headers.Authorization.ToString();
+            if (authorization.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
+            {
+                var token = authorization["Bearer ".Length..].Trim();
+                return token.Count(c => c == '.') == 2
+                    ? JwtBearerDefaults.AuthenticationScheme
+                    : Cmp.Api.M2mAuthenticationHandler.SchemeName;
+            }
+
+            return JwtBearerDefaults.AuthenticationScheme;
         };
     });
 builder.Services.AddAuthorizationBuilder();
@@ -186,6 +218,9 @@ if (app.Environment.IsEnvironment("Testing"))
 }
 app.UseAuthentication();
 app.UseAuthorization();
+
+// W3-T6 (Doc 09 §4.3.1): enforcement de capacidades M2M tras la autenticación.
+app.UseMiddleware<Cmp.Api.CapabilityEnforcementMiddleware>();
 
 // ==== Middleware de población de ITenantContextAccessor desde los claims del JWT ====
 // Debe correr DESPUÉS de UseAuthentication para que context.User esté poblado.
@@ -232,6 +267,7 @@ app.MapSubscriptionsEndpoints();
 app.MapBillingDocumentsEndpoints();
 app.MapSubscriptionLifecycleEndpoints();
 app.MapLicensesEndpoints();
+app.MapIntegrationsEndpoints();
 
 // Inicialización de claves de firma ES256 (Doc 04 §4.2): genera la clave activa
 // si no existe (rotación multi-kid con claves retiradas conservadas en el vault).
@@ -240,5 +276,9 @@ using (var scope = app.Services.CreateScope())
     var keyManager = scope.ServiceProvider.GetRequiredService<IJwtSigningKeyManager>();
     await keyManager.EnsureSigningKeysAsync();
 }
+
+// W3-T6: inicialización del pepper HMAC M2M (fail-fast si el vault no responde).
+await app.Services.GetRequiredService<Cmp.Modules.Integrations.Infrastructure.HmacM2mSecretHasher>()
+    .InitializeAsync();
 
 app.Run();

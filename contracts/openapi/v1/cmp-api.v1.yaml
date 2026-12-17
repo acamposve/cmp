@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: CMP — Central Management Platform API
-  version: 1.8.0
+  version: 1.9.0
   description: |
     API raíz de CMP bajo /api/v1/ (constitution.md v0.2.1, Doc 09). Contrato escrito a mano:
     el código lo implementa y Cmp.ContractTests verifica la conformidad bidireccional
@@ -2412,6 +2412,120 @@ paths:
         '403': { $ref: '#/components/responses/Problem' }
         '404': { $ref: '#/components/responses/Problem' }
         '409': { $ref: '#/components/responses/Problem' }
+  /api/v1/integrations/credentials:
+    get:
+      operationId: listM2mCredentials
+      tags: [Integrations]
+      summary: Listado de credenciales M2M (CMP Admin Full, Doc 09 §6.5). Sin material derivado del secreto.
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Credenciales M2M registradas (solo metadatos).
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/M2mCredentialSummary' }
+        '403': { $ref: '#/components/responses/Problem' }
+    post:
+      operationId: createM2mCredential
+      tags: [Integrations]
+      summary: "Crea una credencial M2M (CMP Admin Full). El secreto se devuelve UNA sola vez (Doc 09 §3.1) con su hash de verificación (8 chars SHA-256)."
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateM2mCredentialRequest' }
+      responses:
+        '201':
+          description: Credencial creada; única visualización del secreto.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/M2mCredentialSecretReveal' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+  /api/v1/integrations/credentials/{id}/rotate:
+    post:
+      operationId: rotateM2mCredential
+      tags: [Integrations]
+      summary: "Rotación sin downtime (Doc 09 §3.3): mismo ClientId, nuevo secreto activo de inmediato y secreto anterior válido hasta la ventana de gracia (por defecto 72 h)."
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RotateM2mCredentialRequest' }
+      responses:
+        '201':
+          description: Rotación aplicada; mismo ClientId + nuevo secreto (única visualización).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/M2mCredentialSecretReveal' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+  /api/v1/integrations/credentials/{id}/revoke:
+    post:
+      operationId: revokeM2mCredential
+      tags: [Integrations]
+      summary: "Revocación inmediata (compromiso sospechado): invalida AMBOS secretos sin respetar ventana de gracia (Doc 09 §3.3 regla 3)."
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RevokeM2mCredentialRequest' }
+      responses:
+        '200': { description: Credencial Revoked; ambos secretos invalidados. }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+  /api/v1/integrations/token:
+    post:
+      operationId: issueM2mToken
+      tags: [Integrations]
+      summary: "Intercambio ClientId/ClientSecret por token M2M opaco de 10 min (Modo 2, Doc 09 §4.2). Rate limiting y registro de intentos fallidos."
+      security:
+        - M2mBasicAuth: []
+      responses:
+        '200':
+          description: Token M2M opaco de corta duración.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/M2mTokenResponse' }
+        '401': { $ref: '#/components/responses/Problem' }
+  /api/v1/integrations/capabilities:
+    get:
+      operationId: listApprovedCapabilities
+      tags: [Integrations]
+      summary: "Capacidades aprobadas (CMP Admin Full: todas; producto satélite M2M: solo las propias, Doc 09 §6.5)."
+      security:
+        - BearerAuth: []
+        - M2mBearerAuth: []
+      responses:
+        '200':
+          description: Techo de capacidades M2M por producto (Doc 09 §2.2).
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/ProductCapabilityApprovalResponse' }
+        '403': { $ref: '#/components/responses/Problem' }
 components:
   securitySchemes:
     BearerAuth:
@@ -3649,4 +3763,83 @@ components:
           minItems: 1
           items: { $ref: '#/components/schemas/InvoiceItemRequest' }
         reason: { type: string, minLength: 1, description: "Motivo obligatorio de la corrección (constitution §9.4)." }
+      additionalProperties: false
+    CreateM2mCredentialRequest:
+      type: object
+      required: [productId]
+      properties:
+        productId: { type: string, format: uuid, description: "Producto satélite dueño de la credencial (referencia lógica, Doc 02 R8)." }
+        expiresAt: { type: string, format: date-time, description: "Vencimiento opcional para credenciales temporales (Doc 09 §3.3 regla 5)." }
+      additionalProperties: false
+    RotateM2mCredentialRequest:
+      type: object
+      properties:
+        graceHours:
+          type: integer
+          minimum: 1
+          maximum: 720
+          default: 72
+          description: "Ventana de coexistencia en horas (Doc 09 §3.3): hasta dos secretos activos sobre el mismo ClientId."
+      additionalProperties: false
+    RevokeM2mCredentialRequest:
+      type: object
+      required: [reason]
+      properties:
+        reason: { type: string, minLength: 1, description: "Motivo obligatorio de la revocación (auditoría reforzada, Doc 14)." }
+      additionalProperties: false
+    M2mCredentialSummary:
+      type: object
+      description: Metadatos de credencial M2M; jamás expone secret_hash ni material derivado (Doc 09 §6.5).
+      required: [id, productId, clientId, status, approvedCapabilities]
+      properties:
+        id: { type: string, format: uuid }
+        productId: { type: string, format: uuid }
+        clientId: { type: string, description: "Identificador público ESTABLE: no cambia en rotaciones (Doc 09 §3.3)." }
+        status: { type: string, enum: [Active, Rotated, Revoked, Expired] }
+        expiresAt: { type: string, format: date-time, nullable: true }
+        graceRotationEndsAt: { type: string, format: date-time, nullable: true }
+        approvedCapabilities:
+          type: array
+          items: { type: string }
+          description: "Claves canónicas <product_code>.<module_code>.<action> aprobadas (Doc 06 §4)."
+      additionalProperties: false
+    M2mCredentialSecretReveal:
+      type: object
+      description: Única visualización del secreto (Doc 09 §3.1); nunca se persiste en claro ni se recupera después.
+      required: [id, productId, clientId, secret, verificationHash, status]
+      properties:
+        id: { type: string, format: uuid }
+        productId: { type: string, format: uuid }
+        clientId: { type: string }
+        secret:
+          type: string
+          format: password
+          description: Secreto CSPRNG 256 bits en Base64Url; visible SOLO en esta respuesta.
+        verificationHash:
+          type: string
+          description: "Primeros 8 caracteres del SHA-256 del secreto para confirmar la copia (Doc 09 §3.1)."
+        graceRotationEndsAt: { type: string, format: date-time, nullable: true }
+      additionalProperties: false
+    M2mTokenResponse:
+      type: object
+      required: [token, expiresAtUtc]
+      properties:
+        token:
+          type: string
+          format: password
+          description: Token M2M opaco de 10 min; se valida contra caché de hashes (Doc 09 §4.2).
+        expiresAtUtc: { type: string, format: date-time }
+      additionalProperties: false
+    ProductCapabilityApprovalResponse:
+      type: object
+      description: Aprobación de capacidad por producto (techo M2M, Doc 09 §2.2).
+      required: [id, productId, capabilityKey, approvedByUserId, approvedAt, active]
+      properties:
+        id: { type: string, format: uuid }
+        productId: { type: string, format: uuid }
+        capabilityKey: { type: string }
+        approvedByUserId: { type: string, format: uuid }
+        approvedAt: { type: string, format: date-time }
+        revokedAt: { type: string, format: date-time, nullable: true }
+        active: { type: boolean }
       additionalProperties: false

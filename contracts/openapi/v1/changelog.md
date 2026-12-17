@@ -4,6 +4,33 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 Cada PR que toca contratos actualiza este archivo (Doc 01 §6.1). Los cambios
 incompatibles exigen nueva versión (`/api/v2/`, Doc 09 §6.2).
 
+## [1.9.0] — 2026-12-17
+
+### Added (W3-T6 — Módulo Integrations: Credenciales M2M y Rotación, Doc 09 §2–4)
+
+- Gestión de credenciales M2M (CMP Admin Full, Doc 09 §6.5):
+  - `GET /api/v1/integrations/credentials` — listado de metadatos (jamás `secret_hash`).
+  - `POST /api/v1/integrations/credentials` — creación con secreto CSPRNG 256 bits
+    (Base64Url) de visualización única + hash de verificación (8 chars SHA-256);
+    `409` por ClientId duplicado.
+  - `POST /api/v1/integrations/credentials/{id}/rotate` — rotación sin downtime:
+    mismo `ClientId` estable, nuevo secreto activo de inmediato y secreto anterior
+    válido hasta la ventana de gracia (`graceHours`, por defecto 72 h; hasta dos
+    secretos activos simultáneos, Doc 09 §3.3).
+  - `POST /api/v1/integrations/credentials/{id}/revoke` — revocación inmediata de
+    ambos secretos sin respetar la ventana de gracia (motivo obligatorio).
+- `POST /api/v1/integrations/token` — intercambio `Authorization: Basic`
+  (ClientId/ClientSecret) por token M2M opaco de 10 min (Modo 2, Doc 09 §4.2).
+- `GET /api/v1/integrations/capabilities` — techo de capacidades M2M por producto
+  (CMP Admin Full: todas; producto satélite M2M: solo las propias).
+- Esquemas nuevos: `CreateM2mCredentialRequest`, `RotateM2mCredentialRequest`,
+  `RevokeM2mCredentialRequest`, `M2mCredentialSummary`,
+  `M2mCredentialSecretReveal`, `M2mTokenResponse`,
+  `ProductCapabilityApprovalResponse`.
+- Nota: la migración `cmp_integrations` amplía el DDL canónico de Doc 02 §3.9ter
+  con `rotated_secret_hash`, `grace_rotation_ends_at` y el estado `Rotated`
+  (ampliación ya descrita en Doc 09 §2.1; Doc 02 se revisará aparte).
+
 ## [1.8.0] — 2026-12-16
 
 ### Added (W3-T5 — Motor de Estado Comercial y Política de Mora, Doc 08 §5–7)

@@ -8,6 +8,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Cmp.Modules.Integrations.Application\Cmp.Modules.Integrations.Application.csproj" />
     <ProjectReference Include="..\Cmp.Modules.Integrations.Domain\Cmp.Modules.Integrations.Domain.csproj" />
+    <ProjectReference Include="..\Cmp.Modules.Integrations.PublicApi\Cmp.Modules.Integrations.PublicApi.csproj" />
     <ProjectReference Include="..\..\..\buildingblocks\Cmp.BuildingBlocks.Infrastructure\Cmp.BuildingBlocks.Infrastructure.csproj" />
   </ItemGroup>
 </Project>
