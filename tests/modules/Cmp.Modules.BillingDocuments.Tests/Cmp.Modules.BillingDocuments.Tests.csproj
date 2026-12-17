@@ -13,5 +13,9 @@
   <ItemGroup>
     <ProjectReference Include="..\..\..\src\modules\BillingDocuments\Cmp.Modules.BillingDocuments.Application\Cmp.Modules.BillingDocuments.Application.csproj" />
     <ProjectReference Include="..\..\..\src\modules\BillingDocuments\Cmp.Modules.BillingDocuments.Domain\Cmp.Modules.BillingDocuments.Domain.csproj" />
+    <ProjectReference Include="..\..\..\src\modules\BillingDocuments\Cmp.Modules.BillingDocuments.PublicApi\Cmp.Modules.BillingDocuments.PublicApi.csproj" />
+    <ProjectReference Include="..\..\..\src\modules\Companies\Cmp.Modules.Companies.PublicApi\Cmp.Modules.Companies.PublicApi.csproj" />
+    <ProjectReference Include="..\..\..\src\modules\Subscriptions\Cmp.Modules.Subscriptions.PublicApi\Cmp.Modules.Subscriptions.PublicApi.csproj" />
+    <ProjectReference Include="..\..\..\src\modules\Licenses\Cmp.Modules.Licenses.PublicApi\Cmp.Modules.Licenses.PublicApi.csproj" />
   </ItemGroup>
 </Project>

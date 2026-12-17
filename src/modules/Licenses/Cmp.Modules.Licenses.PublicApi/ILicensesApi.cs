@@ -24,6 +24,10 @@ public interface ILicensesApi
 
     /// <summary>Reactiva las licencias suspendidas de la empresa (constitution §10.3).</summary>
     Task<bool> ReactivateByCompanyAsync(Guid companyId, CancellationToken ct = default);
+
+    /// <summary>Indica si la empresa tiene al menos una licencia Active
+    /// (actividad comercial vigente, Doc 08 §5.1). Solo lectura.</summary>
+    Task<bool> HasActiveCommercialActivityAsync(Guid companyId, CancellationToken ct = default);
 }
 
 /// <summary>Resumen de licencia para otros módulos (inmutable, Doc 01 §4.5).</summary>

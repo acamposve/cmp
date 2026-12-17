@@ -21,7 +21,10 @@
         "UserDeactivated", "UserRoleChanged", "MembershipSuspended",
         "SessionRevoked", "LicenseActivated", "LicenseSuspended",
         "SubscriptionRenewed", "CompanySuspended", "CompanyReactivated",
-        "CompanyDeactivated", "ProductModuleChanged"
+        "CompanyDeactivated", "ProductModuleChanged",
+        "InvoiceRegistered", "InvoicePaid", "InvoiceVoided",
+        "CompanyDelinquencyTriggered", "CompanyDelinquencyResolved",
+        "CompanyDelinquencyThresholdExceeded", "CompanyDelinquencyRegularized"
       ],
       "description": "Tipo canónico del evento. Cada tipo tiene su JSON Schema versionado en contracts/events/v1/."
     },

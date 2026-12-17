@@ -40,6 +40,11 @@ public sealed class SubscriptionRepository(SubscriptionsDbContext dbContext) : I
             && s.ProductId == productId
             && (s.Status == SubscriptionStatus.Active || s.Status == SubscriptionStatus.GracePeriod), ct);
 
+    public async Task<bool> HasActiveByCompanyAsync(Guid companyId, CancellationToken ct = default)
+        => await dbContext.Subscriptions.AnyAsync(s =>
+            s.CompanyId == companyId
+            && (s.Status == SubscriptionStatus.Active || s.Status == SubscriptionStatus.GracePeriod), ct);
+
     public async Task<IReadOnlyList<Subscription>> ListDueForRenewalAsync(
         DateTimeOffset nowUtc, CancellationToken ct = default)
         => await dbContext.Subscriptions

@@ -8,7 +8,9 @@ namespace Cmp.Modules.BillingDocuments.Infrastructure;
 public sealed class InvoiceRepository(BillingDocumentsDbContext dbContext) : IInvoiceRepository
 {
     public async Task<Invoice?> GetByIdAsync(InvoiceId id, CancellationToken ct = default)
-        => await dbContext.Invoices.FirstOrDefaultAsync(i => i.Id == id, ct);
+        => await dbContext.Invoices
+            .Include(i => i.Items)
+            .FirstOrDefaultAsync(i => i.Id == id, ct);
 
     public async Task<Invoice?> GetByExternalRefAsync(
         Guid companyId, string externalDocumentRef, CancellationToken ct = default)
@@ -17,12 +19,16 @@ public sealed class InvoiceRepository(BillingDocumentsDbContext dbContext) : IIn
 
     public async Task<IReadOnlyList<Invoice>> ListByCompanyAsync(Guid companyId, CancellationToken ct = default)
         => await dbContext.Invoices
+            .Include(i => i.Items)
             .Where(i => i.CompanyId == companyId)
             .OrderBy(i => i.CreatedAt)
             .ToListAsync(ct);
 
     public async Task<IReadOnlyList<Invoice>> ListAllAsync(CancellationToken ct = default)
-        => await dbContext.Invoices.OrderBy(i => i.CreatedAt).ToListAsync(ct);
+        => await dbContext.Invoices
+            .Include(i => i.Items)
+            .OrderBy(i => i.CreatedAt)
+            .ToListAsync(ct);
 
     public async Task<IReadOnlyList<InvoiceItem>> ListPaidItemsBySubscriptionsAsync(
         IReadOnlyCollection<Guid> subscriptionIds, CancellationToken ct = default)

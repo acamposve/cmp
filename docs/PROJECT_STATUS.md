@@ -1,7 +1,7 @@
 # CMP — Estado del Proyecto (Auditoría SDD)
 
 **Base normativa:** `constitution.md` v0.2.1 · **Metodología:** Specification-Driven Development (`constitution.md` §21.4, §26)
-**Fecha de auditoría:** 14/12/2026 · **Rama:** `feat/W3-T4-billing-documents` (PR #13 integrado en `main`)
+**Fecha de auditoría:** 16/12/2026 · **Rama:** `feat/W3-T5-commercial-status-engine`
 **Complemento de:** `docs/implementation/01-implementation-tracker.md` (tracker operativo por tareas)
 
 ---
@@ -83,7 +83,7 @@
 
 | Módulo | Evidencia | Pruebas unitarias | Migración SQL | RLS |
 | :--- | :--- | :---: | :---: | :---: |
-| Companies | `src/modules/Companies/` | 37 | ✅ | ✅ |
+| Companies | `src/modules/Companies/` | 38 | ✅ | ✅ |
 | Identity | `src/modules/Identity/` | 91 | ✅ | ✅ |
 | Authorization | `src/modules/Authorization/` | 54 | ✅ | ✅ |
 | Audit | `src/modules/Audit/` | 17 | ✅ | ✅ |
@@ -91,9 +91,9 @@
 | Documents (S3/MinIO + PDF) | `src/modules/Documents/` | 41 | ✅ | ✅ |
 | Products | `src/modules/Products/` | 35 | ✅ | ✅ |
 | Modules | `src/modules/Modules/` | 22 | ✅ | ✅ |
-| Subscriptions | `src/modules/Subscriptions/` | 40 | ✅ | ✅ |
-| Licenses (leases 72 h) | `src/modules/Licenses/` | 38 | ✅ | ✅ |
-| BillingDocuments (facturas externas) | `src/modules/BillingDocuments/` | 45 | ✅ | ✅ |
+| Subscriptions | `src/modules/Subscriptions/` | 42 | ✅ | ✅ |
+| Licenses (leases 72 h) | `src/modules/Licenses/` | 41 | ✅ | ✅ |
+| BillingDocuments (facturas externas) | `src/modules/BillingDocuments/` | 69 | ✅ | ✅ |
 
 ### 4.2. Módulos pendientes (solo scaffolding `Placeholder.cs`)
 
@@ -128,8 +128,8 @@
 
 | Ítem | Estado | Evidencia |
 | :--- | :--- | :--- |
-| Pruebas no integración | ✅ 608 pruebas en 14 proyectos (módulos, BuildingBlocks, arquitectura y contratos); 5 proyectos de módulos aún sin pruebas (Integrations, Notifications, Privacy, SecurityIncidents, Administration) | `tests/` |
-| Pruebas de integración (Testcontainers PG + MinIO) | ✅ 11 suites | `tests/integration/Cmp.IntegrationTests/` |
+| Pruebas no integración | ✅ 666 pruebas en 14 proyectos (módulos, BuildingBlocks, arquitectura y contratos); 5 proyectos de módulos aún sin pruebas (Integrations, Notifications, Privacy, SecurityIncidents, Administration) | `tests/` |
+| Pruebas de integración (Testcontainers PG + MinIO) | ✅ 12 suites | `tests/integration/Cmp.IntegrationTests/` |
 | Pruebas de arquitectura (NetArchTest) | ✅ | `tests/architecture/Cmp.ArchitectureTests` |
 | Pruebas de contratos | ✅ | `tests/contracts/Cmp.ContractTests` |
 | CI (build, format, vulnerable, Spectral, oasdiff, Gitleaks, frontend) | ✅ | `.github/workflows/ci.yml` |
@@ -164,9 +164,17 @@
 - ✅ Pruebas: 45 unitarias (dominio, detector de huecos, handlers, consumidor) + 4 de integración (RLS cross-tenant, unicidad, Outbox) sobre PostgreSQL real.
 - ✅ Cobertura: `BillingDocuments.Domain` **88 %**, `BillingDocuments.Application` **90,8 %** (≥ 80 %, §22.2); agregado **89,9 %**.
 
-### Tarea siguiente: **W3-T5 — Motor de Estado Comercial y Política de Mora** (la primera tarea no completada del tracker)
+**W3-T5 completada (2026-12-16, rama `feat/W3-T5-commercial-status-engine`):**
+- ✅ `CommercialStatusEngine` (Doc 08 §5.1): jerarquía determinista `EnMora > Pendiente > AlDia > SinActividad`, conteos de vencidas/no vencidas y día comercial en `America/Montevideo` con persistencia UTC.
+- ✅ `CommercialStatusEvaluationJob` (Doc 08 §5.3): evaluación horaria y bajo demanda ante `InvoiceRegistered`/`InvoicePaid`/`InvoiceVoided`; idempotencia por `(evaluation_date, company_id)`; solo empresas `Active`/`Suspended`.
+- ✅ Eventos y contratos: `CompanyDelinquencyTriggered`, `CompanyDelinquencyResolved`, `CompanyDelinquencyThresholdExceeded` y `CompanyDelinquencyRegularized` con JSON Schema v1.
+- ✅ Worker: consumo desde el Outbox, suspensión de empresa y de todas las licencias Active al superar el umbral, reactivación automática sin extensión de cobertura, activación de licencias por `InvoicePaid` y suspensión por `InvoiceVoidedCoverageGap`.
+- ✅ API de solo lectura `GET /api/v1/companies/{id}/commercial-status` y consulta interna `IBillingDocumentsApi` (estado comercial, conteo de vencidas y detalle de factura).
+- ✅ Migración `0002_commercial_status_evaluations.sql` con RLS por `company_id` y pruebas `U1–U18` / `I1–I16` (16 pruebas de integración nuevas); cobertura `BillingDocuments` Dominio+Aplicación **93,1 %** (agregado Domain/Application **83,6 %**).
 
-**Tareas siguientes en cola:** W3-T5 (motor de mora — consumirá `InvoiceVoidedCoverageGap` y estados de factura), W3-T6 (Integrations M2M), W3-T7 (Sync Digest — endpoint ya contratado), W3-T8 (contratos completos), y la **aprobación del Doc 17** (única especificación §26 no aprobada).
+### Tarea siguiente: **W3-T6 — Módulo `Integrations` (Credenciales M2M y Rotación)** (la primera tarea no completada del tracker)
+
+**Tareas siguientes en cola:** W3-T6 (Integrations M2M), W3-T7 (Sync Digest — endpoint ya contratado), W3-T8 (contratos completos), y la **aprobación del Doc 17** (única especificación §26 no aprobada).
 
 ---
 

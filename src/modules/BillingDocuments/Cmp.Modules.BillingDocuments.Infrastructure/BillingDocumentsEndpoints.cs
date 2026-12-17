@@ -2,6 +2,8 @@ using Cmp.BuildingBlocks.Application;
 using Cmp.BuildingBlocks.Domain;
 using Cmp.Modules.BillingDocuments.Application;
 using Cmp.Modules.BillingDocuments.Domain;
+using Cmp.Modules.BillingDocuments.PublicApi;
+using Cmp.Modules.Companies.PublicApi;
 using MediatR;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -127,6 +129,29 @@ public static class BillingDocumentsEndpoints
             return result.IsSuccess
                 ? Results.Created($"/api/v1/billing-documents/{result.Value}", new { id = result.Value })
                 : MapError(result.Error);
+        }).RequireAuthorization();
+
+        // GET /api/v1/companies/{id}/commercial-status — estado comercial de
+        // solo lectura (Doc 08 §5.1, §7.3). RLS/EF garantiza 404 anti-enumeración
+        // para el Company Administrator de otra empresa.
+        app.MapGet("/api/v1/companies/{id:guid}/commercial-status", async (
+            Guid id,
+            IBillingDocumentsApi billingDocuments,
+            ICompaniesApi companies,
+            CancellationToken ct) =>
+        {
+            var company = await companies.GetByIdAsync(id, ct);
+            if (company is null)
+            {
+                return Results.Problem(statusCode: 404, title: "not_found",
+                    extensions: new Dictionary<string, object?>
+                    {
+                        ["code"] = "Companies.NotFound"
+                    });
+            }
+
+            var status = await billingDocuments.GetCommercialStatusAsync(id, ct);
+            return Results.Ok(status);
         }).RequireAuthorization();
 
         return app;

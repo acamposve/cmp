@@ -59,4 +59,7 @@ public sealed class LicensesApi(
 
         return suspended.Count > 0;
     }
+
+    public async Task<bool> HasActiveCommercialActivityAsync(Guid companyId, CancellationToken ct = default)
+        => await licenses.HasActiveByCompanyAsync(companyId, ct);
 }

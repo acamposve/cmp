@@ -45,5 +45,12 @@ public sealed class CompanyRepository(CompaniesDbContext dbContext) : ICompanyRe
             .ToListAsync(ct);
     }
 
+    public async Task<IReadOnlyList<Company>> ListActiveOrSuspendedAsync(CancellationToken ct = default)
+        => await dbSet()
+            .Where(c => c.Status == CompanyStatus.Active || c.Status == CompanyStatus.Suspended)
+            .OrderBy(c => c.RegisteredAt)
+            .ThenBy(c => c.LegalName)
+            .ToListAsync(ct);
+
     private DbSet<Company> dbSet() => dbContext.Companies;
 }

@@ -22,6 +22,7 @@ internal static class BillingDocumentsSystemActor
 /// </summary>
 public sealed class RegisterInvoiceCommandHandler(
     IInvoiceRepository repository,
+    IOutboxWriter outbox,
     IAuditRecorder audit,
     IClock clock)
     : ICommandHandler<RegisterInvoiceCommand, Guid>
@@ -50,6 +51,27 @@ public sealed class RegisterInvoiceCommandHandler(
         }
 
         await repository.AddAsync(invoice, cancellationToken);
+
+        // Evento canónico InvoiceRegistered (Doc 08 §7.2, contrato v1) en la misma
+        // transacción del registro, para el motor de mora y consumidores externos.
+        await outbox.EnqueueAsync(new IntegrationEventEnvelope(
+            EventId: Guid.CreateVersion7(),
+            EventType: "InvoiceRegistered",
+            OccurredAtUtc: now,
+            CompanyId: invoice.CompanyId,
+            ProductId: null,
+            SchemaVersion: IntegrationEventEnvelope.CurrentSchemaVersion,
+            CorrelationId: null,
+            Priority: EventPriority.Normal,
+            Payload: JsonSerializer.SerializeToDocument(new
+            {
+                companyId = invoice.CompanyId,
+                invoiceId = invoice.Id.Value,
+                externalDocumentRef = invoice.ExternalDocumentRef,
+                issuedAt = invoice.IssuedAt,
+                dueAt = invoice.DueAt,
+            })), cancellationToken);
+
         await audit.RecordAsync(new AuditEntryDraft(
             AuditEventCategory.Billing,
             AuditEventActorType.User,
@@ -194,7 +216,13 @@ public sealed class VoidInvoiceCommandHandler(
         {
             var subscriptionIds = invoice.Items.Select(i => i.SubscriptionId).Distinct().ToList();
             var paidItems = await repository.ListPaidItemsBySubscriptionsAsync(subscriptionIds, cancellationToken);
-            gaps.AddRange(CoverageGapDetector.DetectCoverageGaps(invoice, paidItems, now));
+            // La factura que se está anulando aún puede figurar como Paid en BD hasta
+            // el commit; sus propios ítems no pueden considerarse cobertura vigente
+            // (solo OTRAS facturas Paid cubren, Doc 08 §4.3).
+            var otherPaidItems = paidItems
+                .Where(item => item.InvoiceId != invoice.Id)
+                .ToList();
+            gaps.AddRange(CoverageGapDetector.DetectCoverageGaps(invoice, otherPaidItems, now));
         }
 
         await outbox.EnqueueAsync(new IntegrationEventEnvelope(

@@ -8,6 +8,10 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Cmp.Modules.BillingDocuments.Domain\Cmp.Modules.BillingDocuments.Domain.csproj" />
+    <ProjectReference Include="..\Cmp.Modules.BillingDocuments.PublicApi\Cmp.Modules.BillingDocuments.PublicApi.csproj" />
+    <ProjectReference Include="..\..\Companies\Cmp.Modules.Companies.PublicApi\Cmp.Modules.Companies.PublicApi.csproj" />
+    <ProjectReference Include="..\..\Subscriptions\Cmp.Modules.Subscriptions.PublicApi\Cmp.Modules.Subscriptions.PublicApi.csproj" />
+    <ProjectReference Include="..\..\Licenses\Cmp.Modules.Licenses.PublicApi\Cmp.Modules.Licenses.PublicApi.csproj" />
     <ProjectReference Include="..\..\..\buildingblocks\Cmp.BuildingBlocks.Application\Cmp.BuildingBlocks.Application.csproj" />
     <ProjectReference Include="..\..\..\buildingblocks\Cmp.BuildingBlocks.Contracts\Cmp.BuildingBlocks.Contracts.csproj" />
     <ProjectReference Include="..\..\..\buildingblocks\Cmp.BuildingBlocks.EventContracts\Cmp.BuildingBlocks.EventContracts.csproj" />

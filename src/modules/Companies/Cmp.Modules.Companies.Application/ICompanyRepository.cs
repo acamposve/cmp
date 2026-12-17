@@ -17,4 +17,8 @@ public interface ICompanyRepository
     /// <summary>Lista paginada con filtros por estado y texto (Doc 03 §3.1).</summary>
     Task<IReadOnlyList<Company>> ListAsync(
         CompanyStatus? status, string? searchText, int page, int pageSize, CancellationToken ct = default);
+
+    /// <summary>Empresas evaluables por la política de mora (Active o Suspended,
+    /// Doc 08 §5.2). Consulta de plataforma; el RLS/EF filtra según contexto.</summary>
+    Task<IReadOnlyList<Company>> ListActiveOrSuspendedAsync(CancellationToken ct = default);
 }

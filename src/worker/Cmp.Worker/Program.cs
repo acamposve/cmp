@@ -1,12 +1,17 @@
 using Cmp.BuildingBlocks.Application;
 using Cmp.BuildingBlocks.Domain;
+using Cmp.BuildingBlocks.EventContracts;
 using Cmp.BuildingBlocks.Infrastructure;
 using Cmp.Modules.Audit.Application;
 using Cmp.Modules.Audit.Infrastructure;
+using Cmp.Modules.BillingDocuments.Infrastructure;
+using Cmp.Modules.Companies.Infrastructure;
 using Cmp.Modules.Events.Application;
 using Cmp.Modules.Events.Infrastructure;
+using Cmp.Modules.Identity.Infrastructure;
 using Cmp.Modules.Licenses.Application;
 using Cmp.Modules.Licenses.Infrastructure;
+using Cmp.Modules.Products.Infrastructure;
 using Cmp.Modules.Subscriptions.Application;
 using Cmp.Modules.Subscriptions.Infrastructure;
 using Microsoft.EntityFrameworkCore;
@@ -22,6 +27,7 @@ var connectionString = builder.Configuration.GetConnectionString("Default")
 builder.Services.AddSingleton<ITenantContextAccessor, AsyncLocalTenantContextAccessor>();
 builder.Services.AddSingleton<TenantSessionInterceptor>();
 builder.Services.AddSingleton<IClock, SystemClock>();
+builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton(new NpgsqlDataSourceBuilder(connectionString).Build());
 builder.Services.AddScoped<IOutboxWriter, OutboxWriter>();
 builder.Services.AddScoped<IUnitOfWork, EfUnitOfWork>();
@@ -34,17 +40,57 @@ builder.Services.AddDbContext<SubscriptionsDbContext>((sp, options) =>
     options.UseNpgsql(connectionString).AddInterceptors(sp.GetRequiredService<TenantSessionInterceptor>()));
 builder.Services.AddDbContext<LicensesDbContext>((sp, options) =>
     options.UseNpgsql(connectionString).AddInterceptors(sp.GetRequiredService<TenantSessionInterceptor>()));
+builder.Services.AddDbContext<CompaniesDbContext>((sp, options) =>
+    options.UseNpgsql(connectionString).AddInterceptors(sp.GetRequiredService<TenantSessionInterceptor>()));
+builder.Services.AddDbContext<BillingDocumentsDbContext>((sp, options) =>
+    options.UseNpgsql(connectionString).AddInterceptors(sp.GetRequiredService<TenantSessionInterceptor>()));
+builder.Services.AddDbContext<ProductsDbContext>((sp, options) =>
+    options.UseNpgsql(connectionString).AddInterceptors(sp.GetRequiredService<TenantSessionInterceptor>()));
 
 builder.Services.AddScoped<DbContext>(sp => sp.GetRequiredService<AuditDbContext>());
 builder.Services.AddScoped<DbContext>(sp => sp.GetRequiredService<EventsDbContext>());
 builder.Services.AddScoped<DbContext>(sp => sp.GetRequiredService<SubscriptionsDbContext>());
 builder.Services.AddScoped<DbContext>(sp => sp.GetRequiredService<LicensesDbContext>());
+builder.Services.AddScoped<DbContext>(sp => sp.GetRequiredService<CompaniesDbContext>());
+builder.Services.AddScoped<DbContext>(sp => sp.GetRequiredService<BillingDocumentsDbContext>());
+builder.Services.AddScoped<DbContext>(sp => sp.GetRequiredService<ProductsDbContext>());
 
 builder.Services.AddAuditModule();
+// AuditApi (consumido por el puerto IAuditRecorder) resuelve IMediator para
+// registrar y verificar la cadena; el Worker necesita el mediador y los handlers
+// de auditoría para que los jobs existentes y los consumidores de mora auditen.
+builder.Services.AddMediatR(cfg =>
+{
+    cfg.RegisterServicesFromAssemblyContaining<Cmp.Modules.Audit.Application.AuditChainVerificationJob>();
+});
 builder.Services.AddEventsModule();
 builder.Services.AddSubscriptionsModule();
 builder.Services.AddLicensesModule();
+builder.Services.AddProductsModule();
+builder.Services.AddCompaniesModule();
+builder.Services.AddBillingDocumentsModule();
+
+// El Worker resuelve el módulo Licenses para la evaluación comercial. El puerto
+// de firma de leases (ILeaseSigningKeyProvider) es una dependencia de construcción
+// de ILicensesApi; el Worker no emite leases, pero mantiene el adaptador real
+// sobre el Secret Manager de Identity.
+builder.Services.AddSingleton<ISecretVault, InMemorySecretVault>();
+builder.Services.AddSingleton<ILeaseSigningKeyProvider, Cmp.Worker.WorkerLeaseSigningKeyProvider>();
 builder.Services.AddHttpClient<IWebhookHttpSender, WebhookHttpSender>();
+
+// W3-T5: consumo interno de los eventos del Outbox (Doc 08 §5-7, Doc 10 §4.3).
+// El handler de umbral/regularización traduce eventos en comandos de Companies y
+// Licenses; el handler de facturas re-evalúa el estado comercial bajo demanda.
+builder.Services.AddScoped<IEventBus, InMemoryEventBus>();
+builder.Services.AddScoped<Cmp.Worker.CompanyDelinquencyEventConsumer>();
+builder.Services.AddScoped<IEventHandler<IntegrationEventEnvelope>>(
+    sp => sp.GetRequiredService<Cmp.Worker.CompanyDelinquencyEventConsumer>());
+builder.Services.AddScoped<Cmp.Worker.InvoicePaidLicenseConsumer>();
+builder.Services.AddScoped<IEventHandler<IntegrationEventEnvelope>>(
+    sp => sp.GetRequiredService<Cmp.Worker.InvoicePaidLicenseConsumer>());
+builder.Services.AddScoped<Cmp.Worker.InvoiceVoidedCoverageGapConsumer>();
+builder.Services.AddScoped<IEventHandler<IntegrationEventEnvelope>>(
+    sp => sp.GetRequiredService<Cmp.Worker.InvoiceVoidedCoverageGapConsumer>());
 
 // W2-T2 (Doc 11 §4.3): particiones mensuales al arranque + verificación de la
 // cadena criptográfica (incremental cada 6 h, completa semanal) en el Worker.
@@ -58,6 +104,10 @@ builder.Services.AddHostedService<Cmp.Worker.WebhookDeliveryMaintenanceService>(
 // W3-T3 (Doc 07 §3): ciclo de vida diario de suscripciones y licencias
 // (renovación anticipada 15 días, gracia configurable, corte por expiración).
 builder.Services.AddHostedService<Cmp.Worker.SubscriptionLifecycleMaintenanceService>();
+
+// W3-T5 (Doc 08 §5.3): evaluación horaria del estado comercial; los eventos de
+// factura disparan además la evaluación bajo demanda desde el Outbox.
+builder.Services.AddHostedService<Cmp.Worker.CommercialStatusMaintenanceService>();
 
 var app = builder.Build();
 app.Run();
@@ -153,8 +203,18 @@ namespace Cmp.Worker
                 try
                 {
                     using var scope = scopeFactory.CreateScope();
-                    var job = scope.ServiceProvider.GetRequiredService<OutboxDispatcherJob>();
-                    await job.RunAsync(BatchSize, stoppingToken);
+                    var tenantAccessor = scope.ServiceProvider.GetRequiredService<ITenantContextAccessor>();
+                    tenantAccessor.SetContext(new TenantContext(
+                        null, null, null, IsPlatformAdmin: true, Guid.CreateVersion7()));
+                    try
+                    {
+                        var job = scope.ServiceProvider.GetRequiredService<OutboxDispatcherJob>();
+                        await job.RunAsync(BatchSize, stoppingToken);
+                    }
+                    finally
+                    {
+                        tenantAccessor.SetContext(TenantContext.Empty);
+                    }
                 }
                 catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
                 {

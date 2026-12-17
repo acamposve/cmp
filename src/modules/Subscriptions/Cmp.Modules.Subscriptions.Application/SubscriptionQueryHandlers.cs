@@ -71,6 +71,18 @@ public sealed class SubscriptionsApi(ISubscriptionRepository repository) : ISubs
         return subscription is null ? null : subscription.MapToSummary();
     }
 
+    public async Task<SubscriptionSummaryDto?> GetByIdAsync(
+        Guid subscriptionId, CancellationToken ct = default)
+    {
+        if (subscriptionId == Guid.Empty)
+        {
+            return null;
+        }
+
+        var subscription = await repository.GetByIdAsync(SubscriptionId.From(subscriptionId), ct);
+        return subscription is null ? null : subscription.MapToSummary();
+    }
+
     public async Task<int> GetUserQuotaLimitAsync(Guid companyId, CancellationToken ct = default)
     {
         var subscriptions = await repository.ListByCompanyAsync(companyId, ct);
@@ -114,4 +126,7 @@ public sealed class SubscriptionsApi(ISubscriptionRepository repository) : ISubs
 
         return suspended.Count > 0;
     }
+
+    public async Task<bool> HasActiveCommercialActivityAsync(Guid companyId, CancellationToken ct = default)
+        => await repository.HasActiveByCompanyAsync(companyId, ct);
 }

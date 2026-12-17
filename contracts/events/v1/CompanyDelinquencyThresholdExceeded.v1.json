@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cmp.example.com/schemas/events/v1/CompanyDelinquencyThresholdExceeded.v1.json",
+  "title": "CompanyDelinquencyThresholdExceeded payload v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "companyId", "overdueUnpaidInvoices", "pendingNotDueInvoices",
+    "exceededAt", "evaluationDate"
+  ],
+  "properties": {
+    "companyId": { "type": "string", "format": "uuid" },
+    "overdueUnpaidInvoices": { "type": "integer", "minimum": 2 },
+    "pendingNotDueInvoices": { "type": "integer", "minimum": 0 },
+    "exceededAt": { "type": "string", "format": "date-time", "description": "UTC ISO 8601." },
+    "evaluationDate": {
+      "type": "string",
+      "format": "date",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+      "description": "Día comercial (Zona Horaria Comercial Oficial) de la evaluación."
+    }
+  }
+}

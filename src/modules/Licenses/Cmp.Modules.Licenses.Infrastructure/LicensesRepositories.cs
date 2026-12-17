@@ -43,6 +43,10 @@ public sealed class LicenseRepository(LicensesDbContext dbContext) : ILicenseRep
         => await dbContext.Licenses.AnyAsync(l =>
             l.CompanyId == companyId && l.ProductId == productId && l.Status == LicenseStatus.Active, ct);
 
+    public async Task<bool> HasActiveByCompanyAsync(Guid companyId, CancellationToken ct = default)
+        => await dbContext.Licenses.AnyAsync(l =>
+            l.CompanyId == companyId && l.Status == LicenseStatus.Active, ct);
+
     public async Task AddAsync(License license, CancellationToken ct = default)
         => await dbContext.Licenses.AddAsync(license, ct);
 }

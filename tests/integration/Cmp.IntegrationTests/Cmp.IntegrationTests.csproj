@@ -17,6 +17,9 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\..\src\api\Cmp.Api\Cmp.Api.csproj" />
+    <ProjectReference Include="..\..\..\src\worker\Cmp.Worker\Cmp.Worker.csproj">
+      <Aliases>WorkerRef</Aliases>
+    </ProjectReference>
     <ProjectReference Include="..\..\..\src\buildingblocks\Cmp.BuildingBlocks.Infrastructure\Cmp.BuildingBlocks.Infrastructure.csproj" />
     <ProjectReference Include="..\..\..\src\buildingblocks\Cmp.BuildingBlocks.EventContracts\Cmp.BuildingBlocks.EventContracts.csproj" />
     <ProjectReference Include="..\..\..\src\modules\Companies\Cmp.Modules.Companies.Domain\Cmp.Modules.Companies.Domain.csproj" />

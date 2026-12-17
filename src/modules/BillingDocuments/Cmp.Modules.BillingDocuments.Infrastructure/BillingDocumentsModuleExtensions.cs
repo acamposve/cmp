@@ -1,4 +1,5 @@
 using Cmp.BuildingBlocks.Application;
+using Cmp.BuildingBlocks.EventContracts;
 using Cmp.Modules.BillingDocuments.Application;
 using Cmp.Modules.BillingDocuments.PublicApi;
 using Microsoft.Extensions.DependencyInjection;
@@ -12,7 +13,15 @@ public static class BillingDocumentsModuleExtensions
     {
         services.AddScoped<BillingDocumentsDbContext>();
         services.AddScoped<IInvoiceRepository, InvoiceRepository>();
+        services.AddScoped<ICommercialStatusEvaluationRepository, CommercialStatusEvaluationRepository>();
         services.AddScoped<IBillingDocumentsApi, BillingDocumentsApi>();
+
+        // W3-T5: motor de estado comercial y consumo de eventos de factura
+        // (evaluación bajo demanda en el Worker, Doc 08 §5.3).
+        services.AddOptions<CommercialStatusOptions>()
+            .BindConfiguration(CommercialStatusOptions.SectionName);
+        services.AddScoped<CommercialStatusEvaluationJob>();
+        services.AddScoped<IEventHandler<IntegrationEventEnvelope>, InvoiceCommercialStatusConsumer>();
 
         // Consumidor interno del evento SubscriptionRenewalRequested (Doc 08 §8.3).
         services.AddScoped<SubscriptionRenewalRequestedConsumer>();

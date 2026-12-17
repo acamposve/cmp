@@ -272,6 +272,8 @@ public sealed class BillingDocumentsIntegrationTests : IAsyncLifetime
         var eventTypes = await admin.QueryAsync<string>(
             "SELECT event_type FROM cmp_events.outbox_messages WHERE event_type LIKE 'Invoice%' ORDER BY created_at");
         eventTypes.ToList().ShouldContain("InvoicePaid");
-        eventTypes.ToList().ShouldContain("InvoiceVoided");
+        // La única factura pagada cubría el período: anularla descubre un hueco
+        // completo y emite la variante de alta prioridad (Doc 08 §4.3).
+        eventTypes.ToList().ShouldContain("InvoiceVoidedCoverageGap");
     }
 }
