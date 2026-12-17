@@ -3,6 +3,7 @@ using Cmp.BuildingBlocks.Application;
 using Cmp.BuildingBlocks.Domain;
 using Cmp.BuildingBlocks.EventContracts;
 using Cmp.BuildingBlocks.Infrastructure;
+using Cmp.Modules.BillingDocuments.PublicApi;
 using Cmp.Modules.Licenses.Domain;
 using Cmp.Modules.Licenses.PublicApi;
 using Cmp.Modules.Products.PublicApi;
@@ -176,6 +177,7 @@ public sealed class SuspendLicensesByCompanyCommandHandler(
 /// <summary>Reactivación de licencias suspendidas (constitution §10.3). Auditada.</summary>
 public sealed class ReactivateLicensesByCompanyCommandHandler(
     ILicenseRepository licenses,
+    IBillingDocumentsApi billingDocuments,
     IAuditRecorder audit,
     IClock clock)
     : ICommandHandler<ReactivateLicensesByCompanyCommand>
@@ -189,9 +191,20 @@ public sealed class ReactivateLicensesByCompanyCommandHandler(
                 "Licenses.NoneSuspended", "No hay licencias suspendidas para la empresa."));
         }
 
+        // Reactivación selectiva (Doc 08 §6.2, constitution §10.3): solo licencias
+        // sustentadas por cobertura pagada vigente. Una cobertura vencida NO se
+        // reactiva ni se extiende gratuitamente.
+        var reactivated = 0;
         foreach (var license in suspended)
         {
+            if (!await billingDocuments.HasActiveCoverageAsync(
+                    command.CompanyId, license.SubscriptionId, cancellationToken))
+            {
+                continue;
+            }
+
             license.Reactivate(clock.UtcNow);
+            reactivated++;
         }
 
         await audit.RecordAsync(new AuditEntryDraft(
@@ -203,7 +216,11 @@ public sealed class ReactivateLicensesByCompanyCommandHandler(
             "License",
             suspended[0].Id.Value,
             null,
-            JsonSerializer.SerializeToDocument(new { reactivated = suspended.Count }),
+            JsonSerializer.SerializeToDocument(new
+            {
+                suspended = suspended.Count,
+                reactivated,
+            }),
             new AuditEventOrigin(null, null, Environment.MachineName),
             null), cancellationToken);
 

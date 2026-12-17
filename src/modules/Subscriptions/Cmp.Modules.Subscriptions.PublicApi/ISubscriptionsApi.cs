@@ -11,6 +11,9 @@ public interface ISubscriptionsApi
     Task<SubscriptionSummaryDto?> GetActiveByCompanyAndProductAsync(
         Guid companyId, Guid productId, CancellationToken ct = default);
 
+    /// <summary>Suscripción por Id (contrato de lectura; la RLS aplica según contexto).</summary>
+    Task<SubscriptionSummaryDto?> GetByIdAsync(Guid subscriptionId, CancellationToken ct = default);
+
     /// <summary>Cupo global de usuarios contratado y vigente (constitution §7.2).
     /// Alimenta el puerto real IUserQuotaProvider de Identity (Doc 04 §5.1).</summary>
     Task<int> GetUserQuotaLimitAsync(Guid companyId, CancellationToken ct = default);
@@ -24,6 +27,10 @@ public interface ISubscriptionsApi
 
     /// <summary>Reactiva las suscripciones suspendidas de la empresa (constitution §10.3).</summary>
     Task<bool> ReactivateByCompanyAsync(Guid companyId, CancellationToken ct = default);
+
+    /// <summary>Indica si la empresa tiene al menos una suscripción Active o en
+    /// GracePeriod (actividad comercial vigente, Doc 08 §5.1). Solo lectura.</summary>
+    Task<bool> HasActiveCommercialActivityAsync(Guid companyId, CancellationToken ct = default);
 }
 
 /// <summary>Resumen de suscripción para otros módulos (inmutable, Doc 01 §4.5).</summary>

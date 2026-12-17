@@ -150,6 +150,26 @@ public sealed class CompanyApplicationTests
     }
 
     [Fact]
+    public async Task CompaniesApiListsActiveOrSuspendedCompanies()
+    {
+        var company = Company.Register(
+            TaxIdentification.Create("12.345.678-9")!, "A", "A",
+            CountryCode.Create("UY")!,
+            InternationalAddress.Create("X", "Mvd", "11000", "UY")!,
+            PhoneE164.Create("+59899111222")!,
+            EmailAddress.Create("a@b.com")!, FixedNow);
+
+        var repository = Substitute.For<ICompanyRepository>();
+        repository.ListActiveOrSuspendedAsync(Arg.Any<CancellationToken>())
+            .Returns(new List<Company> { company });
+
+        var api = new CompaniesApi(repository);
+        var result = await api.ListActiveOrSuspendedAsync();
+
+        result.ShouldHaveSingleItem().Status.ShouldBe("Active");
+    }
+
+    [Fact]
     public async Task CompaniesApiGetByIdsFiltersToVisibleCompanies()
     {
         var company = Company.Register(

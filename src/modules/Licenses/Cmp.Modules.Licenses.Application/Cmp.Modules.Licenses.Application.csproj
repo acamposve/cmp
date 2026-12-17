@@ -3,6 +3,7 @@
     <ProjectReference Include="..\Cmp.Modules.Licenses.PublicApi\Cmp.Modules.Licenses.PublicApi.csproj" />
     <ProjectReference Include="..\Cmp.Modules.Licenses.Domain\Cmp.Modules.Licenses.Domain.csproj" />
     <ProjectReference Include="..\..\Subscriptions\Cmp.Modules.Subscriptions.PublicApi\Cmp.Modules.Subscriptions.PublicApi.csproj" />
+    <ProjectReference Include="..\..\BillingDocuments\Cmp.Modules.BillingDocuments.PublicApi\Cmp.Modules.BillingDocuments.PublicApi.csproj" />
     <ProjectReference Include="..\..\Products\Cmp.Modules.Products.PublicApi\Cmp.Modules.Products.PublicApi.csproj" />
     <ProjectReference Include="..\..\..\buildingblocks\Cmp.BuildingBlocks.Application\Cmp.BuildingBlocks.Application.csproj" />
     <ProjectReference Include="..\..\..\buildingblocks\Cmp.BuildingBlocks.Contracts\Cmp.BuildingBlocks.Contracts.csproj" />

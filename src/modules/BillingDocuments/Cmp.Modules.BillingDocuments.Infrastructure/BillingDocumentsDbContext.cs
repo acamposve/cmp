@@ -19,6 +19,7 @@ public sealed class BillingDocumentsDbContext(
     public DbSet<Invoice> Invoices => Set<Invoice>();
     public DbSet<InvoiceItem> InvoiceItems => Set<InvoiceItem>();
     public DbSet<InvoiceReplacement> InvoiceReplacements => Set<InvoiceReplacement>();
+    public DbSet<CommercialStatusEvaluation> CommercialStatusEvaluations => Set<CommercialStatusEvaluation>();
 
     protected override string SchemaName => "cmp_billing";
 
@@ -79,6 +80,30 @@ public sealed class BillingDocumentsDbContext(
 
             entity.HasIndex(i => new { i.SubscriptionId, i.CoverageStartAt, i.CoverageEndAt })
                 .HasDatabaseName("ix_invoice_items_subscription");
+        });
+
+        // ==== commercial_status_evaluations (Doc 08 §5.3) ====
+        modelBuilder.Entity<CommercialStatusEvaluation>(entity =>
+        {
+            entity.ToTable("commercial_status_evaluations");
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Id)
+                .HasConversion(id => id.Value, value => CommercialStatusEvaluationId.From(value))
+                .HasColumnName("id");
+            entity.Property(e => e.CompanyId).HasColumnName("company_id");
+            entity.Property(e => e.EvaluationDate).HasColumnName("evaluation_date");
+            entity.Property(e => e.Status).HasColumnName("status")
+                .HasConversion(new EnumToStringConverter<CommercialStatus>());
+            entity.Property(e => e.OverdueUnpaidInvoices).HasColumnName("overdue_unpaid_invoices");
+            entity.Property(e => e.PendingNotDueInvoices).HasColumnName("pending_not_due_invoices");
+            entity.Property(e => e.HasActiveCommercialActivity).HasColumnName("has_active_commercial_activity");
+            entity.Property(e => e.ThresholdExceeded).HasColumnName("threshold_exceeded");
+            entity.Property(e => e.LastEvaluatedAtUtc).HasColumnName("last_evaluated_at");
+
+            // Clave de idempotencia (evaluation_date, company_id).
+            entity.HasIndex(e => new { e.CompanyId, e.EvaluationDate })
+                .IsUnique()
+                .HasDatabaseName("ux_commercial_status_evaluations_company_date");
         });
 
         // ==== invoice_replacements (Doc 02 §3.5) ====

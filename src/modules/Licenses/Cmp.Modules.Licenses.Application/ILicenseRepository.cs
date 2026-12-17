@@ -22,5 +22,9 @@ public interface ILicenseRepository
 
     Task<bool> ExistsActiveByCompanyAndProductAsync(Guid companyId, Guid productId, CancellationToken ct = default);
 
+    /// <summary>Existe al menos una licencia Active de la empresa (actividad
+    /// comercial vigente, Doc 08 §5.1).</summary>
+    Task<bool> HasActiveByCompanyAsync(Guid companyId, CancellationToken ct = default);
+
     Task AddAsync(License license, CancellationToken ct = default);
 }

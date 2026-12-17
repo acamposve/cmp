@@ -9,6 +9,7 @@
     <ProjectReference Include="..\Cmp.Modules.BillingDocuments.Application\Cmp.Modules.BillingDocuments.Application.csproj" />
     <ProjectReference Include="..\Cmp.Modules.BillingDocuments.Domain\Cmp.Modules.BillingDocuments.Domain.csproj" />
     <ProjectReference Include="..\Cmp.Modules.BillingDocuments.PublicApi\Cmp.Modules.BillingDocuments.PublicApi.csproj" />
+    <ProjectReference Include="..\..\Companies\Cmp.Modules.Companies.PublicApi\Cmp.Modules.Companies.PublicApi.csproj" />
     <ProjectReference Include="..\..\..\buildingblocks\Cmp.BuildingBlocks.Infrastructure\Cmp.BuildingBlocks.Infrastructure.csproj" />
   </ItemGroup>
 </Project>

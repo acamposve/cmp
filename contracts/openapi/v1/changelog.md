@@ -4,6 +4,20 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 Cada PR que toca contratos actualiza este archivo (Doc 01 §6.1). Los cambios
 incompatibles exigen nueva versión (`/api/v2/`, Doc 09 §6.2).
 
+## [1.8.0] — 2026-12-16
+
+### Added (W3-T5 — Motor de Estado Comercial y Política de Mora, Doc 08 §5–7)
+
+- Estado comercial de solo lectura: `GET /api/v1/companies/{id}/commercial-status`
+  (CMP Admin; Company Administrator de la propia empresa; `404` anti-enumeración).
+  Jerarquía determinista `EnMora > Pendiente > AlDia > SinActividad` (Doc 08 §5.1),
+  con día comercial en la Zona Horaria Comercial Oficial y persistencia UTC.
+- Esquema nuevo: `CommercialStatus` (`companyId`, `status`,
+  `overdueUnpaidInvoices`, `pendingNotDueInvoices`).
+- Eventos nuevos en `contracts/events/v1/`: `CompanyDelinquencyTriggered`,
+  `CompanyDelinquencyResolved`, `CompanyDelinquencyThresholdExceeded` y
+  `CompanyDelinquencyRegularized`.
+
 ## [1.7.0] — 2026-12-09
 
 ### Added (W3-T2 — Módulos Subscriptions y Licenses: Ciclo de Vida, Signed License Leases 72 h y Push Revocation, Doc 07)

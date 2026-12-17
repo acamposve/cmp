@@ -333,11 +333,56 @@ public sealed class LicensesApplicationTests
         var clock = Substitute.For<IClock>();
         clock.UtcNow.Returns(Now);
 
-        var handler = new ReactivateLicensesByCompanyCommandHandler(licenses, audit, clock);
+        var billing = Substitute.For<Cmp.Modules.BillingDocuments.PublicApi.IBillingDocumentsApi>();
+        billing.HasActiveCoverageAsync(CompanyId, SubscriptionId, Arg.Any<CancellationToken>())
+            .Returns(true);
+        var handler = new ReactivateLicensesByCompanyCommandHandler(licenses, billing, audit, clock);
         var result = await handler.Handle(new ReactivateLicensesByCompanyCommand(CompanyId), CancellationToken.None);
 
         result.IsSuccess.ShouldBeTrue();
         license.Status.ShouldBe(LicenseStatus.Active);
+    }
+
+    // U14b: reactivación selectiva (Doc 08 §6.2): sin cobertura pagada vigente
+    // la licencia suspendida no se reactiva ni se extiende el período.
+    [Fact]
+    public async Task U14bReactivateByCompanySkipsLicensesWithoutActiveCoverage()
+    {
+        var license = License.Activate(CompanyId, SubscriptionId, ProductId, Now);
+        license.Suspend("mora", Now);
+        var licenses = Substitute.For<ILicenseRepository>();
+        licenses.ListSuspendedByCompanyAsync(CompanyId, Arg.Any<CancellationToken>())
+            .Returns(new List<Domain.License> { license });
+        var billing = Substitute.For<Cmp.Modules.BillingDocuments.PublicApi.IBillingDocumentsApi>();
+        billing.HasActiveCoverageAsync(CompanyId, SubscriptionId, Arg.Any<CancellationToken>())
+            .Returns(false);
+        var audit = Substitute.For<IAuditRecorder>();
+        var clock = Substitute.For<IClock>();
+        clock.UtcNow.Returns(Now);
+
+        var handler = new ReactivateLicensesByCompanyCommandHandler(licenses, billing, audit, clock);
+        var result = await handler.Handle(new ReactivateLicensesByCompanyCommand(CompanyId), CancellationToken.None);
+
+        result.IsSuccess.ShouldBeTrue();
+        license.Status.ShouldBe(LicenseStatus.Suspended);
+    }
+
+    // U14c: sin licencias suspendidas no hay reactivación.
+    [Fact]
+    public async Task U14cReactivateByCompanyFailsWhenNothingSuspended()
+    {
+        var licenses = Substitute.For<ILicenseRepository>();
+        licenses.ListSuspendedByCompanyAsync(CompanyId, Arg.Any<CancellationToken>())
+            .Returns(new List<Domain.License>());
+        var billing = Substitute.For<Cmp.Modules.BillingDocuments.PublicApi.IBillingDocumentsApi>();
+        var audit = Substitute.For<IAuditRecorder>();
+        var clock = Substitute.For<IClock>();
+
+        var handler = new ReactivateLicensesByCompanyCommandHandler(licenses, billing, audit, clock);
+        var result = await handler.Handle(new ReactivateLicensesByCompanyCommand(CompanyId), CancellationToken.None);
+
+        result.IsFailure.ShouldBeTrue();
+        result.Error.Code.ShouldBe("Licenses.NoneSuspended");
     }
 
     // ================================================================

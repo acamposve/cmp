@@ -6,7 +6,7 @@ using Xunit;
 namespace Cmp.ContractTests;
 
 /// <summary>
-/// Validez de envelope.v1.json y los 11 esquemas de payload (Doc 10 §2.2 y §3)
+/// Validez de envelope.v1.json y los 18 esquemas de payload (Doc 10 §2.2 y §3)
 /// bajo JSON Schema Draft 2020-12: aceptación con payloads válidos y rechazo con
 /// campos extra (additionalProperties: false) o PII directa (Doc 10 §2.2.1).
 /// </summary>
@@ -61,7 +61,10 @@ public sealed class EventSchemaContractTests
         "UserDeactivated", "UserRoleChanged", "MembershipSuspended",
         "SessionRevoked", "LicenseActivated", "LicenseSuspended",
         "SubscriptionRenewed", "CompanySuspended", "CompanyReactivated",
-        "CompanyDeactivated", "ProductModuleChanged"
+        "CompanyDeactivated", "ProductModuleChanged",
+        "InvoiceRegistered", "InvoicePaid", "InvoiceVoided",
+        "CompanyDelinquencyTriggered", "CompanyDelinquencyResolved",
+        "CompanyDelinquencyThresholdExceeded", "CompanyDelinquencyRegularized"
     ];
 
     public static IEnumerable<object[]> EventTypeNames() => EventTypes.Select(t => new object[] { t });
@@ -291,6 +294,61 @@ public sealed class EventSchemaContractTests
             ["moduleId"] = "0193f7a8-0000-7000-8000-000000000009",
             ["changeType"] = "CapabilitiesChanged",
             ["occurredAt"] = "2026-12-07T12:00:00Z"
+        },
+        ["InvoiceRegistered"] = new()
+        {
+            ["companyId"] = "0193f7a8-0000-7000-8000-000000000002",
+            ["invoiceId"] = "0193f7a8-0000-7000-8000-00000000000b",
+            ["externalDocumentRef"] = "FAC-001",
+            ["issuedAt"] = "2026-12-07T12:00:00Z",
+            ["dueAt"] = "2027-01-07T12:00:00Z"
+        },
+        ["InvoicePaid"] = new()
+        {
+            ["companyId"] = "0193f7a8-0000-7000-8000-000000000002",
+            ["invoiceId"] = "0193f7a8-0000-7000-8000-00000000000b",
+            ["performedBy"] = "0193f7a8-0000-7000-8000-000000000004"
+        },
+        ["InvoiceVoided"] = new()
+        {
+            ["companyId"] = "0193f7a8-0000-7000-8000-000000000002",
+            ["invoiceId"] = "0193f7a8-0000-7000-8000-00000000000b",
+            ["reason"] = "corrección de datos",
+            ["coverageGaps"] = Array.Empty<object>()
+        },
+        ["CompanyDelinquencyTriggered"] = new()
+        {
+            ["companyId"] = "0193f7a8-0000-7000-8000-000000000002",
+            ["status"] = "EnMora",
+            ["overdueUnpaidInvoices"] = 1,
+            ["pendingNotDueInvoices"] = 0,
+            ["triggeredAt"] = "2026-12-07T12:00:00Z",
+            ["evaluationDate"] = "2026-12-07"
+        },
+        ["CompanyDelinquencyResolved"] = new()
+        {
+            ["companyId"] = "0193f7a8-0000-7000-8000-000000000002",
+            ["status"] = "AlDia",
+            ["overdueUnpaidInvoices"] = 0,
+            ["pendingNotDueInvoices"] = 0,
+            ["resolvedAt"] = "2026-12-07T12:00:00Z",
+            ["evaluationDate"] = "2026-12-07"
+        },
+        ["CompanyDelinquencyThresholdExceeded"] = new()
+        {
+            ["companyId"] = "0193f7a8-0000-7000-8000-000000000002",
+            ["overdueUnpaidInvoices"] = 2,
+            ["pendingNotDueInvoices"] = 0,
+            ["exceededAt"] = "2026-12-07T12:00:00Z",
+            ["evaluationDate"] = "2026-12-07"
+        },
+        ["CompanyDelinquencyRegularized"] = new()
+        {
+            ["companyId"] = "0193f7a8-0000-7000-8000-000000000002",
+            ["overdueUnpaidInvoices"] = 1,
+            ["pendingNotDueInvoices"] = 0,
+            ["regularizedAt"] = "2026-12-07T12:00:00Z",
+            ["evaluationDate"] = "2026-12-07"
         }
     };
 }

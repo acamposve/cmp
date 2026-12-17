@@ -39,7 +39,7 @@ public sealed class InvoiceApplicationTests
     [Fact]
     public async Task A1RegisterInvoiceSucceedsAndAudits()
     {
-        var result = await new RegisterInvoiceCommandHandler(_repository, _audit, _clock)
+        var result = await new RegisterInvoiceCommandHandler(_repository, _outbox, _audit, _clock)
             .Handle(NewRegisterCommand("FAC-001"), CancellationToken.None);
 
         result.IsSuccess.ShouldBeTrue();
@@ -52,10 +52,10 @@ public sealed class InvoiceApplicationTests
     [Fact]
     public async Task A2RegisterWithDuplicateExternalRefFails()
     {
-        await new RegisterInvoiceCommandHandler(_repository, _audit, _clock)
+        await new RegisterInvoiceCommandHandler(_repository, _outbox, _audit, _clock)
             .Handle(NewRegisterCommand("FAC-001"), CancellationToken.None);
 
-        var result = await new RegisterInvoiceCommandHandler(_repository, _audit, _clock)
+        var result = await new RegisterInvoiceCommandHandler(_repository, _outbox, _audit, _clock)
             .Handle(NewRegisterCommand("FAC-001"), CancellationToken.None);
 
         result.IsSuccess.ShouldBeFalse();
@@ -333,7 +333,7 @@ public sealed class InvoiceApplicationTests
 
     private async Task<Invoice> RegisterInvoiceAsync(string externalRef)
     {
-        var result = await new RegisterInvoiceCommandHandler(_repository, _audit, _clock)
+        var result = await new RegisterInvoiceCommandHandler(_repository, _outbox, _audit, _clock)
             .Handle(NewRegisterCommand(externalRef), CancellationToken.None);
         result.IsSuccess.ShouldBeTrue();
         return (await _repository.GetByIdAsync(InvoiceId.From(result.Value)))!;

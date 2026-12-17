@@ -38,6 +38,7 @@ var connectionString = builder.Configuration.GetConnectionString("Default")
 builder.Services.AddSingleton<ITenantContextAccessor, AsyncLocalTenantContextAccessor>();
 builder.Services.AddSingleton<TenantSessionInterceptor>();
 builder.Services.AddSingleton<IClock, SystemClock>();
+builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton(new Npgsql.NpgsqlDataSourceBuilder(connectionString).Build());
 builder.Services.AddScoped<IOutboxWriter, OutboxWriter>();
 builder.Services.AddScoped<IUnitOfWork, EfUnitOfWork>();

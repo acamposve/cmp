@@ -21,6 +21,10 @@ public interface ISubscriptionRepository
 
     Task<bool> ExistsActiveByCompanyAndProductAsync(Guid companyId, Guid productId, CancellationToken ct = default);
 
+    /// <summary>Existe al menos una suscripción Active/GracePeriod de la empresa
+    /// (actividad comercial vigente, Doc 08 §5.1).</summary>
+    Task<bool> HasActiveByCompanyAsync(Guid companyId, CancellationToken ct = default);
+
     Task AddAsync(Subscription subscription, CancellationToken ct = default);
 
     /// <summary>Suscripciones candidatas a renovación anticipada: vigentes cuya

@@ -128,6 +128,9 @@ public sealed class FakeCompaniesApi : ICompaniesApi
 
     public Task<IReadOnlyList<CompanySummaryDto>> GetByIdsAsync(IEnumerable<Guid> companyIds, CancellationToken ct = default)
         => Task.FromResult<IReadOnlyList<CompanySummaryDto>>([]);
+
+    public Task<IReadOnlyList<CompanySummaryDto>> ListActiveOrSuspendedAsync(CancellationToken ct = default)
+        => Task.FromResult<IReadOnlyList<CompanySummaryDto>>([]);
 }
 
 public sealed class FakePasswordHasher : IPasswordHasher

@@ -421,6 +421,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/companies/{id}/commercial-status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Estado comercial calculado de la empresa (solo lectura; Doc 08 §5.1).
+         * @description Devuelve el estado comercial derivado: EnMora > Pendiente > Al día > Sin
+         *     actividad. La evaluación de vencimientos y el día comercial usan la Zona
+         *     Horaria Comercial Oficial; los timestamps persistidos son UTC. Accesible
+         *     para CMP Admin y el Company Administrator de la propia empresa; 404
+         *     anti-enumeración fuera del contexto.
+         */
+        get: operations["getCompanyCommercialStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/roles": {
         parameters: {
             query?: never;
@@ -1887,6 +1911,20 @@ export interface components {
              */
             coverageEndAt: string;
         };
+        /** @description Estado comercial calculado (Doc 08 §5.1) — solo lectura. */
+        CommercialStatus: {
+            /** Format: uuid */
+            companyId: string;
+            /**
+             * @description Prioridad: EnMora > Pendiente > AlDia > SinActividad.
+             * @enum {string}
+             */
+            status: "EnMora" | "Pendiente" | "AlDia" | "SinActividad";
+            /** @description Facturas Pending con due_at < now (UTC). */
+            overdueUnpaidInvoices: number;
+            /** @description Facturas Pending con due_at >= now (UTC). */
+            pendingNotDueInvoices: number;
+        };
         RegisterInvoiceRequest: {
             /** Format: uuid */
             companyId: string;
@@ -2595,6 +2633,35 @@ export interface operations {
                 content?: never;
             };
             400: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+        };
+    };
+    getCompanyCommercialStatus: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3). */
+                "X-Correlation-Id"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Estado comercial de la empresa. */
+            200: {
+                headers: {
+                    /** @description Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3). */
+                    "X-Correlation-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommercialStatus"];
+                };
+            };
+            403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
         };
     };

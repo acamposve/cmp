@@ -14,6 +14,10 @@ public interface ICompaniesApi
 
     Task<IReadOnlyList<CompanySummaryDto>> GetByIdsAsync(
         IEnumerable<Guid> companyIds, CancellationToken ct = default);
+
+    /// <summary>Empresas evaluables por la política de mora: Active o Suspended
+    /// (una empresa Deactivated no recibe evaluación, Doc 08 §5.2). Solo lectura.</summary>
+    Task<IReadOnlyList<CompanySummaryDto>> ListActiveOrSuspendedAsync(CancellationToken ct = default);
 }
 
 /// <summary>Resumen de empresa para otros módulos (inmutable, Doc 01 §4.5).</summary>

@@ -93,6 +93,21 @@ public sealed class LicensesEventsAndApiTests
         summary.Status.ShouldBe("Active");
     }
 
+    // U19b: actividad comercial vigente (Doc 08 §5.1) delega en el repositorio.
+    [Fact]
+    public async Task U19bLicensesApiReportsActiveCommercialActivity()
+    {
+        var licenses = Substitute.For<ILicenseRepository>();
+        licenses.HasActiveByCompanyAsync(CompanyId, Arg.Any<CancellationToken>()).Returns(true);
+
+        var api = new LicensesApi(
+            licenses, Substitute.For<ISubscriptionsApi>(), Substitute.For<Cmp.Modules.Products.PublicApi.IProductsApi>(),
+            Substitute.For<ILicenseLeaseSigner>(), Substitute.For<Cmp.BuildingBlocks.Application.IAuditRecorder>(),
+            Substitute.For<Cmp.BuildingBlocks.Domain.IClock>());
+
+        (await api.HasActiveCommercialActivityAsync(CompanyId, CancellationToken.None)).ShouldBeTrue();
+    }
+
     // ================================================================
     // U20: GetLicenseByCompanyAndProductQueryHandler devuelve null si no hay.
     // ================================================================

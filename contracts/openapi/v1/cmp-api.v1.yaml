@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: CMP — Central Management Platform API
-  version: 1.7.0
+  version: 1.8.0
   description: |
     API raíz de CMP bajo /api/v1/ (constitution.md v0.2.1, Doc 09). Contrato escrito a mano:
     el código lo implementa y Cmp.ContractTests verifica la conformidad bidireccional
@@ -772,6 +772,52 @@ paths:
                 type: string
                 format: uuid
         '400':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+
+  # W3-T5 — Estado comercial de solo lectura (Doc 08 §5, §7.3)
+  /api/v1/companies/{id}/commercial-status:
+    get:
+      tags: [BillingDocuments, Companies]
+      operationId: getCompanyCommercialStatus
+      summary: "Estado comercial calculado de la empresa (solo lectura; Doc 08 §5.1)."
+      description: |
+        Devuelve el estado comercial derivado: EnMora > Pendiente > Al día > Sin
+        actividad. La evaluación de vencimientos y el día comercial usan la Zona
+        Horaria Comercial Oficial; los timestamps persistidos son UTC. Accesible
+        para CMP Admin y el Company Administrator de la propia empresa; 404
+        anti-enumeración fuera del contexto.
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: X-Correlation-Id
+          in: header
+          required: false
+          description: Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3).
+          schema:
+            type: string
+            format: uuid
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Estado comercial de la empresa.
+          headers:
+            X-Correlation-Id:
+              description: Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3).
+              schema:
+                type: string
+                format: uuid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommercialStatus'
+        '403':
           $ref: '#/components/responses/Problem'
         '404':
           $ref: '#/components/responses/Problem'
@@ -3534,6 +3580,25 @@ components:
         moduleId: { type: string, format: uuid }
         coverageStartAt: { type: string, format: date-time, description: "Inicio de cobertura, inclusivo (constitution §9.1)." }
         coverageEndAt: { type: string, format: date-time, description: "Fin de cobertura, exclusivo: [start, end)." }
+      additionalProperties: false
+    CommercialStatus:
+      type: object
+      description: Estado comercial calculado (Doc 08 §5.1) — solo lectura.
+      required: [companyId, status, overdueUnpaidInvoices, pendingNotDueInvoices]
+      properties:
+        companyId: { type: string, format: uuid }
+        status:
+          type: string
+          enum: [EnMora, Pendiente, AlDia, SinActividad]
+          description: "Prioridad: EnMora > Pendiente > AlDia > SinActividad."
+        overdueUnpaidInvoices:
+          type: integer
+          minimum: 0
+          description: "Facturas Pending con due_at < now (UTC)."
+        pendingNotDueInvoices:
+          type: integer
+          minimum: 0
+          description: "Facturas Pending con due_at >= now (UTC)."
       additionalProperties: false
     RegisterInvoiceRequest:
       type: object

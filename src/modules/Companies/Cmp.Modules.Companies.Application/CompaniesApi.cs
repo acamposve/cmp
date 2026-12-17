@@ -48,4 +48,13 @@ public sealed class CompaniesApi(ICompanyRepository companies) : ICompaniesApi
 
         return result;
     }
+
+    public async Task<IReadOnlyList<CompanySummaryDto>> ListActiveOrSuspendedAsync(CancellationToken ct = default)
+    {
+        var result = await companies.ListActiveOrSuspendedAsync(ct);
+        return result
+            .Select(company => new CompanySummaryDto(
+                company.Id.Value, company.LegalName, company.TradeName, company.Status.ToString()))
+            .ToList();
+    }
 }

@@ -215,6 +215,18 @@ public sealed class SubscriptionsApplicationTests
         quota.ShouldBe(25);
     }
 
+    // U8b: actividad comercial vigente (Doc 08 §5.1) delega en el repositorio.
+    [Fact]
+    public async Task U8bSubscriptionsApiReportsActiveCommercialActivity()
+    {
+        var repository = Substitute.For<ISubscriptionRepository>();
+        repository.HasActiveByCompanyAsync(CompanyId, Arg.Any<CancellationToken>()).Returns(true);
+
+        var api = new SubscriptionsApi(repository);
+
+        (await api.HasActiveCommercialActivityAsync(CompanyId, CancellationToken.None)).ShouldBeTrue();
+    }
+
     // ================================================================
     // U9: GetUserQuotaLimitAsync sin suscripciones → 0.
     // ================================================================
@@ -331,6 +343,27 @@ public sealed class SubscriptionsApplicationTests
         summary.ShouldNotBeNull();
         summary.Status.ShouldBe("Active");
         summary.ContractedCapabilityKeys.ShouldContain("presencia-web.sitios.publicar");
+    }
+
+    // U13b: GetByIdAsync mapea la suscripción y rechaza Guid.Empty.
+    [Fact]
+    public async Task U13bSubscriptionsApiGetByIdMapsSummaryAndHandlesEmpty()
+    {
+        var subscription = Subscription.Register(
+            CompanyId, ProductId, BillingCycle.Monthly,
+            startDate: Now, currentPeriodEnd: Now.AddMonths(1), userQuotaLimit: 25,
+            contractedModuleIds: [], contractedCapabilityKeys: [], occurredAtUtc: Now);
+        var repository = Substitute.For<ISubscriptionRepository>();
+        repository.GetByIdAsync(Arg.Any<SubscriptionId>(), Arg.Any<CancellationToken>())
+            .Returns(subscription);
+
+        var api = new SubscriptionsApi(repository);
+        var summary = await api.GetByIdAsync(subscription.Id.Value, CancellationToken.None);
+        var missing = await api.GetByIdAsync(Guid.Empty, CancellationToken.None);
+
+        summary.ShouldNotBeNull();
+        summary.Id.ShouldBe(subscription.Id.Value);
+        missing.ShouldBeNull();
     }
 
     // ================================================================
