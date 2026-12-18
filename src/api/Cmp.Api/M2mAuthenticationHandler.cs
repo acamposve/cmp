@@ -25,14 +25,14 @@ public sealed class M2mAuthenticationHandler(
     public const string UserContextHeader = "X-CMP-User-Context";
 
     /// <summary>Clave de HttpContext.Items donde el handler publica el principal M2M.</summary>
-    public const string PrincipalItemKey = "Cmp.M2m.Principal";
+    public const string PrincipalHttpContextItem = "Cmp.M2m.Principal";
 
     private IServiceProvider RequestServices => Context.RequestServices!;
 
     protected override async Task<AuthenticateResult> HandleAuthenticateAsync()
     {
         // Fail-closed entre requests (Doc 03 §4.1).
-        Context.Items.Remove(PrincipalItemKey);
+        Context.Items.Remove(PrincipalHttpContextItem);
 
         var authorization = Request.Headers.Authorization.FirstOrDefault();
         var userContext = Request.Headers["X-CMP-User-Context"].FirstOrDefault();
@@ -80,7 +80,7 @@ public sealed class M2mAuthenticationHandler(
 
             var m2mPrincipal = new M2mTokenPrincipal(
                 summary.Id, summary.ProductId, summary.ClientId, summary.ApprovedCapabilities);
-            Context.Items[PrincipalItemKey] = m2mPrincipal;
+            Context.Items[PrincipalHttpContextItem] = m2mPrincipal;
             return Success(m2mPrincipal, "m2m-basic");
         }
 
@@ -146,7 +146,7 @@ public sealed class M2mAuthenticationHandler(
             return AuthenticateResult.Fail("JWT contextual inválido (Modo 3, Doc 09 §4.1).");
         }
 
-        Context.Items[PrincipalItemKey] = m2m;
+        Context.Items[PrincipalHttpContextItem] = m2m;
 
         // El principal del request es el USUARIO (permisos efectivos, Doc 05);
         // la identidad M2M queda auditada vía M2mContextFeature (Doc 14).
@@ -174,7 +174,7 @@ public sealed class M2mAuthenticationHandler(
 
     private AuthenticateResult Success(M2mTokenPrincipal principal, string authType)
     {
-        Context.Items[PrincipalItemKey] = principal;
+        Context.Items[PrincipalHttpContextItem] = principal;
 
         var claims = new List<Claim>
         {

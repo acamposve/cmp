@@ -17,7 +17,7 @@ public sealed class CapabilityEnforcementMiddleware(RequestDelegate next)
         // Propaga el principal M2M publicado por el handler (HttpContext.Items)
         // al AsyncLocal del módulo: los valores AsyncLocal seteados dentro del
         // handler de autenticación no fluyen de vuelta al pipeline del host.
-        if (context.Items.TryGetValue(Cmp.Api.M2mAuthenticationHandler.PrincipalItemKey, out var value)
+        if (context.Items.TryGetValue(Cmp.Api.M2mAuthenticationHandler.PrincipalHttpContextItem, out var value)
             && value is M2mTokenPrincipal principal)
         {
             M2mContextFeature.Set(principal);
