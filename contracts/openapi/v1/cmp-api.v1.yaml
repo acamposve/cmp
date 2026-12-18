@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: CMP — Central Management Platform API
-  version: 1.9.0
+  version: 1.10.0
   description: |
     API raíz de CMP bajo /api/v1/ (constitution.md v0.2.1, Doc 09). Contrato escrito a mano:
     el código lo implementa y Cmp.ContractTests verifica la conformidad bidireccional
@@ -817,6 +817,85 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/CommercialStatus'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+
+  # W3-T7 — Sync Digest de estado M2M (Doc 09 §5)
+  /api/v1/companies/{id}/sync-digest:
+    get:
+      tags: [Integrations]
+      operationId: getCompanySyncDigest
+      summary: "Digest determinista del estado autoritativo de la empresa para un producto (Doc 09 §5)."
+      description: |
+        Requiere Modo 2 M2M con la capacidad `integrations.sync-digest.read`
+        aprobada. El productId de la credencial debe coincidir con el consultado y
+        la empresa debe estar en el alcance del producto (licencias del producto);
+        en caso contrario 403/404 anti-enumeración. Soporta ETag débil y
+        If-None-Match (304 Not Modified).
+      security:
+        - M2mBearerAuth: []
+        - M2mBasicAuth: []
+      parameters:
+        - name: X-Correlation-Id
+          in: header
+          required: false
+          description: Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3).
+          schema:
+            type: string
+            format: uuid
+        - name: If-None-Match
+          in: header
+          required: false
+          description: ETag débil o digest previamente recibido; si coincide se responde 304 sin cuerpo.
+          schema:
+            type: string
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: productId
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Digest de estado de la empresa para el producto.
+          headers:
+            X-Correlation-Id:
+              description: Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3).
+              schema:
+                type: string
+                format: uuid
+            ETag:
+              description: ETag débil sobre el digest (W/"sha256:...").
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CompanySyncDigest'
+        '304':
+          description: Sin cambios; el digest coincide con If-None-Match.
+          headers:
+            X-Correlation-Id:
+              description: Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3).
+              schema:
+                type: string
+                format: uuid
+            ETag:
+              description: ETag débil sobre el digest sin cambios.
+              schema:
+                type: string
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
         '403':
           $ref: '#/components/responses/Problem'
         '404':
@@ -3842,4 +3921,23 @@ components:
         approvedAt: { type: string, format: date-time }
         revokedAt: { type: string, format: date-time, nullable: true }
         active: { type: boolean }
+      additionalProperties: false
+    CompanySyncDigest:
+      type: object
+      description: Digest de estado de la empresa para el producto (Doc 09 §5.2).
+      required: [companyId, productId, digest, stateEpoch, computedAt, schemaVersion]
+      properties:
+        companyId: { type: string, format: uuid }
+        productId: { type: string, format: uuid }
+        digest:
+          type: string
+          pattern: '^sha256:[0-9a-f]{64}$'
+          description: "SHA-256 determinista del estado autoritativo serializado canónicamente."
+        stateEpoch:
+          type: integer
+          format: int64
+          minimum: 1
+          description: "Contador monótono de cambios de estado autoritativo de la empresa para el producto."
+        computedAt: { type: string, format: date-time }
+        schemaVersion: { type: integer, minimum: 1 }
       additionalProperties: false

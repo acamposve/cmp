@@ -22,6 +22,11 @@ public sealed class CapabilityEnforcementMiddleware(RequestDelegate next)
         {
             M2mContextFeature.Set(principal);
         }
+        else
+        {
+            // Fail-closed entre requests: no arrastrar un principal M2M previo.
+            M2mContextFeature.Clear();
+        }
 
         var required = context.GetEndpoint()?.Metadata.GetMetadata<RequiredCapabilityAttribute>()?.CapabilityKey;
         if (required is null)
@@ -30,21 +35,27 @@ public sealed class CapabilityEnforcementMiddleware(RequestDelegate next)
             return;
         }
 
-        var m2mPrincipal = M2mContextFeature.CurrentPrincipal
-            ?? throw new InvalidOperationException("M2M credential required");
+        var m2mPrincipal = M2mContextFeature.CurrentPrincipal;
+        if (m2mPrincipal is null)
+        {
+            // El endpoint exige M2M (Doc 09 §4): un JWT de usuario no basta.
+            await Results.Problem(
+                statusCode: StatusCodes.Status401Unauthorized,
+                title: "unauthorized",
+                extensions: new Dictionary<string, object?> { ["code"] = "m2m_required" })
+                .ExecuteAsync(context);
+            return;
+        }
 
         if (!m2mPrincipal.ApprovedCapabilities.Contains(required))
         {
             // 403 sin revelar el catálogo completo de capacidades (anti-enumeración).
-            context.Response.StatusCode = StatusCodes.Status403Forbidden;
-            context.Response.ContentType = "application/problem+json";
-            await context.Response.WriteAsJsonAsync(new
-            {
-                type = "https://cmp.example.com/errors/capability-not-approved",
-                title = "Capability not approved",
-                status = 403,
-                code = "capability_not_approved",
-            });
+            await Results.Problem(
+                statusCode: StatusCodes.Status403Forbidden,
+                title: "forbidden",
+                detail: "La credencial M2M no tiene aprobada la capacidad requerida.",
+                extensions: new Dictionary<string, object?> { ["code"] = "capability_not_approved" })
+                .ExecuteAsync(context);
             return;
         }
 

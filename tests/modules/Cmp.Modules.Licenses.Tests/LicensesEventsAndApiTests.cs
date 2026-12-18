@@ -93,6 +93,27 @@ public sealed class LicensesEventsAndApiTests
         summary.Status.ShouldBe("Active");
     }
 
+    // U19c: listado por empresa+producto para el Sync Digest (incluye estados no activos).
+    [Fact]
+    public async Task U19cLicensesApiListsAllProductLicenses()
+    {
+        var suspended = License.Activate(CompanyId, SubscriptionId, ProductId, Now);
+        suspended.Suspend("mora", Now.AddHours(1));
+        var otherProduct = License.Activate(CompanyId, Guid.CreateVersion7(), Guid.CreateVersion7(), Now);
+        var licenses = Substitute.For<ILicenseRepository>();
+        licenses.ListByCompanyAsync(CompanyId, Arg.Any<CancellationToken>())
+            .Returns(new List<Domain.License> { otherProduct, suspended });
+
+        var api = new LicensesApi(
+            licenses, Substitute.For<ISubscriptionsApi>(), Substitute.For<Cmp.Modules.Products.PublicApi.IProductsApi>(),
+            Substitute.For<ILicenseLeaseSigner>(), Substitute.For<Cmp.BuildingBlocks.Application.IAuditRecorder>(),
+            Substitute.For<Cmp.BuildingBlocks.Domain.IClock>());
+
+        var result = await api.ListByCompanyAndProductAsync(CompanyId, ProductId, CancellationToken.None);
+
+        result.ShouldHaveSingleItem().Status.ShouldBe("Suspended");
+    }
+
     // U19b: actividad comercial vigente (Doc 08 §5.1) delega en el repositorio.
     [Fact]
     public async Task U19bLicensesApiReportsActiveCommercialActivity()

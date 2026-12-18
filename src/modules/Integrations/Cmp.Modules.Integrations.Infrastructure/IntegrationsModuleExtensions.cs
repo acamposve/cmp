@@ -15,6 +15,7 @@ public static class IntegrationsModuleExtensions
         services.AddScoped<IntegrationsDbContext>();
         services.AddScoped<IM2mCredentialRepository, M2mCredentialRepository>();
         services.AddScoped<IProductCapabilityApprovalRepository, ProductCapabilityApprovalRepository>();
+        services.AddScoped<ISyncDigestStateRepository, SyncDigestStateRepository>();
         services.AddScoped<IIntegrationsApi, IntegrationsApi>();
 
         // W3-T6: ciclo de vida de credenciales M2M y token opaco (Doc 09 §2–4).
@@ -23,6 +24,9 @@ public static class IntegrationsModuleExtensions
         services.AddScoped<M2mCredentialService>();
         services.AddScoped<M2mTokenService>();
         services.AddScoped<CredentialRotationSweeper>();
+
+        // W3-T7: Sync Digest de estado (Doc 09 §5).
+        services.AddScoped<SyncDigestService>();
 
         return services;
     }

@@ -30,8 +30,7 @@ public static class EventsEndpoints
             var tenant = tenantAccessor.Current;
             if (!tenant.IsPlatformAdmin)
             {
-                return Results.Json(Problem("Events.Forbidden", 403, "Solo CMP Admin gestiona suscripciones webhook."),
-                    statusCode: StatusCodes.Status403Forbidden);
+                return Problem("Events.Forbidden", 403, "Solo CMP Admin gestiona suscripciones webhook.");
             }
 
             var reveal = await eventsApi.CreateSubscriptionAsync(request, ct);
@@ -43,8 +42,7 @@ public static class EventsEndpoints
         {
             if (!tenantAccessor.Current.IsPlatformAdmin)
             {
-                return Results.Json(Problem("Events.Forbidden", 403, "Solo CMP Admin rota secretos."),
-                    statusCode: StatusCodes.Status403Forbidden);
+                return Problem("Events.Forbidden", 403, "Solo CMP Admin rota secretos.");
             }
 
             try
@@ -54,8 +52,7 @@ public static class EventsEndpoints
             }
             catch (InvalidOperationException)
             {
-                return Results.Json(Problem("Events.NotFound", 404, "Suscripción no encontrada."),
-                    statusCode: StatusCodes.Status404NotFound);
+                return Problem("Events.NotFound", 404, "Suscripción no encontrada.");
             }
         });
 
@@ -64,8 +61,7 @@ public static class EventsEndpoints
         {
             if (!tenantAccessor.Current.IsPlatformAdmin)
             {
-                return Results.Json(Problem("Events.Forbidden", 403, "Solo CMP Admin desactiva suscripciones."),
-                    statusCode: StatusCodes.Status403Forbidden);
+                return Problem("Events.Forbidden", 403, "Solo CMP Admin desactiva suscripciones.");
             }
 
             await eventsApi.DeactivateSubscriptionAsync(id, ct);
@@ -83,8 +79,7 @@ public static class EventsEndpoints
         {
             if (!tenantAccessor.Current.IsPlatformAdmin)
             {
-                return Results.Json(Problem("Events.Forbidden", 403, "Solo CMP Admin reprocesa Dead Letter."),
-                    statusCode: StatusCodes.Status403Forbidden);
+                return Problem("Events.Forbidden", 403, "Solo CMP Admin reprocesa Dead Letter.");
             }
 
             var requeued = await eventsApi.ReprocessDeadLetterAsync(deliveryId, ct);
@@ -96,8 +91,7 @@ public static class EventsEndpoints
         {
             if (!tenantAccessor.Current.IsPlatformAdmin)
             {
-                return Results.Json(Problem("Events.Forbidden", 403, "Solo CMP Admin reprocesa Dead Letter."),
-                    statusCode: StatusCodes.Status403Forbidden);
+                return Problem("Events.Forbidden", 403, "Solo CMP Admin reprocesa Dead Letter.");
             }
 
             var count = await eventsApi.ReprocessDeadLetterBatchAsync(eventType, ct);
@@ -124,17 +118,14 @@ public static class EventsEndpoints
         return app;
     }
 
-    private static object Problem(string code, int status, string detail) => new
-    {
-        type = $"https://cmp.example.com/problems/{code}",
-        title = status switch
+    private static IResult Problem(string code, int status, string detail) => Results.Problem(
+        statusCode: status,
+        title: status switch
         {
             403 => "Forbidden",
             404 => "Not Found",
             _ => "Bad Request",
         },
-        status,
-        detail,
-        code,
-    };
+        detail: detail,
+        extensions: new Dictionary<string, object?> { ["code"] = code });
 }

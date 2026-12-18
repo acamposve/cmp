@@ -38,9 +38,7 @@ public static class AuditEndpoints
             var tenant = tenantAccessor.Current;
             if (!tenant.IsPlatformAdmin)
             {
-                return Results.Json(
-                    AuditProblem("Audit.Forbidden", 403, "Solo CMP Admin puede consultar la auditoría global."),
-                    statusCode: StatusCodes.Status403Forbidden);
+                return AuditProblem("Audit.Forbidden", 403, "Solo CMP Admin puede consultar la auditoría global.");
             }
 
             // Auto-auditoría del acceso (Doc 11 §5): filtros aplicados, sin resultados.
@@ -81,9 +79,7 @@ public static class AuditEndpoints
             var tenant = tenantAccessor.Current;
             if (!tenant.IsPlatformAdmin)
             {
-                return Results.Json(
-                    AuditProblem("Audit.Forbidden", 403, "Solo CMP Admin puede consultar la auditoría global."),
-                    statusCode: StatusCodes.Status403Forbidden);
+                return AuditProblem("Audit.Forbidden", 403, "Solo CMP Admin puede consultar la auditoría global.");
             }
 
             await auditApi.RecordAsync(BuildAccessDraft(tenant, httpContext,
@@ -111,9 +107,7 @@ public static class AuditEndpoints
             var tenant = tenantAccessor.Current;
             if (!tenant.IsPlatformAdmin)
             {
-                return Results.Json(
-                    AuditProblem("Audit.Forbidden", 403, "Solo CMP Admin puede verificar la cadena."),
-                    statusCode: StatusCodes.Status403Forbidden);
+                return AuditProblem("Audit.Forbidden", 403, "Solo CMP Admin puede verificar la cadena.");
             }
 
             var now = DateTimeOffset.UtcNow;
@@ -159,14 +153,11 @@ public static class AuditEndpoints
             tenant.CorrelationId);
     }
 
-    private static object AuditProblem(string code, int status, string detail) => new
-    {
-        type = $"https://tools.ietf.org/html/rfc9110#section-15.5.{status - 400 + 1}",
-        title = status == 403 ? "Prohibido" : "No encontrado",
-        status,
-        code,
-        detail,
-    };
+    private static IResult AuditProblem(string code, int status, string detail) => Results.Problem(
+        statusCode: status,
+        title: status == 403 ? "Prohibido" : "No encontrado",
+        detail: detail,
+        extensions: new Dictionary<string, object?> { ["code"] = code });
 }
 
 /// <summary>Solicitud de verificación de cadena bajo demanda (Doc 11 §6.3).</summary>

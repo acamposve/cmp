@@ -185,21 +185,72 @@ builder.Services.AddAuthentication("Smart")
             return JwtBearerDefaults.AuthenticationScheme;
         };
     });
-builder.Services.AddAuthorizationBuilder();
+builder.Services.AddAuthorizationBuilder()
+    // W3-T7 (Doc 09 §5.2): el Sync Digest es Modo 2/3 M2M; el esquema M2m
+    // autentica Basic (ClientId/Secret) o token M2M opaco, nunca un JWT solo.
+    .AddPolicy("M2m", policy => policy
+        .AddAuthenticationSchemes(M2mAuthenticationHandler.SchemeName)
+        .RequireAuthenticatedUser());
 
 // ==== Manejo global de errores RFC 9457 con X-Correlation-Id (Doc 09 §6.3) ====
 builder.Services.AddProblemDetails(options =>
     options.CustomizeProblemDetails = ctx =>
     {
-        var correlationId = ctx.HttpContext.Request.Headers["X-Correlation-Id"].FirstOrDefault()
-            ?? Guid.CreateVersion7().ToString();
+        var correlationId = ctx.HttpContext.Items.TryGetValue("CorrelationId", out var value) && value is Guid g
+            ? g.ToString()
+            : ctx.HttpContext.Request.Headers["X-Correlation-Id"].FirstOrDefault()
+                ?? Guid.CreateVersion7().ToString();
         ctx.HttpContext.Response.Headers["X-Correlation-Id"] = correlationId;
         ctx.ProblemDetails.Extensions["correlationId"] = correlationId;
+
+        // Todo error RFC 9457 debe exponer un code estable (Doc 09 §6.3).
+        if (!ctx.ProblemDetails.Extensions.ContainsKey("code"))
+        {
+            ctx.ProblemDetails.Extensions["code"] = $"http_{ctx.ProblemDetails.Status ?? 500}";
+        }
     });
 
 var app = builder.Build();
 
-app.UseExceptionHandler();
+// Correlación end-to-end (Doc 09 §6.3): se conserva el header válido entrante o
+// se genera un UUID v7; se propaga en la respuesta, ProblemDetails y TenantContext.
+app.Use(async (context, next) =>
+{
+    var incoming = context.Request.Headers["X-Correlation-Id"].FirstOrDefault();
+    var correlationId = Guid.TryParse(incoming, out var parsed) ? parsed : Guid.CreateVersion7();
+    context.Items["CorrelationId"] = correlationId;
+    context.Response.Headers["X-Correlation-Id"] = correlationId.ToString();
+    await next();
+});
+
+app.UseExceptionHandler(errorApp => errorApp.Run(async context =>
+{
+    await Results.Problem(
+        statusCode: StatusCodes.Status500InternalServerError,
+        title: "Error interno",
+        detail: "Error interno del servicio.",
+        extensions: new Dictionary<string, object?> { ["code"] = "internal_error" })
+        .ExecuteAsync(context);
+}));
+app.UseStatusCodePages(async context =>
+{
+    var status = context.HttpContext.Response.StatusCode;
+    var code = status switch
+    {
+        StatusCodes.Status400BadRequest => "bad_request",
+        StatusCodes.Status401Unauthorized => "unauthorized",
+        StatusCodes.Status403Forbidden => "forbidden",
+        StatusCodes.Status404NotFound => "not_found",
+        StatusCodes.Status405MethodNotAllowed => "method_not_allowed",
+        StatusCodes.Status409Conflict => "conflict",
+        _ => $"http_{status}",
+    };
+    await Results.Problem(
+        statusCode: status,
+        title: code,
+        extensions: new Dictionary<string, object?> { ["code"] = code })
+        .ExecuteAsync(context.HttpContext);
+});
 if (app.Environment.IsEnvironment("Testing"))
 {
     // Diagnóstico en pruebas: registra la excepción real (solo Testing).
@@ -233,12 +284,15 @@ app.Use(async (context, next) =>
         var companyId = context.User.FindFirstValue("company_id");
         var membershipId = context.User.FindFirstValue("membership_id");
 
+        var correlationId = context.Items.TryGetValue("CorrelationId", out var item) && item is Guid g
+            ? g
+            : Guid.CreateVersion7();
         accessor.SetContext(new TenantContext(
             CompanyId: string.IsNullOrEmpty(companyId) ? null : Guid.Parse(companyId),
             UserId: string.IsNullOrEmpty(sub) ? null : Guid.Parse(sub),
             MembershipId: string.IsNullOrEmpty(membershipId) ? null : Guid.Parse(membershipId),
             IsPlatformAdmin: context.User.FindFirstValue("role") == "cmp-admin-full",
-            CorrelationId: Guid.CreateVersion7()));
+            CorrelationId: correlationId));
     }
     else
     {

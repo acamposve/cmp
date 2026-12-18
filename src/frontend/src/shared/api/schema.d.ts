@@ -445,6 +445,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/companies/{id}/sync-digest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Digest determinista del estado autoritativo de la empresa para un producto (Doc 09 §5).
+         * @description Requiere Modo 2 M2M con la capacidad `integrations.sync-digest.read`
+         *     aprobada. El productId de la credencial debe coincidir con el consultado y
+         *     la empresa debe estar en el alcance del producto (licencias del producto);
+         *     en caso contrario 403/404 anti-enumeración. Soporta ETag débil y
+         *     If-None-Match (304 Not Modified).
+         */
+        get: operations["getCompanySyncDigest"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/roles": {
         parameters: {
             query?: never;
@@ -2134,6 +2158,23 @@ export interface components {
             revokedAt?: string | null;
             active: boolean;
         };
+        /** @description Digest de estado de la empresa para el producto (Doc 09 §5.2). */
+        CompanySyncDigest: {
+            /** Format: uuid */
+            companyId: string;
+            /** Format: uuid */
+            productId: string;
+            /** @description SHA-256 determinista del estado autoritativo serializado canónicamente. */
+            digest: string;
+            /**
+             * Format: int64
+             * @description Contador monótono de cambios de estado autoritativo de la empresa para el producto.
+             */
+            stateEpoch: number;
+            /** Format: date-time */
+            computedAt: string;
+            schemaVersion: number;
+        };
     };
     responses: {
         /** @description Error RFC 9457 (application/problem+json) con correlationId obligatorio y code estable (Doc 09 §6.3). */
@@ -2828,6 +2869,54 @@ export interface operations {
                     "application/json": components["schemas"]["CommercialStatus"];
                 };
             };
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+        };
+    };
+    getCompanySyncDigest: {
+        parameters: {
+            query: {
+                productId: string;
+            };
+            header?: {
+                /** @description Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3). */
+                "X-Correlation-Id"?: string;
+                /** @description ETag débil o digest previamente recibido; si coincide se responde 304 sin cuerpo. */
+                "If-None-Match"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Digest de estado de la empresa para el producto. */
+            200: {
+                headers: {
+                    /** @description Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3). */
+                    "X-Correlation-Id"?: string;
+                    /** @description ETag débil sobre el digest (W/"sha256:..."). */
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompanySyncDigest"];
+                };
+            };
+            /** @description Sin cambios; el digest coincide con If-None-Match. */
+            304: {
+                headers: {
+                    /** @description Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3). */
+                    "X-Correlation-Id"?: string;
+                    /** @description ETag débil sobre el digest sin cambios. */
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
         };

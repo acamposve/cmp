@@ -23,6 +23,17 @@ public sealed class LicensesApi(
         return license is null ? null : license.MapToSummary();
     }
 
+    public async Task<IReadOnlyList<LicenseSummaryDto>> ListByCompanyAndProductAsync(
+        Guid companyId, Guid productId, CancellationToken ct = default)
+    {
+        var all = await licenses.ListByCompanyAsync(companyId, ct);
+        return all
+            .Where(l => l.ProductId == productId)
+            .OrderBy(l => l.Id.Value)
+            .Select(l => l.MapToSummary())
+            .ToList();
+    }
+
     public async Task<SignedLicenseLeaseDto> IssueSignedLeaseAsync(
         Guid companyId, Guid productId, CancellationToken ct = default)
     {

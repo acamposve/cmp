@@ -160,7 +160,100 @@ public static class IntegrationsEndpoints
             .RequireAuthorization()
             .WithMetadata(new RequiredCapabilityAttribute("cmp-portal.module-requests.create"));
 
+        // GET /api/v1/companies/{companyId}/sync-digest?productId=... — digest de
+        // estado autoritativo (Doc 09 §5). M2M puro con capacidad aprobada; el
+        // producto de la credencial debe coincidir y la empresa estar en alcance.
+        app.MapGet("/api/v1/companies/{companyId:guid}/sync-digest", async (
+            Guid companyId,
+            Guid? productId,
+            HttpContext httpContext,
+            SyncDigestService digestService,
+            CancellationToken ct) =>
+        {
+            var principal = M2mContextFeature.CurrentPrincipal;
+            if (principal is null)
+            {
+                return Results.Problem(statusCode: 401, title: "unauthorized",
+                    extensions: new Dictionary<string, object?> { ["code"] = "m2m_required" });
+            }
+
+            if (productId is null || productId == Guid.Empty)
+            {
+                return Results.Problem(statusCode: 400, title: "bad_request",
+                    extensions: new Dictionary<string, object?> { ["code"] = "integrations.product_required" });
+            }
+
+            // Una credencial solo consulta el digest de su propio producto (I15).
+            if (principal.ProductId != productId.Value)
+            {
+                return Results.Problem(statusCode: 403, title: "forbidden",
+                    extensions: new Dictionary<string, object?> { ["code"] = "integrations.product_mismatch" });
+            }
+
+            var result = await digestService.GetAsync(companyId, productId.Value, ct);
+            if (result is null)
+            {
+                // 404 anti-enumeración: empresa fuera del alcance del producto.
+                return Results.Problem(statusCode: 404, title: "not_found",
+                    extensions: new Dictionary<string, object?> { ["code"] = "integrations.company_not_in_scope" });
+            }
+
+            var etag = $"W/\"{result.Digest}\"";
+            httpContext.Response.Headers.ETag = etag;
+            if (MatchesIfNoneMatch(httpContext.Request.Headers.IfNoneMatch.ToString(), result.Digest))
+            {
+                return Results.StatusCode(StatusCodes.Status304NotModified);
+            }
+
+            return Results.Ok(new
+            {
+                companyId = result.CompanyId,
+                productId = result.ProductId,
+                digest = result.Digest,
+                stateEpoch = result.StateEpoch,
+                computedAt = result.ComputedAtUtc,
+                schemaVersion = result.SchemaVersion,
+            });
+        })
+            .RequireAuthorization("M2m")
+            .WithTags("Integrations")
+            .WithMetadata(new RequiredCapabilityAttribute("integrations.sync-digest.read"));
+
         return app;
+    }
+
+    /// <summary>
+    /// Compara If-None-Match con el digest del ETag débil. Acepta W/"hash",
+    /// "hash", hash desnudo, múltiples valores y "*" (Doc 09 §5.2, I19).
+    /// </summary>
+    private static bool MatchesIfNoneMatch(string? header, string digest)
+    {
+        if (string.IsNullOrWhiteSpace(header))
+        {
+            return false;
+        }
+
+        foreach (var raw in header.Split(','))
+        {
+            var value = raw.Trim();
+            if (value == "*")
+            {
+                return true;
+            }
+
+            if (value.StartsWith("W/", StringComparison.OrdinalIgnoreCase))
+            {
+                value = value[2..];
+            }
+
+            value = value.Trim().Trim('"');
+            if (string.Equals(value, digest, StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static object ToSummary(M2mCredential credential) => new
