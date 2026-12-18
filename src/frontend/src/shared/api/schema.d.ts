@@ -1264,6 +1264,92 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/integrations/credentials": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Listado de credenciales M2M (CMP Admin Full, Doc 09 §6.5). Sin material derivado del secreto. */
+        get: operations["listM2mCredentials"];
+        put?: never;
+        /** Crea una credencial M2M (CMP Admin Full). El secreto se devuelve UNA sola vez (Doc 09 §3.1) con su hash de verificación (8 chars SHA-256). */
+        post: operations["createM2mCredential"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/integrations/credentials/{id}/rotate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Rotación sin downtime (Doc 09 §3.3): mismo ClientId, nuevo secreto activo de inmediato y secreto anterior válido hasta la ventana de gracia (por defecto 72 h). */
+        post: operations["rotateM2mCredential"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/integrations/credentials/{id}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Revocación inmediata (compromiso sospechado): invalida AMBOS secretos sin respetar ventana de gracia (Doc 09 §3.3 regla 3). */
+        post: operations["revokeM2mCredential"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/integrations/token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Intercambio ClientId/ClientSecret por token M2M opaco de 10 min (Modo 2, Doc 09 §4.2). Rate limiting y registro de intentos fallidos. */
+        post: operations["issueM2mToken"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/integrations/capabilities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Capacidades aprobadas (CMP Admin Full: todas; producto satélite M2M: solo las propias, Doc 09 §6.5). */
+        get: operations["listApprovedCapabilities"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1966,6 +2052,87 @@ export interface components {
             items: components["schemas"]["InvoiceItemRequest"][];
             /** @description Motivo obligatorio de la corrección (constitution §9.4). */
             reason: string;
+        };
+        CreateM2mCredentialRequest: {
+            /**
+             * Format: uuid
+             * @description Producto satélite dueño de la credencial (referencia lógica, Doc 02 R8).
+             */
+            productId: string;
+            /**
+             * Format: date-time
+             * @description Vencimiento opcional para credenciales temporales (Doc 09 §3.3 regla 5).
+             */
+            expiresAt?: string;
+        };
+        RotateM2mCredentialRequest: {
+            /**
+             * @description Ventana de coexistencia en horas (Doc 09 §3.3): hasta dos secretos activos sobre el mismo ClientId.
+             * @default 72
+             */
+            graceHours: number;
+        };
+        RevokeM2mCredentialRequest: {
+            /** @description Motivo obligatorio de la revocación (auditoría reforzada, Doc 14). */
+            reason: string;
+        };
+        /** @description Metadatos de credencial M2M; jamás expone secret_hash ni material derivado (Doc 09 §6.5). */
+        M2mCredentialSummary: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            productId: string;
+            /** @description Identificador público ESTABLE: no cambia en rotaciones (Doc 09 §3.3). */
+            clientId: string;
+            /** @enum {string} */
+            status: "Active" | "Rotated" | "Revoked" | "Expired";
+            /** Format: date-time */
+            expiresAt?: string | null;
+            /** Format: date-time */
+            graceRotationEndsAt?: string | null;
+            /** @description Claves canónicas <product_code>.<module_code>.<action> aprobadas (Doc 06 §4). */
+            approvedCapabilities: string[];
+        };
+        /** @description Única visualización del secreto (Doc 09 §3.1); nunca se persiste en claro ni se recupera después. */
+        M2mCredentialSecretReveal: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            productId: string;
+            clientId: string;
+            /**
+             * Format: password
+             * @description Secreto CSPRNG 256 bits en Base64Url; visible SOLO en esta respuesta.
+             */
+            secret: string;
+            /** @description Primeros 8 caracteres del SHA-256 del secreto para confirmar la copia (Doc 09 §3.1). */
+            verificationHash: string;
+            /** Format: date-time */
+            graceRotationEndsAt?: string | null;
+        };
+        M2mTokenResponse: {
+            /**
+             * Format: password
+             * @description Token M2M opaco de 10 min; se valida contra caché de hashes (Doc 09 §4.2).
+             */
+            token: string;
+            /** Format: date-time */
+            expiresAtUtc: string;
+        };
+        /** @description Aprobación de capacidad por producto (techo M2M, Doc 09 §2.2). */
+        ProductCapabilityApprovalResponse: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            productId: string;
+            capabilityKey: string;
+            /** Format: uuid */
+            approvedByUserId: string;
+            /** Format: date-time */
+            approvedAt: string;
+            /** Format: date-time */
+            revokedAt?: string | null;
+            active: boolean;
         };
     };
     responses: {
@@ -4165,6 +4332,151 @@ export interface operations {
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
+        };
+    };
+    listM2mCredentials: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Credenciales M2M registradas (solo metadatos). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["M2mCredentialSummary"][];
+                };
+            };
+            403: components["responses"]["Problem"];
+        };
+    };
+    createM2mCredential: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateM2mCredentialRequest"];
+            };
+        };
+        responses: {
+            /** @description Credencial creada; única visualización del secreto. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["M2mCredentialSecretReveal"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+        };
+    };
+    rotateM2mCredential: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RotateM2mCredentialRequest"];
+            };
+        };
+        responses: {
+            /** @description Rotación aplicada; mismo ClientId + nuevo secreto (única visualización). */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["M2mCredentialSecretReveal"];
+                };
+            };
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+        };
+    };
+    revokeM2mCredential: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RevokeM2mCredentialRequest"];
+            };
+        };
+        responses: {
+            /** @description Credencial Revoked; ambos secretos invalidados. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+        };
+    };
+    issueM2mToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Token M2M opaco de corta duración. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["M2mTokenResponse"];
+                };
+            };
+            401: components["responses"]["Problem"];
+        };
+    };
+    listApprovedCapabilities: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Techo de capacidades M2M por producto (Doc 09 §2.2). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductCapabilityApprovalResponse"][];
+                };
+            };
+            403: components["responses"]["Problem"];
         };
     };
 }

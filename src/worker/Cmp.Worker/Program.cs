@@ -9,6 +9,7 @@ using Cmp.Modules.Companies.Infrastructure;
 using Cmp.Modules.Events.Application;
 using Cmp.Modules.Events.Infrastructure;
 using Cmp.Modules.Identity.Infrastructure;
+using Cmp.Modules.Integrations.Infrastructure;
 using Cmp.Modules.Licenses.Application;
 using Cmp.Modules.Licenses.Infrastructure;
 using Cmp.Modules.Products.Infrastructure;
@@ -46,6 +47,8 @@ builder.Services.AddDbContext<BillingDocumentsDbContext>((sp, options) =>
     options.UseNpgsql(connectionString).AddInterceptors(sp.GetRequiredService<TenantSessionInterceptor>()));
 builder.Services.AddDbContext<ProductsDbContext>((sp, options) =>
     options.UseNpgsql(connectionString).AddInterceptors(sp.GetRequiredService<TenantSessionInterceptor>()));
+builder.Services.AddDbContext<IntegrationsDbContext>((sp, options) =>
+    options.UseNpgsql(connectionString).AddInterceptors(sp.GetRequiredService<TenantSessionInterceptor>()));
 
 builder.Services.AddScoped<DbContext>(sp => sp.GetRequiredService<AuditDbContext>());
 builder.Services.AddScoped<DbContext>(sp => sp.GetRequiredService<EventsDbContext>());
@@ -54,6 +57,7 @@ builder.Services.AddScoped<DbContext>(sp => sp.GetRequiredService<LicensesDbCont
 builder.Services.AddScoped<DbContext>(sp => sp.GetRequiredService<CompaniesDbContext>());
 builder.Services.AddScoped<DbContext>(sp => sp.GetRequiredService<BillingDocumentsDbContext>());
 builder.Services.AddScoped<DbContext>(sp => sp.GetRequiredService<ProductsDbContext>());
+builder.Services.AddScoped<DbContext>(sp => sp.GetRequiredService<IntegrationsDbContext>());
 
 builder.Services.AddAuditModule();
 // AuditApi (consumido por el puerto IAuditRecorder) resuelve IMediator para
@@ -69,6 +73,14 @@ builder.Services.AddLicensesModule();
 builder.Services.AddProductsModule();
 builder.Services.AddCompaniesModule();
 builder.Services.AddBillingDocumentsModule();
+builder.Services.AddIntegrationsModule();
+
+// W3-T6: pepper HMAC M2M sobre el Secret Manager de Identity (Doc 09 §3.2).
+builder.Services.AddSingleton<Cmp.Modules.Integrations.Infrastructure.IM2mPepperProvider,
+    Cmp.Worker.WorkerM2mPepperProvider>();
+builder.Services.AddSingleton<Cmp.Modules.Integrations.Infrastructure.HmacM2mSecretHasher>();
+builder.Services.AddSingleton<Cmp.Modules.Integrations.Application.IM2mSecretHasher>(sp =>
+    sp.GetRequiredService<Cmp.Modules.Integrations.Infrastructure.HmacM2mSecretHasher>());
 
 // El Worker resuelve el módulo Licenses para la evaluación comercial. El puerto
 // de firma de leases (ILeaseSigningKeyProvider) es una dependencia de construcción
@@ -108,6 +120,10 @@ builder.Services.AddHostedService<Cmp.Worker.SubscriptionLifecycleMaintenanceSer
 // W3-T5 (Doc 08 §5.3): evaluación horaria del estado comercial; los eventos de
 // factura disparan además la evaluación bajo demanda desde el Outbox.
 builder.Services.AddHostedService<Cmp.Worker.CommercialStatusMaintenanceService>();
+
+// W3-T6 (Doc 09 §3.3): purga del secreto anterior al vencer la ventana de
+// coexistencia y expiración de credenciales M2M vencidas.
+builder.Services.AddHostedService<Cmp.Worker.CredentialRotationMaintenanceService>();
 
 var app = builder.Build();
 app.Run();
