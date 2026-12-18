@@ -1,11 +1,18 @@
 # Configuración de Gitleaks para CMP (Doc 14 §7: escaneo de secretos en CI).
 # Extiende la configuración por defecto; solo agrega excepciones justificadas.
+#
+# La acción de CI ejecuta Gitleaks 8.24.3, que usa la tabla global [allowlist].
+# El formato [[allowlists]] se incorporó en 8.25.0; no debe usarse aquí.
 [extend]
 useDefault = true
 
-# El sanitizador de auditoría (Doc 11 §3.1) se prueba con claves que INTENCIONALMENTE
-# tienen forma de secreto (password, clientSecret, sessionToken, privateKey, ...).
-# Los valores son ficticios y nunca son reales; se permiten en el fixture de pruebas.
-[[allowlists]]
-description = "Fixture del AuditPayloadSanitizer: claves falsas con forma de secreto"
+# Excepciones globales justificadas:
+# 1) Fixture del AuditPayloadSanitizer (Doc 11 §3.1): claves ficticias con forma
+#    de secreto que nunca son reales.
+# 2) Falso positivo: "Cmp.M2m.Principal" es la clave técnica de HttpContext.Items
+#    donde M2mAuthenticationHandler publica el principal M2M. No es un secreto; se
+#    permite este valor exacto para no romper el historial del PR tras el renombrado.
+[allowlist]
+description = "Excepciones justificadas: fixture de auditoría y clave técnica M2M no secreta"
 paths = ['''(?i)auditdomaintests''']
+regexes = ['''Cmp\.M2m\.Principal''']
