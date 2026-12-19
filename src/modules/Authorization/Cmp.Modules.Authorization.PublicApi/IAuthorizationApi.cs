@@ -18,6 +18,14 @@ public interface IAuthorizationApi
     /// <summary>Devuelve el conjunto de permisos efectivos (claves canónicas) de una membresía.</summary>
     Task<IReadOnlySet<string>> GetEffectivePermissionsAsync(
         Guid membershipId, Guid productId, CancellationToken ct = default);
+
+    /// <summary>
+    /// Huella determinista del estado de autorización de la empresa para el producto
+    /// (asignaciones, permisos de rol y overrides vigentes). El Sync Digest la usa
+    /// como componente del hash y para detectar cambios de permisos (Doc 09 §5.3).
+    /// </summary>
+    Task<string> GetEffectivePermissionsFingerprintAsync(
+        Guid companyId, Guid productId, DateTimeOffset nowUtc, CancellationToken ct = default);
 }
 
 /// <summary>Decisión de evaluación de un permiso puntual (Doc 05 §5.1).</summary>

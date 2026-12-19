@@ -1,7 +1,7 @@
 # CMP — Estado del Proyecto (Auditoría SDD)
 
 **Base normativa:** `constitution.md` v0.2.1 · **Metodología:** Specification-Driven Development (`constitution.md` §21.4, §26)
-**Fecha de auditoría:** 16/12/2026 · **Rama:** `feat/W3-T5-commercial-status-engine`
+**Fecha de auditoría:** 18/12/2026 · **Rama:** `feat/W3-T7-sync-digest-rfc9457`
 **Complemento de:** `docs/implementation/01-implementation-tracker.md` (tracker operativo por tareas)
 
 ---
@@ -12,11 +12,11 @@
 | :--- | :---: | :---: | :---: |
 | Decisiones pendientes §25 resueltas (ADRs + especificaciones) | 20 % | 55 % | 11,0 % |
 | Especificaciones, contratos y criterios de aceptación (§26, pasos 1–17) | 30 % | 90 % | 27,0 % |
-| Implementación backend, worker, DB/RLS y frontend (§3, §3.4) | 35 % | 43 % | 15,1 % |
+| Implementación backend, worker, DB/RLS y frontend (§3, §3.4) | 35 % | 45 % | 15,8 % |
 | Pruebas automatizadas (≥ 80 % Dominio/Aplicación) y CI/CD (§20–22) | 15 % | 70 % | 10,5 % |
-| **TOTAL PONDERADO** | **100 %** | — | **≈ 63 %** |
+| **TOTAL PONDERADO** | **100 %** | — | **≈ 64 %** |
 
-> Nota: el tracker operativo (`docs/implementation/01-implementation-tracker.md`) reporta 65 % (22/34 tareas). Esta auditoría usa una ponderación por dimensiones que valora el diseño aprobado (16/17 documentos de arquitectura aprobados) por encima del conteo lineal de tareas, por lo que el resultado difiere.
+> Nota: el tracker operativo (`docs/implementation/01-implementation-tracker.md`) reporta 74 % (25/34 tareas). Esta auditoría usa una ponderación por dimensiones que valora el diseño aprobado (16/17 documentos de arquitectura aprobados) por encima del conteo lineal de tareas, por lo que el resultado difiere.
 
 ---
 
@@ -85,21 +85,21 @@
 | :--- | :--- | :---: | :---: | :---: |
 | Companies | `src/modules/Companies/` | 38 | ✅ | ✅ |
 | Identity | `src/modules/Identity/` | 91 | ✅ | ✅ |
-| Authorization | `src/modules/Authorization/` | 54 | ✅ | ✅ |
+| Authorization | `src/modules/Authorization/` | 57 | ✅ | ✅ |
 | Audit | `src/modules/Audit/` | 17 | ✅ | ✅ |
 | Events (Outbox + Webhooks) | `src/modules/Events/` | 45 | ✅ | n/a |
 | Documents (S3/MinIO + PDF) | `src/modules/Documents/` | 41 | ✅ | ✅ |
 | Products | `src/modules/Products/` | 35 | ✅ | ✅ |
 | Modules | `src/modules/Modules/` | 22 | ✅ | ✅ |
 | Subscriptions | `src/modules/Subscriptions/` | 42 | ✅ | ✅ |
-| Licenses (leases 72 h) | `src/modules/Licenses/` | 41 | ✅ | ✅ |
+| Licenses (leases 72 h) | `src/modules/Licenses/` | 42 | ✅ | ✅ |
 | BillingDocuments (facturas externas) | `src/modules/BillingDocuments/` | 69 | ✅ | ✅ |
+| Integrations (M2M + Sync Digest) | `src/modules/Integrations/` | 59 | ✅ | ✅ |
 
 ### 4.2. Módulos pendientes (solo scaffolding `Placeholder.cs`)
 
 | Módulo | Especificación aprobada | Estado |
 | :--- | :--- | :--- |
-| Integrations | Doc 09 ✅ | Placeholder (0 %) |
 | Privacy | Doc 13 ✅ | Placeholder (0 %) |
 | Notifications | Doc 15 ✅ | Placeholder (0 %) |
 | SecurityIncidents | Doc 14 ✅ | Placeholder (0 %) |
@@ -116,7 +116,7 @@
 | Contratos OpenAPI | ⚠️ ~70 rutas documentadas (Waves 1–3); faltan endpoints de Privacy, SecurityIncidents, Administration | `contracts/openapi/v1/cmp-api.v1.yaml` |
 | Entornos Staging/Production | ⚠️ Directorios vacíos (`deploy/staging/`, `deploy/production/`); CD solo despliega Development | `.github/workflows/cd-deploy.yml` |
 
-**Avance implementación: 40 %** (11/16 módulos con implementación real; frontend sin vistas).
+**Avance implementación: 45 %** (12/16 módulos con implementación real; frontend sin vistas).
 
 ### 4.4. Verificación de exclusiones §2.2
 
@@ -128,13 +128,13 @@
 
 | Ítem | Estado | Evidencia |
 | :--- | :--- | :--- |
-| Pruebas no integración | ✅ 666 pruebas en 14 proyectos (módulos, BuildingBlocks, arquitectura y contratos); 5 proyectos de módulos aún sin pruebas (Integrations, Notifications, Privacy, SecurityIncidents, Administration) | `tests/` |
-| Pruebas de integración (Testcontainers PG + MinIO) | ✅ 12 suites | `tests/integration/Cmp.IntegrationTests/` |
+| Pruebas no integración | ✅ 729 pruebas en 15 proyectos (módulos, BuildingBlocks, arquitectura y contratos); 4 proyectos de módulos aún sin pruebas (Notifications, Privacy, SecurityIncidents, Administration) | `tests/` |
+| Pruebas de integración (Testcontainers PG + MinIO) | ✅ 13 suites | `tests/integration/Cmp.IntegrationTests/` |
 | Pruebas de arquitectura (NetArchTest) | ✅ | `tests/architecture/Cmp.ArchitectureTests` |
 | Pruebas de contratos | ✅ | `tests/contracts/Cmp.ContractTests` |
 | CI (build, format, vulnerable, Spectral, oasdiff, Gitleaks, frontend) | ✅ | `.github/workflows/ci.yml` |
 | CD Development | ✅ | `.github/workflows/cd-deploy.yml` |
-| **Umbral de cobertura ≥ 80 % Dominio/Aplicación** | ✅ **Resuelto (W2-T2):** gate con `-assemblyfilters` (sintaxis ReportGenerator 5.x) sobre todos los ensamblados `Domain/Application` implementados (placeholders excluidos) y fallo real si el agregado < 80 %; medición local: **87,7 %** agregado | `.github/workflows/ci.yml` (job `backend-ci`, paso "Coverage threshold") |
+| **Umbral de cobertura ≥ 80 % Dominio/Aplicación** | ✅ **Resuelto (W2-T2):** gate con `-assemblyfilters` (sintaxis ReportGenerator 5.x) sobre todos los ensamblados `Domain/Application` implementados (placeholders excluidos) y fallo real si el agregado < 80 %; medición local: **84,2 %** agregado con Integrations incluido (W3-T7, 18/12/2026) | `.github/workflows/ci.yml` (job `backend-ci`, paso "Coverage threshold") |
 | E2E Playwright | ❌ Ausente (W4-T7) | — |
 | Validación Staging / PITR | ❌ Ausente (W4-T8) | `deploy/staging/` vacío |
 
@@ -172,17 +172,32 @@
 - ✅ API de solo lectura `GET /api/v1/companies/{id}/commercial-status` y consulta interna `IBillingDocumentsApi` (estado comercial, conteo de vencidas y detalle de factura).
 - ✅ Migración `0002_commercial_status_evaluations.sql` con RLS por `company_id` y pruebas `U1–U18` / `I1–I16` (16 pruebas de integración nuevas); cobertura `BillingDocuments` Dominio+Aplicación **93,1 %** (agregado Domain/Application **83,6 %**).
 
-### Tarea siguiente: **W3-T6 — Módulo `Integrations` (Credenciales M2M y Rotación)** (la primera tarea no completada del tracker)
+**W3-T6 completada (2026-12-17, PR #16 integrado en `main`):**
+- ✅ Módulo `Integrations`: credenciales M2M con `ClientId` estable, secreto de visualización única, rotación sin downtime con ventana de gracia, revocación inmediata y *sweeper* de rotaciones vencidas (Doc 09 §2–3).
+- ✅ Intercambio Basic por token M2M opaco de 10 min, aprobación de capacidades por producto y `CapabilityEnforcementMiddleware` con techo M2M (Doc 09 §4).
+- ✅ Migración `cmp_integrations` global con `m2m_credentials` y `product_capability_approvals`; auditoría de operaciones sensibles sin exponer secretos.
+- ✅ Pruebas: 47 unitarias y 12 de integración (`I1–I15`); corrección de falsos positivos de Gitleaks en `PrincipalHttpContextItem`.
 
-**Tareas siguientes en cola:** W3-T6 (Integrations M2M), W3-T7 (Sync Digest — endpoint ya contratado), W3-T8 (contratos completos), y la **aprobación del Doc 17** (única especificación §26 no aprobada).
+**W3-T7 completada (2026-12-18, rama `feat/W3-T7-sync-digest-rfc9457`):**
+- ✅ `GET /api/v1/companies/{id}/sync-digest?productId=...` (Doc 09 §5): digest SHA-256 determinista del estado autoritativo, `stateEpoch` monótono persistido por `(company_id, product_id)`, `ETag` débil e `If-None-Match` → `304 Not Modified` sin cuerpo.
+- ✅ Autenticación Modo 2/3 M2M exclusiva con capacidad `integrations.sync-digest.read`, verificación de `productId` de la credencial (`403`) y alcance por licencias del producto (`404` anti-enumeración, incluyendo empresas suspendidas para detectar drift).
+- ✅ Ampliación de APIs públicas: `ILicensesApi.ListByCompanyAndProductAsync` e `IAuthorizationApi.GetEffectivePermissionsFingerprintAsync`; snapshot canónico de empresa, licencias, suscripciones, cupo y permisos efectivos.
+- ✅ Migración `0002_sync_digest_states.sql` con RLS por `company_id` y seed de epochs; `stateEpoch`/`permissionsEpoch` se conservan entre reinicios.
+- ✅ Gobernanza global RFC 9457: correlación end-to-end con `X-Correlation-Id`, `application/problem+json` para errores de dominio, excepciones no controladas y respuestas vacías; `code` estable por defecto.
+- ✅ Pruebas: U11–U13 del calculator/servicio, pruebas de entidad, `I12–I15`, `I18`, `I19`, más verificación Basic/JWT y capacidad ausente; cobertura `Integrations` Dominio+Aplicación **90,2 %**, agregado **84,2 %**.
+- ✅ OpenAPI `1.10.0`, changelog y cliente TypeScript regenerado.
+
+### Tarea siguiente: **W3-T8 — Contratos OpenAPI Completos de Waves 1–3** (la primera tarea no completada del tracker)
+
+**Tareas siguientes en cola:** W3-T8 (contratos completos), la **aprobación del Doc 17** (única especificación §26 no aprobada) y la Wave 4 (cumplimiento, operación, frontend y staging).
 
 ---
 
 ## 7. Defectos y Riesgos Detectados
 
-1. **~~Gate de cobertura insuficiente (§22.2)~~ RESUELTO (W2-T2):** el gate ahora usa `-assemblyfilters` (sintaxis ReportGenerator 5.x) sobre todos los ensamblados `Domain/Application` implementados y falla si el agregado < 80 % (medición local: 87,7 %). Los 6 módulos placeholder permanecen excluidos hasta su implementación.
+1. **~~Gate de cobertura insuficiente (§22.2)~~ RESUELTO (W2-T2):** el gate ahora usa `-assemblyfilters` (sintaxis ReportGenerator 5.x) sobre todos los ensamblados `Domain/Application` implementados y falla si el agregado < 80 % (medición local: 87,7 %). Los 4 módulos placeholder permanecen excluidos hasta su implementación; Integrations se incorporó al gate en W3-T7.
 2. **~~Worker sin jobs hospedados~~ RESUELTO (W2-T2 + W3-T3 + W3-T4):** `AuditChainVerificationJob`, `OutboxDispatcherJob`, el ciclo de vida de suscripciones/licencias y la entrega de webhooks están hospedados en `src/worker/Cmp.Worker/Program.cs`.
-3. **~~Tracker desactualizado~~ RESUELTO (W2-T2 + W3-T3 + W3-T4):** W2-T2, W3-T3 y W3-T4 están marcadas `[x]` con sus entregables completos.
+3. **~~Tracker desactualizado~~ RESUELTO (W2-T2 + W3-T3 + W3-T4 + W3-T6 + W3-T7):** W2-T2, W3-T3, W3-T4, W3-T6 y W3-T7 están marcadas `[x]` con sus entregables completos.
 4. **Doc 17 sin aprobar:** único documento §26 en estado "Propuesta"; debe aprobarse antes del cierre de la fase de diseño (§26).
-5. **~~Cambios sin commitear~~ RESUELTO:** los cambios de W2-T2 y W3-T3 están integrados en `main`; W3-T4 está implementada en la rama actual.
-6. **Cobertura por ensamblado desigual (deuda técnica):** el gate es agregado (87,8 %); `Modules.Domain` (74,8 %), `BuildingBlocks.Application` (75,3 %) y `Events.Domain` (79,7 %) están por debajo de 80 % individualmente. `Licenses.Domain` quedó en 90,7 % tras W3-T3. Deuda a cerrar en las waves correspondientes.
+5. **~~Cambios sin commitear~~ RESUELTO:** W3-T6 está integrada en `main`; W3-T7 se publica en su rama para revisión.
+6. **Cobertura por ensamblado desigual (deuda técnica):** el gate es agregado (84,2 % con Integrations incluido); `Modules.Domain` (74,8 %), `BuildingBlocks.Application` (75,3 %) y `Events.Domain` (79,7 %) están por debajo de 80 % individualmente. `Licenses.Domain` quedó en 90,7 % tras W3-T3. Deuda a cerrar en las waves correspondientes.

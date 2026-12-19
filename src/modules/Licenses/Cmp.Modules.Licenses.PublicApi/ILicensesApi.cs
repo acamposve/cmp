@@ -11,6 +11,11 @@ public interface ILicensesApi
     Task<LicenseSummaryDto?> GetByCompanyAndProductAsync(
         Guid companyId, Guid productId, CancellationToken ct = default);
 
+    /// <summary>Todas las licencias (cualquier estado) de la empresa para el producto.
+    /// Usado por Sync Digest para alcance y estado autoritativo (Doc 09 §5).</summary>
+    Task<IReadOnlyList<LicenseSummaryDto>> ListByCompanyAndProductAsync(
+        Guid companyId, Guid productId, CancellationToken ct = default);
+
     /// <summary>
     /// Emite un Signed License Lease ES256 de 72 h (constitution §11.7, Doc 07 §5).
     /// Invariante de seguridad (Doc 07 §4.3): rechaza si la Company, la Subscription

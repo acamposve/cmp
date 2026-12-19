@@ -4,6 +4,24 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 Cada PR que toca contratos actualiza este archivo (Doc 01 §6.1). Los cambios
 incompatibles exigen nueva versión (`/api/v2/`, Doc 09 §6.2).
 
+## [1.10.0] — 2026-12-18
+
+### Added (W3-T7 — Endpoint Sync Digest y Gobernanza RFC 9457, Doc 09 §5–6)
+
+- `GET /api/v1/companies/{id}/sync-digest?productId=...` — digest SHA-256 determinista
+  del estado autoritativo de la empresa para el producto (Doc 09 §5). Requiere
+  Modo 2 M2M con la capacidad `integrations.sync-digest.read`; el `productId` de la
+  credencial debe coincidir (`403`) y la empresa debe estar en el alcance del
+  producto (`404` anti-enumeración).
+- ETag débil `W/"sha256:..."` e `If-None-Match` → `304 Not Modified` sin cuerpo.
+- `stateEpoch` monótono persistido por `(company_id, product_id)` y hash calculado
+  sobre el estado canónico (empresa, licencias/activas, suscripciones, cupo y
+  epoch de permisos efectivos).
+- Esquema nuevo: `CompanySyncDigest`.
+- Endurecimiento de la gobernanza de errores: correlación end-to-end con
+  `X-Correlation-Id`, `application/problem+json` para errores de dominio y
+  excepciones no controladas, y códigos estables para respuestas vacías.
+
 ## [1.9.0] — 2026-12-17
 
 ### Added (W3-T6 — Módulo Integrations: Credenciales M2M y Rotación, Doc 09 §2–4)

@@ -2,7 +2,7 @@
 
 **Base Normativa:** `constitution.md` v0.2.1 | Documentos de Arquitectura `01` al `17`  
 **Playbook:** `docs/implementation/00-implementation-playbook.md`  
-**Última actualización:** 16/12/2026
+**Última actualización:** 18/12/2026
 
 ---
 
@@ -13,9 +13,9 @@
 | **Wave 0** | Cimientos, BuildingBlocks y Contratos Base | 6 | 6 | Completada |
 | **Wave 1** | Núcleo: Companies, Identity & Authorization | 6 | 6 | **Completada (100 %)** |
 | **Wave 2** | Transversales: Audit, Events & Documents | 6 | 6 | Completada |
-| **Wave 3** | Comercial: Products, Subscriptions, Billing & Integrations | 8 | 5 | En progreso |
+| **Wave 3** | Comercial: Products, Subscriptions, Billing & Integrations | 8 | 7 | En progreso |
 | **Wave 4** | Cumplimiento, Operación, Frontend & Staging | 8 | 0 | Pendiente |
-| **TOTAL** | **Proyecto CMP v1.0** | **34** | **23** | **68 %** |
+| **TOTAL** | **Proyecto CMP v1.0** | **34** | **25** | **74 %** |
 
 ---
 
@@ -75,8 +75,8 @@
 | **W3-T3** | **Módulo `Licenses` y *Signed License Leases* (72h)** | Doc 02 §3.6, Doc 07 §2, §5-6 | Agregado `License`, job diario de renovaciones anticipadas (15 días) y períodos de gracia, emisión y firma JWS ES256 de `SignedLicenseLease` (72 h) con $\min(\text{lease.expires\_at}, \text{license.coverage\_end\_at})$, pruebas `U1–U12`, `I1–I17`. | [x] |
 | **W3-T4** | **Módulo `BillingDocuments` (Facturas Externas y Cobertura)** | Doc 02 §3.5, Doc 08 §2-4 | Agregados `Invoice` (cero importes), `InvoiceItem` (períodos `[start, end)`), `InvoiceReplacement`, inmutabilidad, anulación de `Paid` exclusiva de `CMP Admin Full` + step-up MFA, `CoverageGapDetector` (solo facturas `Paid` sustentan cobertura). | [x] |
 | **W3-T5** | **Motor de Estado Comercial y Política de Mora** | Doc 08 §5-7 | `CommercialStatusEngine` (`En mora > Pendiente > Al día > Sin actividad`), umbral 1 vs. 2+ facturas vencidas, eventos `CompanyDelinquencyThresholdExceeded` / `Regularized`, reactivación automática sin extensión gratuita y pruebas `U1–U18`, `I1–I16`. | [x] |
-| **W3-T6** | **Módulo `Integrations` (Credenciales M2M y Rotación)** | Doc 02 §3.9ter, Doc 09 §2-4 | `M2mCredential` con `ClientId` estable y coexistencia de hasta 2 secretos activos (`SecretHash` + `RotatedSecretHash` HMAC-SHA256 con pepper), `CredentialRotationSweeper`, validación dual (Modo 3) y `CapabilityEnforcementMiddleware`. | [ ] |
-| **W3-T7** | **Endpoint `Sync Digest` y Gobernanza RFC 9457** | Doc 09 §5-6 | `GET /api/v1/companies/{id}/sync-digest` (hash SHA-256 canónico + `ETag`/`304 Not Modified`), manejador global de errores RFC 9457 (`application/problem+json`) con `X-Correlation-Id` y pruebas `U1–U13`, `I1–I20`. | [ ] |
+| **W3-T6** | **Módulo `Integrations` (Credenciales M2M y Rotación)** | Doc 02 §3.9ter, Doc 09 §2-4 | `M2mCredential` con `ClientId` estable y coexistencia de hasta 2 secretos activos (`SecretHash` + `RotatedSecretHash` HMAC-SHA256 con pepper), `CredentialRotationSweeper`, validación dual (Modo 3) y `CapabilityEnforcementMiddleware`. | [x] |
+| **W3-T7** | **Endpoint `Sync Digest` y Gobernanza RFC 9457** | Doc 09 §5-6 | `GET /api/v1/companies/{id}/sync-digest` (hash SHA-256 canónico + `ETag`/`304 Not Modified`), manejador global de errores RFC 9457 (`application/problem+json`) con `X-Correlation-Id` y pruebas `U1–U13`, `I1–I20`. | [x] |
 | **W3-T8** | **Contratos OpenAPI Completos de Waves 1–3** | Doc 09 §6.1, Doc 17 §2.1 | `cmp-api.v1.yaml` completo con todos los endpoints de backend documentados, validado con `Spectral` + `oasdiff` y cliente TypeScript regenerado. | [ ] |
 
 ---

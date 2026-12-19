@@ -8,8 +8,8 @@ namespace Cmp.Modules.Integrations.Infrastructure;
 
 /// <summary>
 /// DbContext del módulo Integrations (Doc 02 §3.9ter, Doc 09 §2): credenciales M2M
-/// y techo de capacidades por producto. Tablas GLOBALES (sin company_id): el
-/// acceso se controla por rol (CMP Admin Full) y auditoría, no por RLS.
+/// y techo de capacidades por producto (tablas globales sin company_id) más el
+/// estado del Sync Digest por (company_id, product_id), aislado con RLS.
 /// </summary>
 public sealed class IntegrationsDbContext(
     DbContextOptions<IntegrationsDbContext> options,
@@ -18,6 +18,7 @@ public sealed class IntegrationsDbContext(
 {
     public DbSet<M2mCredential> M2mCredentials => Set<M2mCredential>();
     public DbSet<ProductCapabilityApproval> CapabilityApprovals => Set<ProductCapabilityApproval>();
+    public DbSet<SyncDigestState> SyncDigestStates => Set<SyncDigestState>();
 
     protected override string SchemaName => "cmp_integrations";
 
@@ -79,6 +80,29 @@ public sealed class IntegrationsDbContext(
             entity.HasIndex(a => new { a.ProductId, a.CapabilityKey })
                 .IsUnique()
                 .HasDatabaseName("ux_product_capability_approvals_product_key");
+        });
+
+        // ==== sync_digest_states (W3-T7, Doc 09 §5.3) ====
+        modelBuilder.Entity<SyncDigestState>(entity =>
+        {
+            entity.ToTable("sync_digest_states");
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Id)
+                .HasConversion(id => id.Value, value => SyncDigestStateId.From(value))
+                .HasColumnName("id");
+            entity.Property(e => e.CompanyId).HasColumnName("company_id");
+            entity.Property(e => e.ProductId).HasColumnName("product_id");
+            entity.Property(e => e.StateEpoch).HasColumnName("state_epoch");
+            entity.Property(e => e.PermissionsEpoch).HasColumnName("permissions_epoch");
+            entity.Property(e => e.StateFingerprint).HasColumnName("state_fingerprint");
+            entity.Property(e => e.PermissionsFingerprint).HasColumnName("permissions_fingerprint");
+            entity.Property(e => e.LastDigest).HasColumnName("last_digest");
+            entity.Property(e => e.ComputedAtUtc).HasColumnName("computed_at");
+            entity.Property(e => e.UpdatedAtUtc).HasColumnName("updated_at");
+
+            entity.HasIndex(e => new { e.CompanyId, e.ProductId })
+                .IsUnique()
+                .HasDatabaseName("ux_sync_digest_states_company_product");
         });
     }
 }
