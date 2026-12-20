@@ -107,6 +107,15 @@ builder.Services.AddSingleton<Cmp.Modules.Integrations.Infrastructure.HmacM2mSec
 builder.Services.AddSingleton<Cmp.Modules.Integrations.Application.IM2mSecretHasher>(sp =>
     sp.GetRequiredService<Cmp.Modules.Integrations.Infrastructure.HmacM2mSecretHasher>());
 
+// ==== Sondas de salud (Doc 15 §2.3): readiness con las tres dependencias críticas ====
+builder.Services.AddHealthChecks()
+    .AddCheck<PostgresReadinessHealthCheck>(
+        "postgres", tags: [HealthEndpoints.ReadinessTag], timeout: TimeSpan.FromSeconds(3))
+    .AddCheck<ObjectStorageReadinessHealthCheck>(
+        "object-storage", tags: [HealthEndpoints.ReadinessTag], timeout: TimeSpan.FromSeconds(3))
+    .AddCheck<SecretManagerReadinessHealthCheck>(
+        "secret-manager", tags: [HealthEndpoints.ReadinessTag], timeout: TimeSpan.FromSeconds(3));
+
 // ==== Puertos reales de Identity/Authorization respaldados por Subscriptions/Products ====
 // Reemplaza los adaptadores iniciales ilimitados de W1-T4/W1-T5 (constitution §7.2, Doc 05 §2.2).
 builder.Services.AddScoped<IUserQuotaProvider, SubscriptionUserQuotaProvider>();
@@ -307,7 +316,7 @@ app.Use(async (context, next) =>
 });
 
 app.MapOpenApi();
-app.MapGet("/health", () => Results.Ok(new { status = "Healthy" }));
+app.MapHealthEndpoints();
 app.MapIdentityEndpoints();
 app.MapCompaniesEndpoints();
 app.MapAuthorizationEndpoints();

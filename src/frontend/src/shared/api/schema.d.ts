@@ -11,7 +11,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Sonda de vida (liveness). */
+        /**
+         * Sonda de vida (liveness).
+         * @description El proceso está vivo; no consulta dependencias (Doc 15 §2.3).
+         */
         get: operations["getHealthLive"];
         put?: never;
         post?: never;
@@ -28,10 +31,62 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Sonda de preparación (readiness: BD, Object Storage, OTel). */
+        /**
+         * Sonda de preparación (readiness: PostgreSQL, Object Storage, Secret Manager).
+         * @description Verifica PostgreSQL (query trivial), Object Storage (lectura de metadatos
+         *     del bucket) y Secret Manager (lectura de un secreto canario), con timeout
+         *     corto por dependencia. Un fallo responde RFC 9457 `health.unhealthy` sin
+         *     exponer detalles de infraestructura. No requiere autenticación (Doc 15 §2.3).
+         */
         get: operations["getHealthReady"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/health": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Alias heredado de la sonda de vida.
+         * @deprecated
+         * @description Conservado por compatibilidad con scripts existentes; equivale a
+         *     GET /health/live. Los orquestadores deben usar /health/live y
+         *     /health/ready (Doc 15 §2.3).
+         */
+        get: operations["getHealthLegacy"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Registro de usuario global (Doc 04 §2.1).
+         * @description Crea un Principal de Identidad Global sin membresía. El email se normaliza
+         *     y su unicidad se comprueba globalmente; la PII se cifra en reposo con una
+         *     clave individual (Doc 04 §2.2). Endpoint público: la membresía se crea
+         *     después mediante invitación aceptada.
+         */
+        post: operations["registerGlobalUser"];
         delete?: never;
         options?: never;
         head?: never;
@@ -883,6 +938,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/products/by-code/{code}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Producto por código único de plataforma (Doc 06 §5.1, §5.2).
+         * @description Resuelve un producto del catálogo global por su código comercial canónico.
+         */
+        get: operations["getProductByCode"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/products/{id}/deprecate": {
         parameters: {
             query?: never;
@@ -1122,6 +1197,49 @@ export interface paths {
         put?: never;
         /** Cancelación exclusiva de CMP Admin (constitution §8.4); respeta el período pagado. */
         post: operations["cancelSubscription"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/subscriptions/suspend-delinquency": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Suspende las suscripciones activas de una empresa por mora confirmada (CMP Admin Full, constitution §10.2).
+         * @description Aplica la suspensión por mora a todas las suscripciones Active/GracePeriod
+         *     de la empresa y audita la operación. Es el punto administrativo de la
+         *     misma transición que ejecuta el worker de estado comercial.
+         */
+        post: operations["suspendSubscriptionsForDelinquency"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/subscriptions/reactivate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reactiva las suscripciones suspendidas de una empresa (CMP Admin Full, constitution §10.3).
+         * @description Reactiva las suscripciones suspendidas por mora de la empresa, sin
+         *     extender la cobertura ni el período pagado. La operación queda auditada.
+         */
+        post: operations["reactivateSubscriptions"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1374,6 +1492,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/integrations/capabilities/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Verifica el enforcement de capacidades M2M (Doc 09 §4.3.1).
+         * @description Endpoint técnico protegido por el middleware de capacidades: exige una
+         *     identidad M2M con la capacidad `cmp-portal.module-requests.create`
+         *     aprobada. No otorga permisos; devuelve `{ verified: true }` si el request
+         *     atraviesa el enforcement. Un JWT de usuario sin identidad M2M recibe
+         *     `401 m2m_required`.
+         */
+        post: operations["verifyCapability"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1403,6 +1545,11 @@ export interface components {
             correlationId: string;
             /** @description Código de error estable (p. ej. capability_not_approved, company_suspended, isolation_violation). Los productos programan contra code. */
             code: string;
+        };
+        /** @description Estado de salud agregado; no expone detalles de infraestructura (Doc 15 §2.3). */
+        HealthStatusResponse: {
+            /** @enum {string} */
+            status: "Healthy";
         };
         LoginRequest: {
             /** @description Identificador de login del usuario (sin PII en logs). */
@@ -1480,6 +1627,22 @@ export interface components {
             secretHalf1: string;
             /** @description Segunda mitad del secreto dual (custodio 2). */
             secretHalf2: string;
+        };
+        /** @description Datos de alta de un Principal de Identidad Global (Doc 04 §2.1). */
+        RegisterUserRequest: {
+            /** @description Email global; se normaliza y se cifra en reposo. No se registra en logs. */
+            email: string;
+            /** @description Nombre visible opcional; PII cifrada con la clave individual del usuario. */
+            displayName?: string | null;
+            /**
+             * Format: password
+             * @description Contraseña en claro solo durante el registro; se persiste como hash Argon2id.
+             */
+            password: string;
+        };
+        RegisterUserResponse: {
+            /** Format: uuid */
+            userId: string;
         };
         CreateInvitationRequest: {
             /** Format: uuid */
@@ -1941,6 +2104,16 @@ export interface components {
             /** @description Motivo obligatorio (constitution §8.4). */
             reason: string;
         };
+        SuspendSubscriptionsForDelinquencyRequest: {
+            /** Format: uuid */
+            companyId: string;
+            /** @description Motivo de la mora confirmada; la operación se audita. */
+            reason: string;
+        };
+        ReactivateSubscriptionsRequest: {
+            /** Format: uuid */
+            companyId: string;
+        };
         LicenseSummary: {
             /** Format: uuid */
             id: string;
@@ -2158,6 +2331,10 @@ export interface components {
             revokedAt?: string | null;
             active: boolean;
         };
+        CapabilityVerificationResponse: {
+            /** @description true si la identidad M2M posee la capacidad requerida. */
+            verified: boolean;
+        };
         /** @description Digest de estado de la empresa para el producto (Doc 09 §5.2). */
         CompanySyncDigest: {
             /** Format: uuid */
@@ -2212,7 +2389,9 @@ export interface operations {
                     "X-Correlation-Id"?: string;
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["HealthStatusResponse"];
+                };
             };
             503: components["responses"]["Problem"];
         };
@@ -2233,9 +2412,59 @@ export interface operations {
                     "X-Correlation-Id"?: string;
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["HealthStatusResponse"];
+                };
             };
             503: components["responses"]["Problem"];
+        };
+    };
+    getHealthLegacy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description El proceso está vivo. */
+            200: {
+                headers: {
+                    /** @description Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3). */
+                    "X-Correlation-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HealthStatusResponse"];
+                };
+            };
+        };
+    };
+    registerGlobalUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegisterUserRequest"];
+            };
+        };
+        responses: {
+            /** @description Usuario global creado. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegisterUserResponse"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
         };
     };
     login: {
@@ -3721,6 +3950,31 @@ export interface operations {
             409: components["responses"]["Problem"];
         };
     };
+    getProductByCode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Código comercial canónico del producto. */
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Producto del catálogo correspondiente al código. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductSummary"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+        };
+    };
     deprecateProduct: {
         parameters: {
             query?: never;
@@ -4176,6 +4430,58 @@ export interface operations {
             404: components["responses"]["Problem"];
         };
     };
+    suspendSubscriptionsForDelinquency: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SuspendSubscriptionsForDelinquencyRequest"];
+            };
+        };
+        responses: {
+            /** @description Suscripciones activas suspendidas. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+        };
+    };
+    reactivateSubscriptions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReactivateSubscriptionsRequest"];
+            };
+        };
+        responses: {
+            /** @description Suscripciones suspendidas reactivadas. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+        };
+    };
     listLicenses: {
         parameters: {
             query?: never;
@@ -4565,6 +4871,28 @@ export interface operations {
                     "application/json": components["schemas"]["ProductCapabilityApprovalResponse"][];
                 };
             };
+            403: components["responses"]["Problem"];
+        };
+    };
+    verifyCapability: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description La identidad M2M posee la capacidad requerida. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CapabilityVerificationResponse"];
+                };
+            };
+            401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
         };
     };

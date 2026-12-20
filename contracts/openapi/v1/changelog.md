@@ -4,6 +4,34 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 Cada PR que toca contratos actualiza este archivo (Doc 01 §6.1). Los cambios
 incompatibles exigen nueva versión (`/api/v2/`, Doc 09 §6.2).
 
+## [1.11.0] — 2026-12-20
+
+### Added (W3-T8 — Contratos OpenAPI Completos de Waves 1–3)
+
+- Endpoints ya implementados y ahora documentados:
+  - `POST /api/v1/users` — registro de usuario global (público) con
+    `RegisterUserRequest` / `RegisterUserResponse`; `400` validación y `409` email
+    duplicado.
+  - `GET /api/v1/products/by-code/{code}` — producto por código canónico;
+    `ProductSummary`, `400` código inválido y `404`.
+  - `POST /api/v1/subscriptions/suspend-delinquency` — suspensión administrativa
+    por mora confirmada (CMP Admin Full).
+  - `POST /api/v1/subscriptions/reactivate` — reactivación de suscripciones
+    suspendidas por mora sin extender cobertura (CMP Admin Full).
+  - `POST /api/v1/integrations/capabilities/verify` — verificación técnica del
+    enforcement M2M; exige la capacidad `cmp-portal.module-requests.create`
+    (`401 m2m_required` / `403 capability_not_approved`).
+- Sondas de salud implementadas conforme a Doc 15 §2.3:
+  - `GET /health/live` — proceso vivo, sin dependencias.
+  - `GET /health/ready` — PostgreSQL, Object Storage y Secret Manager con timeout
+    corto; `503` RFC 9457 `health.unhealthy` sin exponer detalles de infraestructura.
+  - `GET /health` — alias heredado de liveness, marcado `deprecated`.
+- Esquemas nuevos: `HealthStatusResponse`, `RegisterUserRequest`,
+  `RegisterUserResponse`, `SuspendSubscriptionsForDelinquencyRequest`,
+  `ReactivateSubscriptionsRequest` y `CapabilityVerificationResponse`.
+- Cobertura de contrato: todos los endpoints `Map*` de Waves 1–3 tienen ahora su
+  operación en `cmp-api.v1.yaml`; el cliente TypeScript se regeneró.
+
 ## [1.10.0] — 2026-12-18
 
 ### Added (W3-T7 — Endpoint Sync Digest y Gobernanza RFC 9457, Doc 09 §5–6)
