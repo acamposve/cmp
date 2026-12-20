@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: CMP — Central Management Platform API
-  version: 1.10.0
+  version: 1.11.0
   description: |
     API raíz de CMP bajo /api/v1/ (constitution.md v0.2.1, Doc 09). Contrato escrito a mano:
     el código lo implementa y Cmp.ContractTests verifica la conformidad bidireccional
@@ -60,6 +60,7 @@ paths:
       tags: [Health]
       operationId: getHealthLive
       summary: Sonda de vida (liveness).
+      description: El proceso está vivo; no consulta dependencias (Doc 15 §2.3).
       security: []
       responses:
         '200':
@@ -70,13 +71,22 @@ paths:
               schema:
                 type: string
                 format: uuid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthStatusResponse'
         '503':
           $ref: '#/components/responses/Problem'
   /health/ready:
     get:
       tags: [Health]
       operationId: getHealthReady
-      summary: "Sonda de preparación (readiness: BD, Object Storage, OTel)."
+      summary: "Sonda de preparación (readiness: PostgreSQL, Object Storage, Secret Manager)."
+      description: |
+        Verifica PostgreSQL (query trivial), Object Storage (lectura de metadatos
+        del bucket) y Secret Manager (lectura de un secreto canario), con timeout
+        corto por dependencia. Un fallo responde RFC 9457 `health.unhealthy` sin
+        exponer detalles de infraestructura. No requiere autenticación (Doc 15 §2.3).
       security: []
       responses:
         '200':
@@ -87,7 +97,63 @@ paths:
               schema:
                 type: string
                 format: uuid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthStatusResponse'
         '503':
+          $ref: '#/components/responses/Problem'
+  /health:
+    get:
+      tags: [Health]
+      operationId: getHealthLegacy
+      summary: Alias heredado de la sonda de vida.
+      description: |
+        Conservado por compatibilidad con scripts existentes; equivale a
+        GET /health/live. Los orquestadores deben usar /health/live y
+        /health/ready (Doc 15 §2.3).
+      deprecated: true
+      security: []
+      responses:
+        '200':
+          description: El proceso está vivo.
+          headers:
+            X-Correlation-Id:
+              description: Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3).
+              schema:
+                type: string
+                format: uuid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthStatusResponse'
+  /api/v1/users:
+    post:
+      tags: [Identity]
+      operationId: registerGlobalUser
+      summary: Registro de usuario global (Doc 04 §2.1).
+      description: |
+        Crea un Principal de Identidad Global sin membresía. El email se normaliza
+        y su unicidad se comprueba globalmente; la PII se cifra en reposo con una
+        clave individual (Doc 04 §2.2). Endpoint público: la membresía se crea
+        después mediante invitación aceptada.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterUserRequest'
+      responses:
+        '201':
+          description: Usuario global creado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegisterUserResponse'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '409':
           $ref: '#/components/responses/Problem'
   /api/v1/auth/login:
     post:
@@ -1840,6 +1906,32 @@ paths:
         '409':
           $ref: '#/components/responses/Problem'
 
+  /api/v1/products/by-code/{code}:
+    get:
+      tags: [Products]
+      operationId: getProductByCode
+      summary: Producto por código único de plataforma (Doc 06 §5.1, §5.2).
+      description: Resuelve un producto del catálogo global por su código comercial canónico.
+      parameters:
+        - name: code
+          in: path
+          required: true
+          description: Código comercial canónico del producto.
+          schema:
+            type: string
+            pattern: '^[a-z0-9]+(-[a-z0-9]+)*$'
+      responses:
+        '200':
+          description: Producto del catálogo correspondiente al código.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductSummary'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+
   /api/v1/products/{id}/deprecate:
     post:
       tags: [Products]
@@ -2293,6 +2385,61 @@ paths:
         '400': { $ref: '#/components/responses/Problem' }
         '403': { $ref: '#/components/responses/Problem' }
         '404': { $ref: '#/components/responses/Problem' }
+  /api/v1/subscriptions/suspend-delinquency:
+    post:
+      tags: [Subscriptions]
+      operationId: suspendSubscriptionsForDelinquency
+      summary: Suspende las suscripciones activas de una empresa por mora confirmada (CMP Admin Full, constitution §10.2).
+      description: |
+        Aplica la suspensión por mora a todas las suscripciones Active/GracePeriod
+        de la empresa y audita la operación. Es el punto administrativo de la
+        misma transición que ejecuta el worker de estado comercial.
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SuspendSubscriptionsForDelinquencyRequest'
+      responses:
+        '200':
+          description: Suscripciones activas suspendidas.
+        '400':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+  /api/v1/subscriptions/reactivate:
+    post:
+      tags: [Subscriptions]
+      operationId: reactivateSubscriptions
+      summary: Reactiva las suscripciones suspendidas de una empresa (CMP Admin Full, constitution §10.3).
+      description: |
+        Reactiva las suscripciones suspendidas por mora de la empresa, sin
+        extender la cobertura ni el período pagado. La operación queda auditada.
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReactivateSubscriptionsRequest'
+      responses:
+        '200':
+          description: Suscripciones suspendidas reactivadas.
+        '400':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
   /api/v1/licenses:
     get:
       operationId: listLicenses
@@ -2605,6 +2752,31 @@ paths:
                 type: array
                 items: { $ref: '#/components/schemas/ProductCapabilityApprovalResponse' }
         '403': { $ref: '#/components/responses/Problem' }
+  /api/v1/integrations/capabilities/verify:
+    post:
+      tags: [Integrations]
+      operationId: verifyCapability
+      summary: Verifica el enforcement de capacidades M2M (Doc 09 §4.3.1).
+      description: |
+        Endpoint técnico protegido por el middleware de capacidades: exige una
+        identidad M2M con la capacidad `cmp-portal.module-requests.create`
+        aprobada. No otorga permisos; devuelve `{ verified: true }` si el request
+        atraviesa el enforcement. Un JWT de usuario sin identidad M2M recibe
+        `401 m2m_required`.
+      security:
+        - M2mBasicAuth: []
+        - M2mBearerAuth: []
+      responses:
+        '200':
+          description: La identidad M2M posee la capacidad requerida.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CapabilityVerificationResponse'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
 components:
   securitySchemes:
     BearerAuth:
@@ -2677,6 +2849,15 @@ components:
         code:
           type: string
           description: Código de error estable (p. ej. capability_not_approved, company_suspended, isolation_violation). Los productos programan contra code.
+      additionalProperties: false
+    HealthStatusResponse:
+      type: object
+      description: Estado de salud agregado; no expone detalles de infraestructura (Doc 15 §2.3).
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [Healthy]
       additionalProperties: false
     LoginRequest:
       type: object
@@ -2803,6 +2984,33 @@ components:
         secretHalf2:
           type: string
           description: Segunda mitad del secreto dual (custodio 2).
+      additionalProperties: false
+    RegisterUserRequest:
+      type: object
+      description: Datos de alta de un Principal de Identidad Global (Doc 04 §2.1).
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          minLength: 3
+          maxLength: 254
+          description: Email global; se normaliza y se cifra en reposo. No se registra en logs.
+        displayName:
+          type: [string, 'null']
+          description: Nombre visible opcional; PII cifrada con la clave individual del usuario.
+        password:
+          type: string
+          format: password
+          minLength: 1
+          description: Contraseña en claro solo durante el registro; se persiste como hash Argon2id.
+      additionalProperties: false
+    RegisterUserResponse:
+      type: object
+      required: [userId]
+      properties:
+        userId:
+          type: string
+          format: uuid
       additionalProperties: false
     CreateInvitationRequest:
       type: object
@@ -3709,6 +3917,26 @@ components:
           minLength: 1
           description: Motivo obligatorio (constitution §8.4).
       additionalProperties: false
+    SuspendSubscriptionsForDelinquencyRequest:
+      type: object
+      required: [companyId, reason]
+      properties:
+        companyId:
+          type: string
+          format: uuid
+        reason:
+          type: string
+          minLength: 1
+          description: Motivo de la mora confirmada; la operación se audita.
+      additionalProperties: false
+    ReactivateSubscriptionsRequest:
+      type: object
+      required: [companyId]
+      properties:
+        companyId:
+          type: string
+          format: uuid
+      additionalProperties: false
     LicenseSummary:
       type: object
       required: [id, companyId, subscriptionId, productId, status, issuedAt]
@@ -3921,6 +4149,14 @@ components:
         approvedAt: { type: string, format: date-time }
         revokedAt: { type: string, format: date-time, nullable: true }
         active: { type: boolean }
+      additionalProperties: false
+    CapabilityVerificationResponse:
+      type: object
+      required: [verified]
+      properties:
+        verified:
+          type: boolean
+          description: true si la identidad M2M posee la capacidad requerida.
       additionalProperties: false
     CompanySyncDigest:
       type: object
