@@ -53,7 +53,7 @@ public sealed partial class ConsentService(
             command.LegalBasis,
             command.TextVersion,
             new ConsentOrigin(command.IpAddress, command.UserAgent),
-            clock.GetUtcNow(),
+            clock.GetUtcNowMicros(),
             command.EvidenceDocumentId);
 
         await consents.AddAsync(consent, ct);
@@ -83,7 +83,7 @@ public sealed partial class ConsentService(
                 "El consentimiento ya está revocado; la evidencia histórica permanece intacta."));
         }
 
-        consent.Revoke(clock.GetUtcNow(), command.ReasonCode, new ConsentOrigin(command.IpAddress, command.UserAgent));
+        consent.Revoke(clock.GetUtcNowMicros(), command.ReasonCode, new ConsentOrigin(command.IpAddress, command.UserAgent));
         await AuditConsentAsync(consent, "Privacy.Consent.Revoked", ct);
         return Result<ConsentRecord>.Success(consent);
     }

@@ -16,11 +16,15 @@ public sealed class ConsentRepository(PrivacyDbContext dbContext) : IConsentRepo
         }
 
         var transitions = await dbContext.ConsentTransitions
-            .AsNoTracking()
+            // Rastreadas: SyncAppendOnlyTransitions las reconoce como ya persistidas.
             .Where(t => t.ConsentId == id.Value)
             .OrderBy(t => t.OccurredAtUtc)
             .ToListAsync(ct);
-        return ToDomain(row, transitions);
+
+        // Se devuelve la instancia RASTREADA (no una copia rehidratada): la revocación
+        // posterior debe persistirse vía ChangeTracker + SyncAppendOnlyTransitions.
+        row.LoadHistory(transitions.Select(t => t.ToDomain()));
+        return row;
     }
 
     public async Task<ConsentRecord?> GetActiveByUserAndPurposeAsync(
@@ -34,11 +38,12 @@ public sealed class ConsentRepository(PrivacyDbContext dbContext) : IConsentRepo
         }
 
         var transitions = await dbContext.ConsentTransitions
-            .AsNoTracking()
+            // Rastreadas: SyncAppendOnlyTransitions las reconoce como ya persistidas.
             .Where(t => t.ConsentId == row.Id.Value)
             .OrderBy(t => t.OccurredAtUtc)
             .ToListAsync(ct);
-        return ToDomain(row, transitions);
+        row.LoadHistory(transitions.Select(t => t.ToDomain()));
+        return row;
     }
 
     public async Task<IReadOnlyList<ConsentRecord>> ListByUserAsync(Guid userId, CancellationToken ct = default)

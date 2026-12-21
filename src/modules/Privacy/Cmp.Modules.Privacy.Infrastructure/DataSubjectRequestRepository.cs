@@ -16,11 +16,15 @@ public sealed class DataSubjectRequestRepository(PrivacyDbContext dbContext) : I
         }
 
         var transitions = await dbContext.RequestTransitions
-            .AsNoTracking()
+            // Rastreadas: SyncAppendOnlyTransitions las reconoce como ya persistidas.
             .Where(t => t.RequestId == id.Value)
             .OrderBy(t => t.OccurredAtUtc)
             .ToListAsync(ct);
-        return ToDomain(row, transitions);
+
+        // Se devuelve la instancia RASTREADA (no una copia rehidratada): las
+        // transiciones posteriores deben persistirse vía ChangeTracker.
+        row.LoadHistory(transitions.Select(t => t.ToDomain()));
+        return row;
     }
 
     public async Task<IReadOnlyList<DataSubjectRequest>> ListByUserAsync(Guid userId, CancellationToken ct = default)

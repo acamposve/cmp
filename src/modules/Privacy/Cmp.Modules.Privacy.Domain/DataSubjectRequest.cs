@@ -127,6 +127,17 @@ public sealed class DataSubjectRequest : AggregateRoot<DataSubjectRequestId>
         return request;
     }
 
+    /// <summary>
+    /// Carga el historial persistido en la instancia materializada (y rastreada) por
+    /// EF: así las transiciones posteriores (asignar, revisar, completar, rechazar)
+    /// quedan en el ChangeTracker y se sincronizan en SaveChanges. Solo Infrastructure.
+    /// </summary>
+    internal void LoadHistory(IEnumerable<RequestTransition> history)
+    {
+        _history.Clear();
+        _history.AddRange(history);
+    }
+
     /// <summary>Presentación de la solicitud (autoservicio o administrador, Doc 13 §2.3).</summary>
     public static DataSubjectRequest Submit(
         Guid userId,

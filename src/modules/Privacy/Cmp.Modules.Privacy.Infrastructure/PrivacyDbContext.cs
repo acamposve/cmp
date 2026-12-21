@@ -38,7 +38,8 @@ public sealed class PrivacyDbContext(
 
         foreach (var consent in ChangeTracker.Entries<ConsentRecord>()
             .Where(e => e.State is EntityState.Added or EntityState.Modified)
-            .Select(e => e.Entity))
+            .Select(e => e.Entity)
+            .ToList()) // snapshot: Add() muta el ChangeTracker durante la iteración
         {
             foreach (var transition in consent.History)
             {
@@ -55,7 +56,8 @@ public sealed class PrivacyDbContext(
 
         foreach (var request in ChangeTracker.Entries<DataSubjectRequest>()
             .Where(e => e.State is EntityState.Added or EntityState.Modified)
-            .Select(e => e.Entity))
+            .Select(e => e.Entity)
+            .ToList()) // snapshot: Add() muta el ChangeTracker durante la iteración
         {
             foreach (var transition in request.History)
             {
@@ -98,7 +100,7 @@ public sealed class PrivacyDbContext(
                 .HasConversion(new EnumToStringConverter<LegalBasis>());
             entity.Property(c => c.TextVersion).HasColumnName("text_version");
             entity.Property(c => c.GrantedAtUtc).HasColumnName("granted_at");
-            entity.Property(c => c.Origin).HasColumnName("origin")
+            entity.Property(c => c.Origin).HasColumnName("origin").HasColumnType("jsonb")
                 .HasConversion(
                     origin => System.Text.Json.JsonSerializer.Serialize(
                         new { ip = origin.IpAddress, ua = origin.UserAgent },
@@ -136,7 +138,7 @@ public sealed class PrivacyDbContext(
             entity.Property(t => t.ToStatus).HasColumnName("to_status");
             entity.Property(t => t.OccurredAtUtc).HasColumnName("occurred_at");
             entity.Property(t => t.TextVersion).HasColumnName("text_version");
-            entity.Property(t => t.Origin).HasColumnName("origin")
+            entity.Property(t => t.Origin).HasColumnName("origin").HasColumnType("jsonb")
                 .HasConversion(
                     o => System.Text.Json.JsonSerializer.Serialize(
                         new { ip = o.IpAddress, ua = o.UserAgent },

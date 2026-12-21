@@ -53,11 +53,21 @@ public static class PrivacyEndpoints
                 return Problem401();
             }
 
+            // LegalBasis llega como texto (contrato OpenAPI: enum de strings); el host
+            // no registra JsonStringEnumConverter, así que se valida aquí (400).
+            if (!Enum.TryParse<LegalBasis>(request.LegalBasis, ignoreCase: false, out var legalBasis)
+                || !Enum.IsDefined(legalBasis))
+            {
+                return Results.Problem(title: "Validación fallida", statusCode: 400,
+                    detail: "Base jurídica inválida.",
+                    extensions: new Dictionary<string, object?> { ["code"] = "Privacy.Consent.InvalidLegalBasis" });
+            }
+
             var result = await service.GrantAsync(new GrantConsentCommand(
                 userId.Value,
                 tenantAccessor.Current.CompanyId,
                 request.Purpose,
-                request.LegalBasis,
+                legalBasis,
                 request.TextVersion,
                 http.Connection.RemoteIpAddress?.ToString(),
                 http.Request.Headers.UserAgent.FirstOrDefault(),
@@ -420,7 +430,7 @@ public static class PrivacyEndpoints
 
 public sealed record GrantConsentRequest(
     string Purpose,
-    LegalBasis LegalBasis,
+    string LegalBasis,
     string TextVersion,
     Guid? EvidenceDocumentId);
 

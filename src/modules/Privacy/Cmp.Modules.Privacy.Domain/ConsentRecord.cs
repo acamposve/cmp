@@ -131,6 +131,17 @@ public sealed class ConsentRecord : AggregateRoot<ConsentId>
     }
 
     /// <summary>
+    /// Carga el historial persistido en la instancia materializada (y rastreada) por
+    /// EF: así las mutaciones posteriores (Revoke) quedan en el ChangeTracker y sus
+    /// transiciones se sincronizan en SaveChanges. Solo para Infrastructure.
+    /// </summary>
+    internal void LoadHistory(IEnumerable<ConsentTransition> history)
+    {
+        _history.Clear();
+        _history.AddRange(history);
+    }
+
+    /// <summary>
     /// Otorgamiento (Doc 13 §2.1 regla 2): crea el registro y su primera transición
     /// <c>Granted</c>. El registro de otorgamiento es inmutable a partir de aquí.
     /// </summary>

@@ -56,7 +56,7 @@ public sealed partial class DataSubjectRequestService(
     public async Task<Result<DataSubjectRequest>> SubmitAsync(
         Guid userId, Guid? companyId, DataSubjectRequestType requestType, CancellationToken ct = default)
     {
-        var now = clock.GetUtcNow();
+        var now = clock.GetUtcNowMicros();
         var request = DataSubjectRequest.Submit(
             userId, companyId, requestType,
             now.AddDays(DefaultSlaDays), now);
@@ -79,7 +79,7 @@ public sealed partial class DataSubjectRequestService(
 
         try
         {
-            request.AssignTo(assignedToUserId, actorId, clock.GetUtcNow());
+            request.AssignTo(assignedToUserId, actorId, clock.GetUtcNowMicros());
         }
         catch (InvalidOperationException ex)
         {
@@ -87,7 +87,7 @@ public sealed partial class DataSubjectRequestService(
                 "Privacy.Request.InvalidTransition", ex.Message));
         }
 
-        await AuditRequestAsync(request, "Privacy.Request.Assigned", clock.GetUtcNow(), ct);
+        await AuditRequestAsync(request, "Privacy.Request.Assigned", clock.GetUtcNowMicros(), ct);
         return Result<DataSubjectRequest>.Success(request);
     }
 
@@ -103,7 +103,7 @@ public sealed partial class DataSubjectRequestService(
 
         try
         {
-            request.StartReview(actorId, clock.GetUtcNow());
+            request.StartReview(actorId, clock.GetUtcNowMicros());
         }
         catch (InvalidOperationException ex)
         {
@@ -111,7 +111,7 @@ public sealed partial class DataSubjectRequestService(
                 "Privacy.Request.InvalidTransition", ex.Message));
         }
 
-        await AuditRequestAsync(request, "Privacy.Request.ReviewStarted", clock.GetUtcNow(), ct);
+        await AuditRequestAsync(request, "Privacy.Request.ReviewStarted", clock.GetUtcNowMicros(), ct);
         return Result<DataSubjectRequest>.Success(request);
     }
 
@@ -136,7 +136,7 @@ public sealed partial class DataSubjectRequestService(
                 "Solo las solicitudes Erasure/Anonymization se resuelven con Crypto-Shredding."));
         }
 
-        var now = clock.GetUtcNow();
+        var now = clock.GetUtcNowMicros();
 
         // 1. Validación previa obligatoria de bloqueos legales (Doc 13 §4.2 regla 1).
         var holdReason = await legalHolds.GetActiveLegalHoldReasonAsync(request.UserId, ct);
@@ -182,7 +182,7 @@ public sealed partial class DataSubjectRequestService(
 
         try
         {
-            request.Complete(sanitized.Value, actorId, clock.GetUtcNow());
+            request.Complete(sanitized.Value, actorId, clock.GetUtcNowMicros());
         }
         catch (InvalidOperationException ex)
         {
@@ -190,7 +190,7 @@ public sealed partial class DataSubjectRequestService(
                 "Privacy.Request.InvalidTransition", ex.Message));
         }
 
-        await AuditRequestAsync(request, "Privacy.Request.Completed", clock.GetUtcNow(), ct);
+        await AuditRequestAsync(request, "Privacy.Request.Completed", clock.GetUtcNowMicros(), ct);
         return Result<DataSubjectRequest>.Success(request);
     }
 
@@ -213,7 +213,7 @@ public sealed partial class DataSubjectRequestService(
 
         try
         {
-            request.Reject(sanitized.Value, actorId, clock.GetUtcNow());
+            request.Reject(sanitized.Value, actorId, clock.GetUtcNowMicros());
         }
         catch (InvalidOperationException ex)
         {
@@ -221,7 +221,7 @@ public sealed partial class DataSubjectRequestService(
                 "Privacy.Request.InvalidTransition", ex.Message));
         }
 
-        await AuditRequestAsync(request, "Privacy.Request.Rejected", clock.GetUtcNow(), ct);
+        await AuditRequestAsync(request, "Privacy.Request.Rejected", clock.GetUtcNowMicros(), ct);
         return Result<DataSubjectRequest>.Success(request);
     }
 

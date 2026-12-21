@@ -117,7 +117,7 @@ public sealed class PrivacyIntegrationTests : IAsyncLifetime
         var response = await _client.PostAsJsonAsync("/api/v1/privacy/requests",
             new { requestType = "Access" });
 
-        response.StatusCode.ShouldBe(HttpStatusCode.Created);
+        response.StatusCode.ShouldBe(HttpStatusCode.Created, await response.Content.ReadAsStringAsync());
         var body = await response.Content.ReadFromJsonAsync<JsonElement>();
         body.GetProperty("requestId").GetGuid().ShouldNotBe(Guid.Empty);
         body.GetProperty("status").GetString().ShouldBe("Submitted");
@@ -133,13 +133,13 @@ public sealed class PrivacyIntegrationTests : IAsyncLifetime
 
         var grant = await _client.PostAsJsonAsync("/api/v1/privacy/consents",
             new { purpose = "terms.v1", legalBasis = "Consent", textVersion = "terms@2026-01-15" });
-        grant.StatusCode.ShouldBe(HttpStatusCode.Created);
+        grant.StatusCode.ShouldBe(HttpStatusCode.Created, await grant.Content.ReadAsStringAsync());
         var granted = await grant.Content.ReadFromJsonAsync<JsonElement>();
         var consentId = granted.GetProperty("consentId").GetGuid();
 
         var revoke = await _client.PostAsJsonAsync($"/api/v1/privacy/consents/{consentId}/revoke",
             new { reasonCode = "user.requested" });
-        revoke.StatusCode.ShouldBe(HttpStatusCode.OK);
+        revoke.StatusCode.ShouldBe(HttpStatusCode.OK, await revoke.Content.ReadAsStringAsync());
 
         var revoked = await revoke.Content.ReadFromJsonAsync<JsonElement>();
         revoked.GetProperty("status").GetString().ShouldBe("Revoked");
@@ -220,6 +220,11 @@ public sealed class PrivacyIntegrationTests : IAsyncLifetime
         var email = $"privacy-{Guid.CreateVersion7():N}@example.com";
         var password = "Password123!";
         var companyName = "Empresa Privacy " + Guid.CreateVersion7().ToString("N")[..6];
+
+        // El flujo de alta es anónimo: si quedara el Bearer de un titular previo,
+        // la invitación se evaluaría en SU empresa (RLS) y no vería la suscripción
+        // de la nueva → cupo 0 (user_quota_exceeded).
+        _client.DefaultRequestHeaders.Authorization = null;
 
         // 1. Registro de empresa (AllowAnonymous en Testing, Doc 03 §5.1).
         var companyResponse = await _client.PostAsJsonAsync("/api/v1/companies", new
