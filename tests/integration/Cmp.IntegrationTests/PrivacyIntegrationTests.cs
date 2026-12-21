@@ -43,12 +43,15 @@ public sealed class PrivacyIntegrationTests : IAsyncLifetime
 
         await admin.ExecuteAsync($"CREATE ROLE {AppRole} LOGIN PASSWORD '{AppPassword}' NOSUPERUSER NOBYPASSRLS;");
 
-        // Migraciones mínimas: auditoría (puerto IAuditRecorder) y Privacy.
+        // Migraciones: Identity (registro/login de titulares), auditoría
+        // (puerto IAuditRecorder) y Privacy.
+        await admin.ExecuteAsync(await File.ReadAllTextAsync(FindMigration("Identity", "0001_create_identity.sql")));
         await admin.ExecuteAsync(await File.ReadAllTextAsync(FindMigration("Audit", "0001_create_audit.sql")));
         await admin.ExecuteAsync(await File.ReadAllTextAsync(FindMigration("Privacy", "0001_create_privacy.sql")));
 
         await admin.ExecuteAsync($"""
-            GRANT USAGE ON SCHEMA cmp_audit, cmp_privacy TO {AppRole};
+            GRANT USAGE ON SCHEMA cmp_identity, cmp_audit, cmp_privacy TO {AppRole};
+            GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA cmp_identity TO {AppRole};
             GRANT SELECT, INSERT, UPDATE ON ALL TABLES IN SCHEMA cmp_privacy TO {AppRole};
             GRANT INSERT, SELECT ON cmp_audit.audit_entries TO {AppRole};
             GRANT SELECT, UPDATE ON cmp_audit.audit_chain_heads TO {AppRole};
