@@ -12,6 +12,7 @@ using Cmp.Modules.Identity.Infrastructure;
 using Cmp.Modules.Integrations.Infrastructure;
 using Cmp.Modules.Licenses.Application;
 using Cmp.Modules.Licenses.Infrastructure;
+using Cmp.Modules.Privacy.Infrastructure;
 using Cmp.Modules.Products.Infrastructure;
 using Cmp.Modules.Subscriptions.Application;
 using Cmp.Modules.Subscriptions.Infrastructure;
@@ -49,6 +50,8 @@ builder.Services.AddDbContext<ProductsDbContext>((sp, options) =>
     options.UseNpgsql(connectionString).AddInterceptors(sp.GetRequiredService<TenantSessionInterceptor>()));
 builder.Services.AddDbContext<IntegrationsDbContext>((sp, options) =>
     options.UseNpgsql(connectionString).AddInterceptors(sp.GetRequiredService<TenantSessionInterceptor>()));
+builder.Services.AddDbContext<PrivacyDbContext>((sp, options) =>
+    options.UseNpgsql(connectionString).AddInterceptors(sp.GetRequiredService<TenantSessionInterceptor>()));
 
 builder.Services.AddScoped<DbContext>(sp => sp.GetRequiredService<AuditDbContext>());
 builder.Services.AddScoped<DbContext>(sp => sp.GetRequiredService<EventsDbContext>());
@@ -58,6 +61,7 @@ builder.Services.AddScoped<DbContext>(sp => sp.GetRequiredService<CompaniesDbCon
 builder.Services.AddScoped<DbContext>(sp => sp.GetRequiredService<BillingDocumentsDbContext>());
 builder.Services.AddScoped<DbContext>(sp => sp.GetRequiredService<ProductsDbContext>());
 builder.Services.AddScoped<DbContext>(sp => sp.GetRequiredService<IntegrationsDbContext>());
+builder.Services.AddScoped<DbContext>(sp => sp.GetRequiredService<PrivacyDbContext>());
 
 builder.Services.AddAuditModule();
 // AuditApi (consumido por el puerto IAuditRecorder) resuelve IMediator para
@@ -74,6 +78,7 @@ builder.Services.AddProductsModule();
 builder.Services.AddCompaniesModule();
 builder.Services.AddBillingDocumentsModule();
 builder.Services.AddIntegrationsModule();
+builder.Services.AddPrivacyModule();
 
 // W3-T6: pepper HMAC M2M sobre el Secret Manager de Identity (Doc 09 §3.2).
 builder.Services.AddSingleton<Cmp.Modules.Integrations.Infrastructure.IM2mPepperProvider,
@@ -124,6 +129,10 @@ builder.Services.AddHostedService<Cmp.Worker.CommercialStatusMaintenanceService>
 // W3-T6 (Doc 09 §3.3): purga del secreto anterior al vencer la ventana de
 // coexistencia y expiración de credenciales M2M vencidas.
 builder.Services.AddHostedService<Cmp.Worker.CredentialRotationMaintenanceService>();
+
+// W4-T1 (Doc 13 §2.3 regla 2, constitution §19.3): PrivacySlaJob — alertas de
+// solicitudes de titulares al 75 % del plazo y vencidas.
+builder.Services.AddHostedService<Cmp.Worker.PrivacySlaMaintenanceService>();
 
 var app = builder.Build();
 app.Run();
@@ -321,6 +330,51 @@ namespace Cmp.Worker
                             await licenseJob.ExpireForSubscriptionAsync(expiredId, stoppingToken);
                         }
 
+                        lastRun = DateTimeOffset.UtcNow;
+                    }
+                    catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+                    {
+                        break;
+                    }
+                    catch (Exception ex)
+                    {
+                        LogCycleFailed(ex);
+                    }
+                }
+
+                await Task.Delay(TimeSpan.FromMinutes(1), stoppingToken);
+            }
+        }
+    }
+
+    /// <summary>
+    /// PrivacySlaJob (W4-T1, Doc 13 §2.3 regla 2, constitution §19.3): alerta las
+    /// solicitudes de titulares próximas a vencer (75 % del plazo) y vencidas.
+    /// Se ejecuta al arranque y luego cada hora.
+    /// </summary>
+    public sealed partial class PrivacySlaMaintenanceService(
+        IServiceScopeFactory scopeFactory,
+        ILogger<PrivacySlaMaintenanceService> logger) : BackgroundService
+    {
+        private static readonly TimeSpan Interval = TimeSpan.FromHours(1);
+
+        [LoggerMessage(Level = LogLevel.Error,
+            Message = "Privacy SLA cycle failed; retrying next interval.")]
+        private partial void LogCycleFailed(Exception exception);
+
+        protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+        {
+            var lastRun = DateTimeOffset.MinValue;
+
+            while (!stoppingToken.IsCancellationRequested)
+            {
+                if (DateTimeOffset.UtcNow - lastRun >= Interval)
+                {
+                    try
+                    {
+                        using var scope = scopeFactory.CreateScope();
+                        var job = scope.ServiceProvider.GetRequiredService<Cmp.Modules.Privacy.Application.PrivacySlaJob>();
+                        await job.CollectAlertsAsync(stoppingToken);
                         lastRun = DateTimeOffset.UtcNow;
                     }
                     catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)

@@ -99,6 +99,15 @@ public sealed class TenantSessionInterceptor(ITenantContextAccessor tenantAccess
                 "SELECT set_config('app.current_company_id', @id::text, false)",
                 new NpgsqlParameter("@id", NpgsqlDbType.Uuid) { Value = companyId });
         }
+
+        // W4-T1 (Doc 13 §2.2): el titular autenticado fija también su UserId para las
+        // políticas RLS de datos personales (cmp_privacy: user_id = app.current_user_id).
+        if (tenant.UserId is { } userId)
+        {
+            ExecuteSession(command,
+                "SELECT set_config('app.current_user_id', @uid::text, false)",
+                new NpgsqlParameter("@uid", NpgsqlDbType.Uuid) { Value = userId });
+        }
     }
 
     private async Task ApplySessionContextAsync(DbCommand command, CancellationToken cancellationToken)
@@ -120,6 +129,15 @@ public sealed class TenantSessionInterceptor(ITenantContextAccessor tenantAccess
             await ExecuteSessionAsync(command,
                 "SELECT set_config('app.current_company_id', @id::text, false)",
                 new NpgsqlParameter("@id", NpgsqlDbType.Uuid) { Value = companyId },
+                cancellationToken);
+        }
+
+        // W4-T1 (Doc 13 §2.2): UserId del titular para RLS de datos personales.
+        if (tenant.UserId is { } userId)
+        {
+            await ExecuteSessionAsync(command,
+                "SELECT set_config('app.current_user_id', @uid::text, false)",
+                new NpgsqlParameter("@uid", NpgsqlDbType.Uuid) { Value = userId },
                 cancellationToken);
         }
     }
@@ -302,6 +320,15 @@ public sealed class TenantSessionInterceptor(ITenantContextAccessor tenantAccess
             Execute(transaction,
                 "SELECT set_config('app.current_company_id', @id::text, true)",
                 new NpgsqlParameter("@id", NpgsqlDbType.Uuid) { Value = Guid.Empty });
+        }
+
+        // W4-T1 (Doc 13 §2.2): UserId del titular para las políticas RLS de datos
+        // personales (cmp_privacy: user_id = app.current_user_id). is_local = true.
+        if (tenant.UserId is { } userId)
+        {
+            Execute(transaction,
+                "SELECT set_config('app.current_user_id', @uid::text, true)",
+                new NpgsqlParameter("@uid", NpgsqlDbType.Uuid) { Value = userId });
         }
     }
 
