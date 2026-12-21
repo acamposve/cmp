@@ -93,6 +93,40 @@ public sealed class DataSubjectRequest : AggregateRoot<DataSubjectRequestId>
     {
     }
 
+    /// <summary>
+    /// Rehidratación desde persistencia (Doc 01 §5.2): reconstruye la solicitud con
+    /// su historial append-only completo. Solo el repositorio de Infrastructure
+    /// puede invocarlo; el estado reconstruido es idéntico al persistido.
+    /// </summary>
+    internal static DataSubjectRequest Rehydrate(
+        DataSubjectRequestId id,
+        Guid userId,
+        Guid? companyId,
+        DataSubjectRequestType requestType,
+        DataSubjectRequestStatus status,
+        Guid? assignedToUserId,
+        DateTimeOffset submittedAtUtc,
+        DateTimeOffset dueAtUtc,
+        DateTimeOffset? resolvedAtUtc,
+        string? resolutionNotes,
+        IReadOnlyList<RequestTransition> history)
+    {
+        var request = new DataSubjectRequest(id)
+        {
+            UserId = userId,
+            CompanyId = companyId,
+            RequestType = requestType,
+            Status = status,
+            AssignedToUserId = assignedToUserId,
+            SubmittedAtUtc = submittedAtUtc,
+            DueAtUtc = dueAtUtc,
+            ResolvedAtUtc = resolvedAtUtc,
+            ResolutionNotes = resolutionNotes,
+        };
+        ((List<RequestTransition>)request._history).AddRange(history);
+        return request;
+    }
+
     /// <summary>Presentación de la solicitud (autoservicio o administrador, Doc 13 §2.3).</summary>
     public static DataSubjectRequest Submit(
         Guid userId,

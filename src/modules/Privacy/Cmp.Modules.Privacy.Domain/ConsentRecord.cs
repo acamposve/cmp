@@ -95,6 +95,42 @@ public sealed class ConsentRecord : AggregateRoot<ConsentId>
     }
 
     /// <summary>
+    /// Rehidratación desde persistencia (Doc 01 §5.2): reconstruye el agregado con
+    /// su historial append-only completo. Solo el repositorio de Infrastructure
+    /// puede invocarlo; el estado reconstruido es idéntico al persistido.
+    /// </summary>
+    internal static ConsentRecord Rehydrate(
+        ConsentId id,
+        Guid userId,
+        Guid? companyId,
+        string purpose,
+        LegalBasis legalBasis,
+        string textVersion,
+        DateTimeOffset grantedAtUtc,
+        ConsentOrigin origin,
+        ConsentStatus status,
+        DateTimeOffset? revokedAt,
+        Guid? evidenceDocumentId,
+        IReadOnlyList<ConsentTransition> history)
+    {
+        var consent = new ConsentRecord(id)
+        {
+            UserId = userId,
+            CompanyId = companyId,
+            Purpose = purpose,
+            LegalBasis = legalBasis,
+            TextVersion = textVersion,
+            GrantedAtUtc = grantedAtUtc,
+            Origin = origin,
+            Status = status,
+            RevokedAt = revokedAt,
+            EvidenceDocumentId = evidenceDocumentId,
+        };
+        ((List<ConsentTransition>)consent._history).AddRange(history);
+        return consent;
+    }
+
+    /// <summary>
     /// Otorgamiento (Doc 13 §2.1 regla 2): crea el registro y su primera transición
     /// <c>Granted</c>. El registro de otorgamiento es inmutable a partir de aquí.
     /// </summary>

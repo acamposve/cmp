@@ -2,4 +2,8 @@
   <ItemGroup>
     <ProjectReference Include="..\..\..\buildingblocks\Cmp.BuildingBlocks.Domain\Cmp.BuildingBlocks.Domain.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Cmp.Modules.Privacy.Infrastructure" />
+    <InternalsVisibleTo Include="Cmp.Modules.Privacy.Tests" />
+  </ItemGroup>
 </Project>

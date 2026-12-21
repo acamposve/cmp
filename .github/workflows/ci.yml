@@ -106,7 +106,10 @@ jobs:
       - name: Install oasdiff
         if: github.event_name == 'pull_request'
         run: |
-          curl -sSfL https://raw.githubusercontent.com/oasdiff/oasdiff/main/install.sh | sh -s -- -b /usr/local/bin
+          # Versión fijada: evita la llamada a releases/latest de la API de GitHub,
+          # sujeta a rate-limiting (403) en runners compartidos.
+          curl -sSfL https://raw.githubusercontent.com/oasdiff/oasdiff/main/install.sh \
+            | version=1.11.7 sh -s -- -b /usr/local/bin
 
       - name: Breaking changes check (oasdiff)
         if: github.event_name == 'pull_request'

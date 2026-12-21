@@ -23,6 +23,62 @@ public sealed class PrivacyDbContext(
 
     protected override string SchemaName => "cmp_privacy";
 
+    /// <summary>
+    /// Sincroniza las transiciones append-only antes de guardar: el historial del
+    /// agregado NO es una navegación EF (los records de dominio son inmutables), así
+    /// que cualquier transición presente en el agregado rastreado y ausente en las
+    /// filas de persistencia se agrega aquí (insert-only: nunca se actualizan ni
+    /// borran transiciones existentes, Doc 13 §2.2).
+    /// </summary>
+    private void SyncAppendOnlyTransitions()
+    {
+        var knownConsentTransitions = ChangeTracker.Entries<ConsentTransitionRow>()
+            .Select(e => e.Entity.TransitionId)
+            .ToHashSet();
+
+        foreach (var consent in ChangeTracker.Entries<ConsentRecord>()
+            .Where(e => e.State is EntityState.Added or EntityState.Modified)
+            .Select(e => e.Entity))
+        {
+            foreach (var transition in consent.History)
+            {
+                if (knownConsentTransitions.Add(transition.TransitionId))
+                {
+                    ConsentTransitions.Add(ConsentTransitionRow.FromDomain(transition));
+                }
+            }
+        }
+
+        var knownRequestTransitions = ChangeTracker.Entries<RequestTransitionRow>()
+            .Select(e => e.Entity.TransitionId)
+            .ToHashSet();
+
+        foreach (var request in ChangeTracker.Entries<DataSubjectRequest>()
+            .Where(e => e.State is EntityState.Added or EntityState.Modified)
+            .Select(e => e.Entity))
+        {
+            foreach (var transition in request.History)
+            {
+                if (knownRequestTransitions.Add(transition.TransitionId))
+                {
+                    RequestTransitions.Add(RequestTransitionRow.FromDomain(transition));
+                }
+            }
+        }
+    }
+
+    public override int SaveChanges()
+    {
+        SyncAppendOnlyTransitions();
+        return base.SaveChanges();
+    }
+
+    public override Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
+    {
+        SyncAppendOnlyTransitions();
+        return base.SaveChangesAsync(cancellationToken);
+    }
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
@@ -62,12 +118,11 @@ public sealed class PrivacyDbContext(
                 .HasDatabaseName("ux_consent_user_purpose")
                 .HasFilter("status = 'Active'");
 
-            // Historial append-only mapeado como propiedad de colección privada.
-            entity.HasMany(c => c.History)
-                .WithOne()
-                .HasForeignKey("consent_id")
-                .OnDelete(DeleteBehavior.Cascade);
-            entity.Navigation(c => c.History).UsePropertyAccessMode(PropertyAccessMode.Field);
+            // El historial append-only NO se mapea como navegación EF: las
+            // transiciones son registros inmutables del dominio que el repositorio
+            // persiste e hidrata explícitamente vía ConsentTransitionRow
+            // (mismo patrón que el outbox: filas de persistencia separadas).
+            entity.Ignore(c => c.History);
         });
 
         // ==== consent_transitions (append-only, Doc 13 §2.2) ====
@@ -114,11 +169,9 @@ public sealed class PrivacyDbContext(
             entity.Property(r => r.ResolvedAtUtc).HasColumnName("resolved_at");
             entity.Property(r => r.ResolutionNotes).HasColumnName("resolution_notes");
 
-            entity.HasMany(r => r.History)
-                .WithOne()
-                .HasForeignKey("request_id")
-                .OnDelete(DeleteBehavior.Cascade);
-            entity.Navigation(r => r.History).UsePropertyAccessMode(PropertyAccessMode.Field);
+            // Igual que consent_records: historial hidratado por el repositorio
+            // vía RequestTransitionRow, no como navegación EF.
+            entity.Ignore(r => r.History);
         });
 
         // ==== request_transitions (append-only, Doc 13 §2.3) ====

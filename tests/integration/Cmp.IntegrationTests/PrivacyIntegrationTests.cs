@@ -193,7 +193,7 @@ public sealed class PrivacyIntegrationTests : IAsyncLifetime
 
     /// <summary>
     /// Registra usuario global + login + select-context (sin empresa: contexto de
-    /// plataforma personal) y devuelve el access token contextual.
+    /// plataforma personal) y devuelve el access token emitido por el login.
     /// </summary>
     private async Task<string> RegisterLoginAndSelectContextAsync()
     {
@@ -209,20 +209,14 @@ public sealed class PrivacyIntegrationTests : IAsyncLifetime
         register.StatusCode.ShouldBe(HttpStatusCode.Created,
             await register.Content.ReadAsStringAsync());
 
+        // Sin MFA enrolado, el login emite el access token directamente (Doc 04 §6.1);
+        // sin membresías el token es de contexto personal (sin company_id).
         var login = await _client.PostAsJsonAsync("/api/v1/auth/login", new { email, password });
         login.StatusCode.ShouldBe(HttpStatusCode.OK,
             await login.Content.ReadAsStringAsync());
         var loginBody = await login.Content.ReadFromJsonAsync<JsonElement>();
-        var sessionId = loginBody.GetProperty("sessionId").GetGuid();
-
-        // select-context exige CompanyId: sin membresía se usa el login directo,
-        // que emite un token contextual sin empresa (contexto de plataforma personal).
-        var select = await _client.PostAsJsonAsync("/api/v1/auth/select-context",
-            new { sessionId, companyId = Guid.Empty });
-        select.StatusCode.ShouldBe(HttpStatusCode.OK,
-            await select.Content.ReadAsStringAsync());
-        var selectBody = await select.Content.ReadFromJsonAsync<JsonElement>();
-        return selectBody.GetProperty("accessToken").GetString()!;
+        loginBody.GetProperty("mfaRequired").GetBoolean().ShouldBeFalse();
+        return loginBody.GetProperty("accessToken").GetString()!;
     }
 
     private static string FindMigration(string module, string fileName)
