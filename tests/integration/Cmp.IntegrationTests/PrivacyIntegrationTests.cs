@@ -259,7 +259,7 @@ public sealed class PrivacyIntegrationTests : IAsyncLifetime
             email,
             role = "Company Administrator"
         });
-        invitation.StatusCode.ShouldBe(HttpStatusCode.OK,
+        invitation.StatusCode.ShouldBe(HttpStatusCode.Created,
             await invitation.Content.ReadAsStringAsync());
         var invitationBody = await invitation.Content.ReadFromJsonAsync<JsonElement>();
         var invitationToken = invitationBody.GetProperty("invitationToken").GetString()!;
