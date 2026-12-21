@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: CMP — Central Management Platform API
-  version: 1.11.0
+  version: 1.12.0
   description: |
     API raíz de CMP bajo /api/v1/ (constitution.md v0.2.1, Doc 09). Contrato escrito a mano:
     el código lo implementa y Cmp.ContractTests verifica la conformidad bidireccional
@@ -2777,6 +2777,263 @@ paths:
           $ref: '#/components/responses/Problem'
         '403':
           $ref: '#/components/responses/Problem'
+  /api/v1/privacy/consents:
+    get:
+      tags: [Privacy]
+      operationId: listConsents
+      summary: "Consentimientos del titular autenticado (vigentes e históricos, Doc 13 §5.2)."
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Consentimientos propios con estado, versión de texto y evidencia.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/ConsentResponse' }
+        '401': { $ref: '#/components/responses/Problem' }
+    post:
+      tags: [Privacy]
+      operationId: grantConsent
+      summary: "Otorgamiento de consentimiento (constitution §16.2): registro completo con versión exacta del texto."
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/GrantConsentRequest' }
+      responses:
+        '201':
+          description: Consentimiento otorgado (Doc 13 §5.2).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ConsentResponse' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+  /api/v1/privacy/consents/{id}/revoke:
+    post:
+      tags: [Privacy]
+      operationId: revokeConsent
+      summary: "Revocación (constitution §16.2): agrega la transición Revoked; la evidencia histórica permanece intacta."
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RevokeConsentRequest' }
+      responses:
+        '200':
+          description: Estado vigente Revoked; otorgamiento y evidencia intactos.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ConsentResponse' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+  /api/v1/privacy/consents/{id}/history:
+    get:
+      tags: [Privacy]
+      operationId: getConsentHistory
+      summary: "Historial append-only de transiciones del consentimiento (Doc 13 §2.1)."
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Transiciones Granted/Revoked/Renewed en orden de ocurrencia.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/ConsentTransitionResponse' }
+        '404': { $ref: '#/components/responses/Problem' }
+  /api/v1/privacy/requests:
+    post:
+      tags: [Privacy]
+      operationId: submitDataSubjectRequest
+      summary: "Presentación de solicitud ARCO/GDPR (autoservicio, constitution §16.1): 201 + RequestId + DueAt."
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SubmitDataSubjectRequestRequest' }
+      responses:
+        '201':
+          description: Solicitud presentada en estado Submitted con plazo legal.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DataSubjectRequestResponse' }
+        '400': { $ref: '#/components/responses/Problem' }
+    get:
+      tags: [Privacy]
+      operationId: listDataSubjectRequests
+      summary: "Cola de solicitudes: titular (propias), Company Admin (su empresa, RLS) o Privacy Admin (global auditada)."
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Solicitudes abiertas con semáforo SLA (Doc 13 §2.3).
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/DataSubjectRequestResponse' }
+        '401': { $ref: '#/components/responses/Problem' }
+  /api/v1/privacy/requests/{id}:
+    get:
+      tags: [Privacy]
+      operationId: getDataSubjectRequest
+      summary: "Solicitud con historial completo (estados, responsables, fechas)."
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Solicitud con historial append-only.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DataSubjectRequestDetail' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+  /api/v1/privacy/requests/{id}/assign:
+    post:
+      tags: [Privacy]
+      operationId: assignDataSubjectRequest
+      summary: "Asignación de responsable interno (Doc 13 §3.1 nivel 2)."
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AssignDataSubjectRequestRequest' }
+      responses:
+        '200':
+          description: Asignación registrada en el historial.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DataSubjectRequestResponse' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+  /api/v1/privacy/requests/{id}/start-review:
+    post:
+      tags: [Privacy]
+      operationId: startDataSubjectRequestReview
+      summary: "Submitted → InReview (Doc 13 §2.3 regla 1)."
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Solicitud en revisión.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DataSubjectRequestResponse' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+  /api/v1/privacy/requests/{id}/approve-erasure:
+    post:
+      tags: [Privacy]
+      operationId: approveErasure
+      summary: "SOLO Privacy Administrator: valida bloqueos legales y ejecuta Crypto-Shredding (Doc 13 §4.1-4.2)."
+      description: |
+        Doble control: valida bloqueos legales previos (representante único,
+        litigios, obligaciones fiscales); con bloqueo la solicitud pasa a
+        PendingApproval. Sin bloqueo, orquesta el Crypto-Shredding con Identity
+        (destrucción irreversible de claves) y completa la solicitud. La cadena
+        de auditoría queda 100 % intacta (Doc 11 §3.2).
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Solicitud Completed (shredding ejecutado) o PendingApproval (bloqueo legal).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DataSubjectRequestResponse' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+  /api/v1/privacy/requests/{id}/complete:
+    post:
+      tags: [Privacy]
+      operationId: completeDataSubjectRequest
+      summary: "Resolución positiva con notas SIN PII (sanitizadas, constitution §14)."
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ResolveDataSubjectRequestRequest' }
+      responses:
+        '200':
+          description: Solicitud Completed.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DataSubjectRequestResponse' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+  /api/v1/privacy/requests/{id}/reject:
+    post:
+      tags: [Privacy]
+      operationId: rejectDataSubjectRequest
+      summary: "Rechazo con motivo obligatorio (Doc 13 §5.2: 400 sin motivo)."
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ResolveDataSubjectRequestRequest' }
+      responses:
+        '200':
+          description: Solicitud rechazada con motivo registrado (sin PII).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DataSubjectRequestResponse' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
 components:
   securitySchemes:
     BearerAuth:
@@ -4176,4 +4433,138 @@ components:
           description: "Contador monótono de cambios de estado autoritativo de la empresa para el producto."
         computedAt: { type: string, format: date-time }
         schemaVersion: { type: integer, minimum: 1 }
+      additionalProperties: false
+    ConsentResponse:
+      type: object
+      description: "Registro de consentimiento (Doc 13 §2.1). Sin PII: referencias por UUID v7."
+      required: [consentId, userId, purpose, legalBasis, textVersion, grantedAt, status]
+      properties:
+        consentId: { type: string, format: uuid }
+        userId: { type: string, format: uuid }
+        companyId:
+          type: [string, 'null']
+          format: uuid
+          description: "Null = consentimiento de plataforma (Doc 13 §2.2)."
+        purpose: { type: string }
+        legalBasis:
+          type: string
+          enum: [Consent, Contract, LegalObligation, LegitimateInterest]
+        textVersion: { type: string }
+        grantedAt: { type: string, format: date-time }
+        status: { type: string, enum: [Active, Revoked] }
+        revokedAt:
+          type: [string, 'null']
+          format: date-time
+        evidenceDocumentId:
+          type: [string, 'null']
+          format: uuid
+      additionalProperties: false
+    GrantConsentRequest:
+      type: object
+      required: [purpose, legalBasis, textVersion]
+      properties:
+        purpose: { type: string, maxLength: 200 }
+        legalBasis:
+          type: string
+          enum: [Consent, Contract, LegalObligation, LegitimateInterest]
+        textVersion: { type: string, maxLength: 200 }
+        evidenceDocumentId: { type: string, format: uuid }
+      additionalProperties: false
+    RevokeConsentRequest:
+      type: object
+      description: Motivo administrativo de la revocación (sin PII).
+      properties:
+        reasonCode: { type: string, maxLength: 200 }
+      additionalProperties: false
+    ConsentTransitionResponse:
+      type: object
+      description: Transición histórica inmutable (append-only, Doc 13 §2.1).
+      required: [transitionId, consentId, toStatus, occurredAt, textVersion]
+      properties:
+        transitionId: { type: string, format: uuid }
+        consentId: { type: string, format: uuid }
+        fromStatus: { type: [string, 'null'] }
+        toStatus: { type: string, enum: [Granted, Revoked, Renewed] }
+        occurredAt: { type: string, format: date-time }
+        textVersion: { type: string }
+        reasonCode: { type: [string, 'null'] }
+      additionalProperties: false
+    SubmitDataSubjectRequestRequest:
+      type: object
+      description: Tipo de solicitud ARCO/GDPR (Doc 13 §2.3).
+      required: [requestType]
+      properties:
+        requestType:
+          type: string
+          enum: [Access, Rectification, Erasure, Anonymization, ConsentRevocation]
+      additionalProperties: false
+    DataSubjectRequestResponse:
+      type: object
+      description: "Solicitud de titular (Doc 13 §2.3). Sin PII: referencias por UUID v7."
+      required: [requestId, userId, requestType, status, submittedAt, dueAt]
+      properties:
+        requestId: { type: string, format: uuid }
+        userId: { type: string, format: uuid }
+        companyId:
+          type: [string, 'null']
+          format: uuid
+        requestType:
+          type: string
+          enum: [Access, Rectification, Erasure, Anonymization, ConsentRevocation]
+        status:
+          type: string
+          enum: [Submitted, InReview, PendingApproval, Completed, Rejected]
+        assignedToUserId:
+          type: [string, 'null']
+          format: uuid
+        submittedAt: { type: string, format: date-time }
+        dueAt: { type: string, format: date-time }
+        resolvedAt:
+          type: [string, 'null']
+          format: date-time
+        resolutionNotes:
+          type: [string, 'null']
+          description: Notas administrativas SIN PII (constitution §14).
+      additionalProperties: false
+    DataSubjectRequestDetail:
+      type: object
+      description: Solicitud con historial append-only (constitution §16.1).
+      allOf:
+        - $ref: '#/components/schemas/DataSubjectRequestResponse'
+        - type: object
+          required: [history]
+          properties:
+            history:
+              type: array
+              items: { $ref: '#/components/schemas/RequestTransitionResponse' }
+    RequestTransitionResponse:
+      type: object
+      description: Transición histórica de la solicitud (append-only, Doc 13 §2.3).
+      required: [transitionId, kind, actorId, occurredAt]
+      properties:
+        transitionId: { type: string, format: uuid }
+        kind:
+          type: string
+          enum: [Submitted, Assigned, StatusChanged, PendingApproval, Completed, Rejected]
+        fromStatus: { type: [string, 'null'] }
+        toStatus: { type: [string, 'null'] }
+        assignedToUserId:
+          type: [string, 'null']
+          format: uuid
+        actorId: { type: string, format: uuid }
+        occurredAt: { type: string, format: date-time }
+        notes: { type: [string, 'null'] }
+      additionalProperties: false
+    AssignDataSubjectRequestRequest:
+      type: object
+      required: [assignedToUserId]
+      properties:
+        assignedToUserId: { type: string, format: uuid }
+      additionalProperties: false
+    ResolveDataSubjectRequestRequest:
+      type: object
+      description: Notas de resolución SIN PII; el sanitizador rechaza datos personales (Doc 11 §3.1).
+      required: [resolutionNotes]
+      properties:
+        resolutionNotes: { type: string, maxLength: 1000 }
       additionalProperties: false

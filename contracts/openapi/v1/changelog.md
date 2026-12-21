@@ -4,6 +4,48 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 Cada PR que toca contratos actualiza este archivo (Doc 01 §6.1). Los cambios
 incompatibles exigen nueva versión (`/api/v2/`, Doc 09 §6.2).
 
+## [1.12.0] — 2026-12-21
+
+### Added (W4-T1 — Módulo Privacy: Consentimientos y Solicitudes ARCO/GDPR)
+
+- Endpoints del módulo Privacy (Doc 13 §5.2), todos con BearerAuth y errores
+  RFC 9457 con `code` estable:
+  - `GET /api/v1/privacy/consents` — consentimientos del titular autenticado
+    (vigentes e históricos); `401` sin identidad.
+  - `POST /api/v1/privacy/consents` — otorgamiento con finalidad, base jurídica
+    y versión exacta del texto; `400` validación y `409` finalidad ya vigente.
+  - `POST /api/v1/privacy/consents/{id}/revoke` — revocación (constitution §16.2):
+    agrega la transición `Revoked` al historial append-only; el registro de
+    otorgamiento y su evidencia permanecen intactos; `404` y `409` ya revocado.
+  - `GET /api/v1/privacy/consents/{id}/history` — historial append-only de
+    transiciones (Granted/Revoked/Renewed).
+  - `POST /api/v1/privacy/requests` — presentación de solicitud ARCO/GDPR
+    (autoservicio): `201` + `RequestId` + `DueAt` (plazo legal 30 días).
+  - `GET /api/v1/privacy/requests` — cola de solicitudes: titular (propias),
+    Company Admin (su empresa, RLS) o Privacy Admin (global auditada).
+  - `GET /api/v1/privacy/requests/{id}` — solicitud con historial completo;
+    `403` RLS y `404` anti-enumeración.
+  - `POST /api/v1/privacy/requests/{id}/assign` — asignación de responsable;
+    `403`/`409`.
+  - `POST /api/v1/privacy/requests/{id}/start-review` — Submitted → InReview;
+    `409` transición inválida.
+  - `POST /api/v1/privacy/requests/{id}/approve-erasure` — SOLO Privacy
+    Administrator: valida bloqueos legales (→ `PendingApproval`) y ejecuta el
+    Crypto-Shredding con Identity (irreversible); la cadena de auditoría queda
+    100 % intacta (Doc 11 §3.2).
+  - `POST /api/v1/privacy/requests/{id}/complete` — resolución con notas SIN PII
+    (sanitizador fail-closed, Doc 11 §3.1); `400` con PII detectada.
+  - `POST /api/v1/privacy/requests/{id}/reject` — rechazo con motivo obligatorio;
+    `400` sin motivo y `409` ya resuelta.
+- Esquemas nuevos: `ConsentResponse`, `GrantConsentRequest`,
+  `RevokeConsentRequest`, `ConsentTransitionResponse`,
+  `SubmitDataSubjectRequestRequest`, `DataSubjectRequestResponse`,
+  `DataSubjectRequestDetail`, `RequestTransitionResponse`,
+  `AssignDataSubjectRequestRequest`, `ResolveDataSubjectRequestRequest`.
+- Nota normativa: la revocación de consentimientos y la eliminación de titulares
+  jamás eliminan la evidencia histórica (constitution §16.2); solo se anonimizan
+  por referencia al UUID v7 (constitution §14).
+
 ## [1.11.0] — 2026-12-20
 
 ### Added (W3-T8 — Contratos OpenAPI Completos de Waves 1–3)

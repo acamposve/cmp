@@ -1516,6 +1516,185 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/privacy/consents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Consentimientos del titular autenticado (vigentes e históricos, Doc 13 §5.2). */
+        get: operations["listConsents"];
+        put?: never;
+        /** Otorgamiento de consentimiento (constitution §16.2): registro completo con versión exacta del texto. */
+        post: operations["grantConsent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/privacy/consents/{id}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Revocación (constitution §16.2): agrega la transición Revoked; la evidencia histórica permanece intacta. */
+        post: operations["revokeConsent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/privacy/consents/{id}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Historial append-only de transiciones del consentimiento (Doc 13 §2.1). */
+        get: operations["getConsentHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/privacy/requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Cola de solicitudes: titular (propias), Company Admin (su empresa, RLS) o Privacy Admin (global auditada). */
+        get: operations["listDataSubjectRequests"];
+        put?: never;
+        /** Presentación de solicitud ARCO/GDPR (autoservicio, constitution §16.1): 201 + RequestId + DueAt. */
+        post: operations["submitDataSubjectRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/privacy/requests/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Solicitud con historial completo (estados, responsables, fechas). */
+        get: operations["getDataSubjectRequest"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/privacy/requests/{id}/assign": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Asignación de responsable interno (Doc 13 §3.1 nivel 2). */
+        post: operations["assignDataSubjectRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/privacy/requests/{id}/start-review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Submitted → InReview (Doc 13 §2.3 regla 1). */
+        post: operations["startDataSubjectRequestReview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/privacy/requests/{id}/approve-erasure": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * SOLO Privacy Administrator: valida bloqueos legales y ejecuta Crypto-Shredding (Doc 13 §4.1-4.2).
+         * @description Doble control: valida bloqueos legales previos (representante único,
+         *     litigios, obligaciones fiscales); con bloqueo la solicitud pasa a
+         *     PendingApproval. Sin bloqueo, orquesta el Crypto-Shredding con Identity
+         *     (destrucción irreversible de claves) y completa la solicitud. La cadena
+         *     de auditoría queda 100 % intacta (Doc 11 §3.2).
+         */
+        post: operations["approveErasure"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/privacy/requests/{id}/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Resolución positiva con notas SIN PII (sanitizadas, constitution §14). */
+        post: operations["completeDataSubjectRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/privacy/requests/{id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Rechazo con motivo obligatorio (Doc 13 §5.2: 400 sin motivo). */
+        post: operations["rejectDataSubjectRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2351,6 +2530,112 @@ export interface components {
             /** Format: date-time */
             computedAt: string;
             schemaVersion: number;
+        };
+        /** @description Registro de consentimiento (Doc 13 §2.1). Sin PII: referencias por UUID v7. */
+        ConsentResponse: {
+            /** Format: uuid */
+            consentId: string;
+            /** Format: uuid */
+            userId: string;
+            /**
+             * Format: uuid
+             * @description Null = consentimiento de plataforma (Doc 13 §2.2).
+             */
+            companyId?: string | null;
+            purpose: string;
+            /** @enum {string} */
+            legalBasis: "Consent" | "Contract" | "LegalObligation" | "LegitimateInterest";
+            textVersion: string;
+            /** Format: date-time */
+            grantedAt: string;
+            /** @enum {string} */
+            status: "Active" | "Revoked";
+            /** Format: date-time */
+            revokedAt?: string | null;
+            /** Format: uuid */
+            evidenceDocumentId?: string | null;
+        };
+        GrantConsentRequest: {
+            purpose: string;
+            /** @enum {string} */
+            legalBasis: "Consent" | "Contract" | "LegalObligation" | "LegitimateInterest";
+            textVersion: string;
+            /** Format: uuid */
+            evidenceDocumentId?: string;
+        };
+        /** @description Motivo administrativo de la revocación (sin PII). */
+        RevokeConsentRequest: {
+            reasonCode?: string;
+        };
+        /** @description Transición histórica inmutable (append-only, Doc 13 §2.1). */
+        ConsentTransitionResponse: {
+            /** Format: uuid */
+            transitionId: string;
+            /** Format: uuid */
+            consentId: string;
+            fromStatus?: string | null;
+            /** @enum {string} */
+            toStatus: "Granted" | "Revoked" | "Renewed";
+            /** Format: date-time */
+            occurredAt: string;
+            textVersion: string;
+            reasonCode?: string | null;
+        };
+        /** @description Tipo de solicitud ARCO/GDPR (Doc 13 §2.3). */
+        SubmitDataSubjectRequestRequest: {
+            /** @enum {string} */
+            requestType: "Access" | "Rectification" | "Erasure" | "Anonymization" | "ConsentRevocation";
+        };
+        /** @description Solicitud de titular (Doc 13 §2.3). Sin PII: referencias por UUID v7. */
+        DataSubjectRequestResponse: {
+            /** Format: uuid */
+            requestId: string;
+            /** Format: uuid */
+            userId: string;
+            /** Format: uuid */
+            companyId?: string | null;
+            /** @enum {string} */
+            requestType: "Access" | "Rectification" | "Erasure" | "Anonymization" | "ConsentRevocation";
+            /** @enum {string} */
+            status: "Submitted" | "InReview" | "PendingApproval" | "Completed" | "Rejected";
+            /** Format: uuid */
+            assignedToUserId?: string | null;
+            /** Format: date-time */
+            submittedAt: string;
+            /** Format: date-time */
+            dueAt: string;
+            /** Format: date-time */
+            resolvedAt?: string | null;
+            /** @description Notas administrativas SIN PII (constitution §14). */
+            resolutionNotes?: string | null;
+        };
+        /** @description Solicitud con historial append-only (constitution §16.1). */
+        DataSubjectRequestDetail: components["schemas"]["DataSubjectRequestResponse"] & {
+            history: components["schemas"]["RequestTransitionResponse"][];
+        };
+        /** @description Transición histórica de la solicitud (append-only, Doc 13 §2.3). */
+        RequestTransitionResponse: {
+            /** Format: uuid */
+            transitionId: string;
+            /** @enum {string} */
+            kind: "Submitted" | "Assigned" | "StatusChanged" | "PendingApproval" | "Completed" | "Rejected";
+            fromStatus?: string | null;
+            toStatus?: string | null;
+            /** Format: uuid */
+            assignedToUserId?: string | null;
+            /** Format: uuid */
+            actorId: string;
+            /** Format: date-time */
+            occurredAt: string;
+            notes?: string | null;
+        };
+        AssignDataSubjectRequestRequest: {
+            /** Format: uuid */
+            assignedToUserId: string;
+        };
+        /** @description Notas de resolución SIN PII; el sanitizador rechaza datos personales (Doc 11 §3.1). */
+        ResolveDataSubjectRequestRequest: {
+            resolutionNotes: string;
         };
     };
     responses: {
@@ -4894,6 +5179,307 @@ export interface operations {
             };
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
+        };
+    };
+    listConsents: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Consentimientos propios con estado, versión de texto y evidencia. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConsentResponse"][];
+                };
+            };
+            401: components["responses"]["Problem"];
+        };
+    };
+    grantConsent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GrantConsentRequest"];
+            };
+        };
+        responses: {
+            /** @description Consentimiento otorgado (Doc 13 §5.2). */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConsentResponse"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+        };
+    };
+    revokeConsent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["RevokeConsentRequest"];
+            };
+        };
+        responses: {
+            /** @description Estado vigente Revoked; otorgamiento y evidencia intactos. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConsentResponse"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+        };
+    };
+    getConsentHistory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Transiciones Granted/Revoked/Renewed en orden de ocurrencia. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConsentTransitionResponse"][];
+                };
+            };
+            404: components["responses"]["Problem"];
+        };
+    };
+    listDataSubjectRequests: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Solicitudes abiertas con semáforo SLA (Doc 13 §2.3). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataSubjectRequestResponse"][];
+                };
+            };
+            401: components["responses"]["Problem"];
+        };
+    };
+    submitDataSubjectRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubmitDataSubjectRequestRequest"];
+            };
+        };
+        responses: {
+            /** @description Solicitud presentada en estado Submitted con plazo legal. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataSubjectRequestResponse"];
+                };
+            };
+            400: components["responses"]["Problem"];
+        };
+    };
+    getDataSubjectRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Solicitud con historial append-only. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataSubjectRequestDetail"];
+                };
+            };
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+        };
+    };
+    assignDataSubjectRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssignDataSubjectRequestRequest"];
+            };
+        };
+        responses: {
+            /** @description Asignación registrada en el historial. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataSubjectRequestResponse"];
+                };
+            };
+            403: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+        };
+    };
+    startDataSubjectRequestReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Solicitud en revisión. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataSubjectRequestResponse"];
+                };
+            };
+            403: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+        };
+    };
+    approveErasure: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Solicitud Completed (shredding ejecutado) o PendingApproval (bloqueo legal). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataSubjectRequestResponse"];
+                };
+            };
+            403: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+        };
+    };
+    completeDataSubjectRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResolveDataSubjectRequestRequest"];
+            };
+        };
+        responses: {
+            /** @description Solicitud Completed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataSubjectRequestResponse"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+        };
+    };
+    rejectDataSubjectRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResolveDataSubjectRequestRequest"];
+            };
+        };
+        responses: {
+            /** @description Solicitud rechazada con motivo registrado (sin PII). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataSubjectRequestResponse"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
         };
     };
 }
