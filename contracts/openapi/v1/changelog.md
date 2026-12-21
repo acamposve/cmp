@@ -4,6 +4,30 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 Cada PR que toca contratos actualiza este archivo (Doc 01 §6.1). Los cambios
 incompatibles exigen nueva versión (`/api/v2/`, Doc 09 §6.2).
 
+## [1.13.0] — 2026-12-21
+
+### Added (W4-T2 — Orquestación de Crypto-Shredding y Bloqueos Legales)
+
+- Endpoints del registro de bloqueos legales y evidencias de shredding
+  (Doc 13 §4-5), todos con BearerAuth, exclusivos del Privacy Administrator
+  y con errores RFC 9457 con `code` estable:
+  - `GET /api/v1/privacy/legal-holds` — cola global de bloqueos legales
+    (vigentes y liberados); `403` si no es Privacy Admin.
+  - `POST /api/v1/privacy/legal-holds` — colocación de bloqueo (litigio,
+    obligación fiscal, evidencias de incidente, representante único); motivo
+    SIN PII (sanitizador fail-closed, Doc 11 §3.1); `400`/`403`.
+  - `POST /api/v1/privacy/legal-holds/{id}/release` — liberación; la fila se
+    conserva como evidencia de la retención (constitution §16.2); `404`/`409`.
+  - `GET /api/v1/privacy/shredding-executions` — evidencia técnica append-only
+    de ejecuciones de Crypto-Shredding con verificación de irrecuperabilidad
+    (Doc 13 §4.1 paso 5, §4.3 regla 4).
+- Esquemas nuevos: `LegalHoldResponse`, `PlaceLegalHoldRequest`,
+  `ShreddingExecutionResponse`.
+- Nota normativa: el bloqueo legal por representante único se consulta
+  automáticamente a Identity (Doc 04 §2.2); la verificación de irrecuperabilidad
+  es fail-closed — la solicitud solo se completa si Identity confirma claves
+  inexistentes tras el shredding.
+
 ## [1.12.0] — 2026-12-21
 
 ### Added (W4-T1 — Módulo Privacy: Consentimientos y Solicitudes ARCO/GDPR)

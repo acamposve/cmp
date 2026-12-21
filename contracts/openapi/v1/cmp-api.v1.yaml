@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: CMP — Central Management Platform API
-  version: 1.12.0
+  version: 1.13.0
   description: |
     API raíz de CMP bajo /api/v1/ (constitution.md v0.2.1, Doc 09). Contrato escrito a mano:
     el código lo implementa y Cmp.ContractTests verifica la conformidad bidireccional
@@ -3034,6 +3034,78 @@ paths:
               schema: { $ref: '#/components/schemas/DataSubjectRequestResponse' }
         '400': { $ref: '#/components/responses/Problem' }
         '409': { $ref: '#/components/responses/Problem' }
+  /api/v1/privacy/legal-holds:
+    get:
+      tags: [Privacy]
+      operationId: listLegalHolds
+      summary: "Cola global de bloqueos legales (solo Privacy Administrator, Doc 13 §4.2)."
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Bloqueos legales registrados (vigentes y liberados).
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/LegalHoldResponse' }
+        '403': { $ref: '#/components/responses/Problem' }
+    post:
+      tags: [Privacy]
+      operationId: placeLegalHold
+      summary: "Coloca un bloqueo legal (Doc 13 §4.2: registro de bloqueos legales)."
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PlaceLegalHoldRequest' }
+      responses:
+        '201':
+          description: Bloqueo legal colocado y auditado.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LegalHoldResponse' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+  /api/v1/privacy/legal-holds/{id}/release:
+    post:
+      tags: [Privacy]
+      operationId: releaseLegalHold
+      summary: "Libera un bloqueo legal; la fila se conserva como evidencia (constitution §16.2)."
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Bloqueo liberado; la fila se conserva.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LegalHoldResponse' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+  /api/v1/privacy/shredding-executions:
+    get:
+      tags: [Privacy]
+      operationId: listShreddingExecutions
+      summary: "Evidencia técnica append-only de ejecuciones de Crypto-Shredding (Doc 13 §4.1 paso 5)."
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Ejecuciones recientes con verificación de irrecuperabilidad.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/ShreddingExecutionResponse' }
+        '403': { $ref: '#/components/responses/Problem' }
 components:
   securitySchemes:
     BearerAuth:
@@ -4567,4 +4639,72 @@ components:
       required: [resolutionNotes]
       properties:
         resolutionNotes: { type: string, maxLength: 1000 }
+      additionalProperties: false
+    LegalHoldResponse:
+      type: object
+      description: "Bloqueo legal (Doc 13 §4.2). Sin PII: motivo administrativo y referencias por UUID v7."
+      required: [holdId, userId, holdType, reason, createdAt, status]
+      properties:
+        holdId: { type: string, format: uuid }
+        userId: { type: string, format: uuid }
+        companyId:
+          type: [string, 'null']
+          format: uuid
+        holdType:
+          type: string
+          enum: [SoleRepresentative, SecurityIncidentEvidence, BillingRetention, LitigationAuthority]
+        reason:
+          type: string
+          description: Motivo del bloqueo SIN PII (constitution §14).
+        createdAt: { type: string, format: date-time }
+        expiresAt:
+          type: [string, 'null']
+          format: date-time
+        status:
+          type: string
+          enum: [Active, Released]
+        releasedAt:
+          type: [string, 'null']
+          format: date-time
+        releasedByUserId:
+          type: [string, 'null']
+          format: uuid
+      additionalProperties: false
+    PlaceLegalHoldRequest:
+      type: object
+      description: Colocación de bloqueo legal (solo Privacy Admin, Doc 13 §4.2).
+      required: [userId, holdType, reason]
+      properties:
+        userId: { type: string, format: uuid }
+        companyId:
+          type: [string, 'null']
+          format: uuid
+        holdType:
+          type: string
+          enum: [SoleRepresentative, SecurityIncidentEvidence, BillingRetention, LitigationAuthority]
+        reason:
+          type: string
+          maxLength: 1000
+          description: Motivo SIN PII; el sanitizador rechaza datos personales (Doc 11 §3.1).
+        expiresAt:
+          type: [string, 'null']
+          format: date-time
+      additionalProperties: false
+    ShreddingExecutionResponse:
+      type: object
+      description: "Evidencia técnica append-only de Crypto-Shredding (Doc 13 §4.1 paso 5). Sin PII."
+      required: [executionId, userId, executedAt, executedByUserId, verification, keysDestroyed]
+      properties:
+        executionId: { type: string, format: uuid }
+        userId: { type: string, format: uuid }
+        requestId:
+          type: [string, 'null']
+          format: uuid
+        executedAt: { type: string, format: date-time }
+        executedByUserId: { type: string, format: uuid }
+        verification:
+          type: string
+          enum: [Verified, Failed]
+        keysDestroyed: { type: integer, minimum: 0 }
+        evidenceNotes: { type: [string, 'null'] }
       additionalProperties: false

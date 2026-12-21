@@ -15,8 +15,8 @@ public sealed class IdentityCryptoShreddingOrchestrator(
 {
     public async Task<Result> ShredAsync(Guid userId, CancellationToken ct = default)
     {
-        var executed = await identityPrivacy.ExecuteCryptoShreddingAsync(userId, ct);
-        if (!executed)
+        var result = await identityPrivacy.ExecuteWithEvidenceAsync(userId, ct);
+        if (!result.Executed)
         {
             // Doc 13 §4.1: exige cuenta Deactivated; si no, la solicitud queda
             // pendiente y el operador resuelve el bloqueo antes de reintentar.
@@ -33,17 +33,37 @@ public sealed class IdentityCryptoShreddingOrchestrator(
 }
 
 /// <summary>
-/// Verificador de bloqueos legales previos (Doc 13 §4.2): consulta los bloqueos
-/// vigentes antes de aprobar una solicitud de Erasure/Anonymization. La fuente
-/// autoritativa (representante único, litigios, obligaciones fiscales) se
-/// ampliará conforme entren los módulos correspondientes; hoy consulta Identity.
+/// Verificador compuesto de bloqueos legales previos al Crypto-Shredding
+/// (Doc 13 §4.2 regla 1): consulta el registro de bloqueos legales vigentes
+/// (litigios, obligaciones fiscales, evidencias de incidentes) y el bloqueo
+/// automático por representación única, consultado a Identity (Doc 04 §2.2).
+/// Fail-closed: ante duda, bloquea.
 /// </summary>
-public sealed class IdentityLegalHoldProvider : ILegalHoldProvider
+public sealed class CompositeLegalHoldProvider(
+    ILegalHoldRepository holdsRepository,
+    IIdentityPrivacyApi identityPrivacy,
+    TimeProvider clock) : ILegalHoldProvider
 {
-    public Task<string?> GetActiveLegalHoldReasonAsync(Guid userId, CancellationToken ct = default)
+    /// <summary>Devuelve el motivo del bloqueo vigente (sin PII) o null si no hay bloqueo.</summary>
+    public async Task<string?> GetActiveLegalHoldReasonAsync(Guid userId, CancellationToken ct = default)
     {
-        // W4-T1: sin módulos de litigios/facturación consultables aún; el bloqueo
-        // por representante único y facturación se integra en W4-T2 (Doc 13 §4.2).
-        return Task.FromResult<string?>(null);
+        var now = clock.GetUtcNow();
+
+        // 1. Bloqueos registrados en el registro de bloqueos legales (Doc 13 §4.2).
+        var activeHolds = await holdsRepository.ListActiveByUserAsync(userId, now, ct);
+        if (activeHolds.Count > 0)
+        {
+            var hold = activeHolds[0];
+            return $"Bloqueo legal vigente ({hold.HoldType}): {hold.Reason}";
+        }
+
+        // 2. Bloqueo automático: usuario único representante de una empresa (Doc 13 §4.2).
+        if (await identityPrivacy.IsSoleActiveRepresentativeAsync(userId, ct))
+        {
+            return "El titular es el único representante activo de una empresa; "
+                + "la ejecución queda pendiente hasta que se designe otro representante o la empresa se disuelva.";
+        }
+
+        return null;
     }
 }

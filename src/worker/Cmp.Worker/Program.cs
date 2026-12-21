@@ -134,6 +134,10 @@ builder.Services.AddHostedService<Cmp.Worker.CredentialRotationMaintenanceServic
 // solicitudes de titulares al 75 % del plazo y vencidas.
 builder.Services.AddHostedService<Cmp.Worker.PrivacySlaMaintenanceService>();
 
+// W4-T2 (Doc 13 §4.3 regla 4): re-verificación diaria de irrecuperabilidad —
+// los titulares con shredding ejecutado siguen con claves inexistentes.
+builder.Services.AddHostedService<Cmp.Worker.CryptoShreddingVerificationMaintenanceService>();
+
 var app = builder.Build();
 app.Run();
 
@@ -375,6 +379,51 @@ namespace Cmp.Worker
                         using var scope = scopeFactory.CreateScope();
                         var job = scope.ServiceProvider.GetRequiredService<Cmp.Modules.Privacy.Application.PrivacySlaJob>();
                         await job.CollectAlertsAsync(stoppingToken);
+                        lastRun = DateTimeOffset.UtcNow;
+                    }
+                    catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+                    {
+                        break;
+                    }
+                    catch (Exception ex)
+                    {
+                        LogCycleFailed(ex);
+                    }
+                }
+
+                await Task.Delay(TimeSpan.FromMinutes(1), stoppingToken);
+            }
+        }
+    }
+
+    /// <summary>
+    /// CryptoShreddingVerificationJob (W4-T2, Doc 13 §4.3 regla 4): re-verificación
+    /// diaria de irrecuperabilidad — cada titular con shredding ejecutado debe seguir
+    /// reportando claves inexistentes en Identity; ante deriva, alerta crítica.
+    /// </summary>
+    public sealed partial class CryptoShreddingVerificationMaintenanceService(
+        IServiceScopeFactory scopeFactory,
+        ILogger<CryptoShreddingVerificationMaintenanceService> logger) : BackgroundService
+    {
+        private static readonly TimeSpan Interval = TimeSpan.FromDays(1);
+
+        [LoggerMessage(Level = LogLevel.Error,
+            Message = "Crypto-shredding verification cycle failed; retrying next interval.")]
+        private partial void LogCycleFailed(Exception exception);
+
+        protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+        {
+            var lastRun = DateTimeOffset.MinValue;
+
+            while (!stoppingToken.IsCancellationRequested)
+            {
+                if (DateTimeOffset.UtcNow - lastRun >= Interval)
+                {
+                    try
+                    {
+                        using var scope = scopeFactory.CreateScope();
+                        var job = scope.ServiceProvider.GetRequiredService<Cmp.Modules.Privacy.Application.CryptoShreddingVerificationJob>();
+                        await job.VerifyRecentExecutionsAsync(ct: stoppingToken);
                         lastRun = DateTimeOffset.UtcNow;
                     }
                     catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)

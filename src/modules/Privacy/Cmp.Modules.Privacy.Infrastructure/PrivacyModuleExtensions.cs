@@ -12,15 +12,19 @@ public static class PrivacyModuleExtensions
         services.AddScoped<PrivacyDbContext>();
         services.AddScoped<IConsentRepository, ConsentRepository>();
         services.AddScoped<IDataSubjectRequestRepository, DataSubjectRequestRepository>();
+        services.AddScoped<ILegalHoldRepository, LegalHoldRepository>();
+        services.AddScoped<IShreddingExecutionRepository, ShreddingExecutionRepository>();
         services.AddScoped<ConsentService>();
         services.AddScoped<DataSubjectRequestService>();
+        services.AddScoped<LegalHoldService>();
+        services.AddScoped<CryptoShreddingVerificationJob>();
         services.AddScoped<PrivacySlaJob>();
         services.AddScoped<IPrivacyApi, PrivacyApi>();
 
-        // W4-T1 (Doc 13 §4): orquestación de Crypto-Shredding con Identity y
-        // verificación de bloqueos legales previa.
+        // W4-T1/W4-T2 (Doc 13 §4): orquestación de Crypto-Shredding con Identity y
+        // verificación compuesta de bloqueos legales previa (registro + representante único).
         services.AddScoped<ICryptoShreddingOrchestrator, IdentityCryptoShreddingOrchestrator>();
-        services.AddScoped<ILegalHoldProvider, IdentityLegalHoldProvider>();
+        services.AddScoped<ILegalHoldProvider, CompositeLegalHoldProvider>();
 
         return services;
     }

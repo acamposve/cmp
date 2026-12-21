@@ -20,6 +20,8 @@ public sealed class PrivacyDbContext(
     public DbSet<ConsentTransitionRow> ConsentTransitions => Set<ConsentTransitionRow>();
     public DbSet<DataSubjectRequest> Requests => Set<DataSubjectRequest>();
     public DbSet<RequestTransitionRow> RequestTransitions => Set<RequestTransitionRow>();
+    public DbSet<LegalHold> LegalHolds => Set<LegalHold>();
+    public DbSet<ShreddingExecution> ShreddingExecutions => Set<ShreddingExecution>();
 
     protected override string SchemaName => "cmp_privacy";
 
@@ -191,6 +193,53 @@ public sealed class PrivacyDbContext(
             entity.Property(t => t.ActorId).HasColumnName("actor_id");
             entity.Property(t => t.OccurredAtUtc).HasColumnName("occurred_at");
             entity.Property(t => t.Notes).HasColumnName("notes");
+        });
+
+        // ==== legal_holds (Doc 13 §4.2) ====
+        modelBuilder.Entity<LegalHold>(entity =>
+        {
+            entity.ToTable("legal_holds");
+            entity.HasKey(h => h.Id);
+            entity.Property(h => h.Id)
+                .HasConversion(id => id.Value, value => LegalHoldId.From(value))
+                .HasColumnName("hold_id");
+            entity.Property(h => h.UserId).HasColumnName("user_id");
+            entity.Property(h => h.CompanyId).HasColumnName("company_id");
+            entity.Property(h => h.HoldType).HasColumnName("hold_type")
+                .HasConversion(new EnumToStringConverter<LegalHoldType>());
+            entity.Property(h => h.Reason).HasColumnName("reason");
+            entity.Property(h => h.CreatedAtUtc).HasColumnName("created_at");
+            entity.Property(h => h.ExpiresAtUtc).HasColumnName("expires_at");
+            entity.Property(h => h.Status).HasColumnName("status")
+                .HasConversion(new EnumToStringConverter<LegalHoldStatus>());
+            entity.Property(h => h.ReleasedAtUtc).HasColumnName("released_at");
+            entity.Property(h => h.ReleasedByUserId).HasColumnName("released_by_user_id");
+
+            entity.HasIndex(h => h.UserId)
+                .HasDatabaseName("ix_legal_holds_user");
+            entity.HasIndex(h => h.Status)
+                .HasDatabaseName("ix_legal_holds_status");
+        });
+
+        // ==== shredding_executions (append-only, Doc 13 §4.1 paso 5) ====
+        modelBuilder.Entity<ShreddingExecution>(entity =>
+        {
+            entity.ToTable("shredding_executions");
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Id)
+                .HasConversion(id => id.Value, value => ShreddingExecutionId.From(value))
+                .HasColumnName("execution_id");
+            entity.Property(e => e.UserId).HasColumnName("user_id");
+            entity.Property(e => e.RequestId).HasColumnName("request_id");
+            entity.Property(e => e.ExecutedAtUtc).HasColumnName("executed_at");
+            entity.Property(e => e.ExecutedByUserId).HasColumnName("executed_by_user_id");
+            entity.Property(e => e.Verification).HasColumnName("verification")
+                .HasConversion(new EnumToStringConverter<ShreddingVerification>());
+            entity.Property(e => e.KeysDestroyed).HasColumnName("keys_destroyed");
+            entity.Property(e => e.EvidenceNotes).HasColumnName("evidence_notes");
+
+            entity.HasIndex(e => e.UserId)
+                .HasDatabaseName("ix_shredding_executions_user");
         });
     }
 }

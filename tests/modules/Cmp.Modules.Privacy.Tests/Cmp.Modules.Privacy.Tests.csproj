@@ -13,5 +13,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\..\src\modules\Privacy\Cmp.Modules.Privacy.Application\Cmp.Modules.Privacy.Application.csproj" />
     <ProjectReference Include="..\..\..\src\modules\Privacy\Cmp.Modules.Privacy.Domain\Cmp.Modules.Privacy.Domain.csproj" />
+    <ProjectReference Include="..\..\..\src\modules\Privacy\Cmp.Modules.Privacy.Infrastructure\Cmp.Modules.Privacy.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\..\src\modules\Identity\Cmp.Modules.Identity.PublicApi\Cmp.Modules.Identity.PublicApi.csproj" />
   </ItemGroup>
 </Project>

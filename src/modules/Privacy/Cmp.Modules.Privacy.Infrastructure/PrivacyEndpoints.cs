@@ -313,6 +313,108 @@ public static class PrivacyEndpoints
                 : MapError(result.Error);
         }).RequireAuthorization();
 
+        // ==== Bloqueos legales (Doc 13 §4.2, solo Privacy Admin) ====
+
+        // GET /api/v1/privacy/legal-holds — cola global (Privacy Admin, bypass auditado).
+        group.MapGet("/legal-holds", async (
+            LegalHoldService service,
+            ITenantContextAccessor tenantAccessor,
+            CancellationToken ct) =>
+        {
+            var tenant = tenantAccessor.Current;
+            if (tenant.UserId is null)
+            {
+                return Problem401();
+            }
+
+            if (!tenant.IsPlatformAdmin)
+            {
+                return Problem403LegalHolds();
+            }
+
+            return Results.Ok((await service.ListAllAsync(ct)).Select(ToLegalHoldResponse).ToList());
+        }).RequireAuthorization();
+
+        // POST /api/v1/privacy/legal-holds — colocación de bloqueo (Privacy Admin).
+        group.MapPost("/legal-holds", async (
+            PlaceLegalHoldRequest request,
+            LegalHoldService service,
+            ITenantContextAccessor tenantAccessor,
+            CancellationToken ct) =>
+        {
+            var tenant = tenantAccessor.Current;
+            if (tenant.UserId is null)
+            {
+                return Problem401();
+            }
+
+            if (!tenant.IsPlatformAdmin)
+            {
+                return Problem403LegalHolds();
+            }
+
+            if (!Enum.TryParse<LegalHoldType>(request.HoldType, ignoreCase: false, out var holdType)
+                || !Enum.IsDefined(holdType))
+            {
+                return Results.Problem(title: "Validación fallida", statusCode: 400,
+                    detail: "Tipo de bloqueo legal inválido.",
+                    extensions: new Dictionary<string, object?> { ["code"] = "Privacy.LegalHold.InvalidType" });
+            }
+
+            var result = await service.PlaceAsync(new PlaceLegalHoldCommand(
+                request.UserId, request.CompanyId, holdType, request.Reason, request.ExpiresAt),
+                tenant.UserId.Value, ct);
+
+            return result.IsSuccess
+                ? Results.Created($"/api/v1/privacy/legal-holds/{result.Value.Id.Value}", ToLegalHoldResponse(result.Value))
+                : MapError(result.Error);
+        }).RequireAuthorization();
+
+        // POST /api/v1/privacy/legal-holds/{id}/release — liberación (Privacy Admin).
+        group.MapPost("/legal-holds/{id:guid}/release", async (
+            Guid id,
+            LegalHoldService service,
+            ITenantContextAccessor tenantAccessor,
+            CancellationToken ct) =>
+        {
+            var tenant = tenantAccessor.Current;
+            if (tenant.UserId is null)
+            {
+                return Problem401();
+            }
+
+            if (!tenant.IsPlatformAdmin)
+            {
+                return Problem403LegalHolds();
+            }
+
+            var result = await service.ReleaseAsync(id, tenant.UserId.Value, ct);
+            return result.IsSuccess
+                ? Results.Ok(ToLegalHoldResponse(result.Value))
+                : MapError(result.Error);
+        }).RequireAuthorization();
+
+        // GET /api/v1/privacy/shredding-executions — evidencia técnica (Privacy Admin).
+        group.MapGet("/shredding-executions", async (
+            IShreddingExecutionRepository repository,
+            ITenantContextAccessor tenantAccessor,
+            CancellationToken ct) =>
+        {
+            var tenant = tenantAccessor.Current;
+            if (tenant.UserId is null)
+            {
+                return Problem401();
+            }
+
+            if (!tenant.IsPlatformAdmin)
+            {
+                return Problem403LegalHolds();
+            }
+
+            var executions = await repository.ListRecentAsync(100, ct);
+            return Results.Ok(executions.Select(ToExecutionResponse).ToList());
+        }).RequireAuthorization();
+
         return app;
     }
 
@@ -328,6 +430,11 @@ public static class PrivacyEndpoints
         statusCode: 403, title: "Prohibido",
         detail: "No tiene acceso a esta solicitud de privacidad (RLS, Doc 13 §2.2).",
         extensions: new Dictionary<string, object?> { ["code"] = "Privacy.Forbidden" });
+
+    private static IResult Problem403LegalHolds() => Results.Problem(
+        statusCode: 403, title: "Prohibido",
+        detail: "La gestión de bloqueos legales y evidencias de shredding es exclusiva del Privacy Administrator (Doc 13 §4.2).",
+        extensions: new Dictionary<string, object?> { ["code"] = "Privacy.LegalHold.OnlyPrivacyAdmin" });
 
     private static IResult Problem404() => Results.Problem(
         statusCode: 404, title: "No encontrado",
@@ -396,6 +503,32 @@ public static class PrivacyEndpoints
         }).ToList(),
     };
 
+    private static object ToLegalHoldResponse(LegalHold hold) => new
+    {
+        holdId = hold.Id.Value,
+        userId = hold.UserId,
+        companyId = hold.CompanyId,
+        holdType = hold.HoldType.ToString(),
+        reason = hold.Reason,
+        createdAt = hold.CreatedAtUtc,
+        expiresAt = hold.ExpiresAtUtc,
+        status = hold.Status.ToString(),
+        releasedAt = hold.ReleasedAtUtc,
+        releasedByUserId = hold.ReleasedByUserId,
+    };
+
+    private static object ToExecutionResponse(ShreddingExecution execution) => new
+    {
+        executionId = execution.Id.Value,
+        userId = execution.UserId,
+        requestId = execution.RequestId,
+        executedAt = execution.ExecutedAtUtc,
+        executedByUserId = execution.ExecutedByUserId,
+        verification = execution.Verification.ToString(),
+        keysDestroyed = execution.KeysDestroyed,
+        evidenceNotes = execution.EvidenceNotes,
+    };
+
     private static IResult MapError(Error error) => error.Type switch
     {
         ErrorType.Validation => Results.Problem(
@@ -441,3 +574,10 @@ public sealed record SubmitRequestRequest(string RequestType);
 public sealed record AssignRequestRequest(Guid AssignedToUserId);
 
 public sealed record CompleteRequestRequest(string? ResolutionNotes);
+
+public sealed record PlaceLegalHoldRequest(
+    Guid UserId,
+    Guid? CompanyId,
+    string HoldType,
+    string Reason,
+    DateTimeOffset? ExpiresAt);

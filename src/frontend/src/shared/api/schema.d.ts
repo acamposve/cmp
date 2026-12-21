@@ -1695,6 +1695,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/privacy/legal-holds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Cola global de bloqueos legales (solo Privacy Administrator, Doc 13 §4.2). */
+        get: operations["listLegalHolds"];
+        put?: never;
+        /** Coloca un bloqueo legal (Doc 13 §4.2: registro de bloqueos legales). */
+        post: operations["placeLegalHold"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/privacy/legal-holds/{id}/release": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Libera un bloqueo legal; la fila se conserva como evidencia (constitution §16.2). */
+        post: operations["releaseLegalHold"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/privacy/shredding-executions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Evidencia técnica append-only de ejecuciones de Crypto-Shredding (Doc 13 §4.1 paso 5). */
+        get: operations["listShreddingExecutions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2636,6 +2688,59 @@ export interface components {
         /** @description Notas de resolución SIN PII; el sanitizador rechaza datos personales (Doc 11 §3.1). */
         ResolveDataSubjectRequestRequest: {
             resolutionNotes: string;
+        };
+        /** @description Bloqueo legal (Doc 13 §4.2). Sin PII: motivo administrativo y referencias por UUID v7. */
+        LegalHoldResponse: {
+            /** Format: uuid */
+            holdId: string;
+            /** Format: uuid */
+            userId: string;
+            /** Format: uuid */
+            companyId?: string | null;
+            /** @enum {string} */
+            holdType: "SoleRepresentative" | "SecurityIncidentEvidence" | "BillingRetention" | "LitigationAuthority";
+            /** @description Motivo del bloqueo SIN PII (constitution §14). */
+            reason: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            expiresAt?: string | null;
+            /** @enum {string} */
+            status: "Active" | "Released";
+            /** Format: date-time */
+            releasedAt?: string | null;
+            /** Format: uuid */
+            releasedByUserId?: string | null;
+        };
+        /** @description Colocación de bloqueo legal (solo Privacy Admin, Doc 13 §4.2). */
+        PlaceLegalHoldRequest: {
+            /** Format: uuid */
+            userId: string;
+            /** Format: uuid */
+            companyId?: string | null;
+            /** @enum {string} */
+            holdType: "SoleRepresentative" | "SecurityIncidentEvidence" | "BillingRetention" | "LitigationAuthority";
+            /** @description Motivo SIN PII; el sanitizador rechaza datos personales (Doc 11 §3.1). */
+            reason: string;
+            /** Format: date-time */
+            expiresAt?: string | null;
+        };
+        /** @description Evidencia técnica append-only de Crypto-Shredding (Doc 13 §4.1 paso 5). Sin PII. */
+        ShreddingExecutionResponse: {
+            /** Format: uuid */
+            executionId: string;
+            /** Format: uuid */
+            userId: string;
+            /** Format: uuid */
+            requestId?: string | null;
+            /** Format: date-time */
+            executedAt: string;
+            /** Format: uuid */
+            executedByUserId: string;
+            /** @enum {string} */
+            verification: "Verified" | "Failed";
+            keysDestroyed: number;
+            evidenceNotes?: string | null;
         };
     };
     responses: {
@@ -5480,6 +5585,99 @@ export interface operations {
             };
             400: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
+        };
+    };
+    listLegalHolds: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Bloqueos legales registrados (vigentes y liberados). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LegalHoldResponse"][];
+                };
+            };
+            403: components["responses"]["Problem"];
+        };
+    };
+    placeLegalHold: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlaceLegalHoldRequest"];
+            };
+        };
+        responses: {
+            /** @description Bloqueo legal colocado y auditado. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LegalHoldResponse"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+        };
+    };
+    releaseLegalHold: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Bloqueo liberado; la fila se conserva. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LegalHoldResponse"];
+                };
+            };
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+        };
+    };
+    listShreddingExecutions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Ejecuciones recientes con verificación de irrecuperabilidad. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShreddingExecutionResponse"][];
+                };
+            };
+            403: components["responses"]["Problem"];
         };
     };
 }
