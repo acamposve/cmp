@@ -43,15 +43,31 @@ public sealed class PrivacyIntegrationTests : IAsyncLifetime
 
         await admin.ExecuteAsync($"CREATE ROLE {AppRole} LOGIN PASSWORD '{AppPassword}' NOSUPERUSER NOBYPASSRLS;");
 
-        // Migraciones: Identity (registro/login de titulares), auditoría
+        // Migraciones: Identity + Companies + Authorization + Subscriptions + Products
+        // (registro/login de titulares con membresía: sin ella el usuario sería
+        // platform admin y el login exigiría MFA fuerte, Doc 04 §6.4), auditoría
         // (puerto IAuditRecorder) y Privacy.
-        await admin.ExecuteAsync(await File.ReadAllTextAsync(FindMigration("Identity", "0001_create_identity.sql")));
-        await admin.ExecuteAsync(await File.ReadAllTextAsync(FindMigration("Audit", "0001_create_audit.sql")));
-        await admin.ExecuteAsync(await File.ReadAllTextAsync(FindMigration("Privacy", "0001_create_privacy.sql")));
+        foreach (var (module, file) in new[]
+        {
+            ("Identity", "0001_create_identity.sql"),
+            ("Companies", "0001_create_companies.sql"),
+            ("Authorization", "0001_create_authorization.sql"),
+            ("Subscriptions", "0001_create_subscriptions.sql"),
+            ("Products", "0001_create_products.sql"),
+            ("Audit", "0001_create_audit.sql"),
+            ("Privacy", "0001_create_privacy.sql"),
+        })
+        {
+            await admin.ExecuteAsync(await File.ReadAllTextAsync(FindMigration(module, file)));
+        }
 
         await admin.ExecuteAsync($"""
-            GRANT USAGE ON SCHEMA cmp_identity, cmp_audit, cmp_privacy TO {AppRole};
+            GRANT USAGE ON SCHEMA cmp_identity, cmp_companies, cmp_authorization, cmp_subscriptions, cmp_products, cmp_audit, cmp_privacy TO {AppRole};
             GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA cmp_identity TO {AppRole};
+            GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA cmp_companies TO {AppRole};
+            GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA cmp_authorization TO {AppRole};
+            GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA cmp_subscriptions TO {AppRole};
+            GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA cmp_products TO {AppRole};
             GRANT SELECT, INSERT, UPDATE ON ALL TABLES IN SCHEMA cmp_privacy TO {AppRole};
             GRANT INSERT, SELECT ON cmp_audit.audit_entries TO {AppRole};
             GRANT SELECT, UPDATE ON cmp_audit.audit_chain_heads TO {AppRole};
@@ -195,14 +211,38 @@ public sealed class PrivacyIntegrationTests : IAsyncLifetime
     }
 
     /// <summary>
-    /// Registra usuario global + login + select-context (sin empresa: contexto de
-    /// plataforma personal) y devuelve el access token emitido por el login.
+    /// Registra empresa + usuario + invitación + login + select-context (mismo
+    /// flujo que Wave1CoreIntegrationTests): sin membresía el usuario sería
+    /// platform admin y el login exigiría MFA fuerte (Doc 04 §6.4).
     /// </summary>
     private async Task<string> RegisterLoginAndSelectContextAsync()
     {
         var email = $"privacy-{Guid.CreateVersion7():N}@example.com";
         var password = "Password123!";
+        var companyName = "Empresa Privacy " + Guid.CreateVersion7().ToString("N")[..6];
 
+        // 1. Registro de empresa (AllowAnonymous en Testing, Doc 03 §5.1).
+        var companyResponse = await _client.PostAsJsonAsync("/api/v1/companies", new
+        {
+            taxIdentification = $"21{Guid.CreateVersion7().ToString("N")[..11]}",
+            legalName = companyName,
+            tradeName = companyName,
+            country = "UY",
+            street = "Av. Principal 123",
+            postalCode = "11000",
+            city = "Montevideo",
+            addressCountry = "UY",
+            phone = "+598 2 000 0000",
+            contactEmail = email
+        });
+        companyResponse.StatusCode.ShouldBe(HttpStatusCode.Created,
+            await companyResponse.Content.ReadAsStringAsync());
+        var companyBody = await companyResponse.Content.ReadFromJsonAsync<JsonElement>();
+        var companyId = companyBody.GetProperty("id").GetGuid();
+
+        await SeedUnlimitedSubscriptionAsync(companyId);
+
+        // 2. Registro de usuario global.
         var register = await _client.PostAsJsonAsync("/api/v1/users", new
         {
             email,
@@ -212,14 +252,75 @@ public sealed class PrivacyIntegrationTests : IAsyncLifetime
         register.StatusCode.ShouldBe(HttpStatusCode.Created,
             await register.Content.ReadAsStringAsync());
 
-        // Sin MFA enrolado, el login emite el access token directamente (Doc 04 §6.1);
-        // sin membresías el token es de contexto personal (sin company_id).
+        // 3. Invitación + aceptación (crea la membresía Active).
+        var invitation = await _client.PostAsJsonAsync("/api/v1/invitations", new
+        {
+            companyId,
+            email,
+            role = "Company Administrator"
+        });
+        invitation.StatusCode.ShouldBe(HttpStatusCode.Created,
+            await invitation.Content.ReadAsStringAsync());
+        var invitationBody = await invitation.Content.ReadFromJsonAsync<JsonElement>();
+        var invitationToken = invitationBody.GetProperty("invitationToken").GetString()!;
+
+        var accepted = await _client.PostAsJsonAsync("/api/v1/invitations/accept", new
+        {
+            token = invitationToken,
+            password,
+            displayName = "Titular de Prueba"
+        });
+        accepted.StatusCode.ShouldBe(HttpStatusCode.Created,
+            await accepted.Content.ReadAsStringAsync());
+
+        // 4. Login + selección de contexto → access token contextual ES256.
         var login = await _client.PostAsJsonAsync("/api/v1/auth/login", new { email, password });
         login.StatusCode.ShouldBe(HttpStatusCode.OK,
             await login.Content.ReadAsStringAsync());
         var loginBody = await login.Content.ReadFromJsonAsync<JsonElement>();
         loginBody.GetProperty("mfaRequired").GetBoolean().ShouldBeFalse();
-        return loginBody.GetProperty("accessToken").GetString()!;
+        var sessionId = loginBody.GetProperty("sessionId").GetGuid();
+
+        var select = await _client.PostAsJsonAsync("/api/v1/auth/select-context",
+            new { sessionId, companyId });
+        select.StatusCode.ShouldBe(HttpStatusCode.OK,
+            await select.Content.ReadAsStringAsync());
+        var selectBody = await select.Content.ReadFromJsonAsync<JsonElement>();
+        return selectBody.GetProperty("accessToken").GetString()!;
+    }
+
+    /// <summary>Suscripción con cupo amplio (Doc 07 §6.1), igual que Wave1.</summary>
+    private async Task SeedUnlimitedSubscriptionAsync(Guid companyId)
+    {
+        await using var admin = new NpgsqlConnection(_adminConnectionString);
+        await admin.OpenAsync();
+
+        await admin.ExecuteAsync("""
+            INSERT INTO cmp_products.product_capabilities
+                (id, product_id, capability_key, name, approval_status)
+            VALUES
+                (@id, @platformProductId, 'licenses.core.activate', 'Activación de licencias', 'Approved')
+            ON CONFLICT (capability_key) DO NOTHING
+            """, new
+        {
+            id = Guid.CreateVersion7(),
+            platformProductId = Guid.Empty
+        });
+
+        await admin.ExecuteAsync("""
+            INSERT INTO cmp_subscriptions.subscriptions
+                (id, company_id, product_id, billing_cycle, start_date, current_period_end,
+                 user_quota_limit, contracted_module_ids, contracted_capability_keys, status)
+            VALUES
+                (@id, @companyId, @productId, 'Monthly', now(), now() + interval '1 year',
+                 100, '[]'::jsonb, @capabilities::jsonb, 'Active')
+            """, new
+        {
+            id = Guid.CreateVersion7(),
+            companyId,
+            productId = Guid.CreateVersion7(),
+            capabilities = """["licenses.core.activate", "companies.core.read", "authorization.roles.manage"]"""
+        });
     }
 
     private static string FindMigration(string module, string fileName)
