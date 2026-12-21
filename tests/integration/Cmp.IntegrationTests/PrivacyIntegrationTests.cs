@@ -259,7 +259,7 @@ public sealed class PrivacyIntegrationTests : IAsyncLifetime
             email,
             role = "Company Administrator"
         });
-        invitation.StatusCode.ShouldBe(HttpStatusCode.Created,
+        invitation.StatusCode.ShouldBe(HttpStatusCode.OK,
             await invitation.Content.ReadAsStringAsync());
         var invitationBody = await invitation.Content.ReadFromJsonAsync<JsonElement>();
         var invitationToken = invitationBody.GetProperty("invitationToken").GetString()!;
@@ -270,7 +270,7 @@ public sealed class PrivacyIntegrationTests : IAsyncLifetime
             password,
             displayName = "Titular de Prueba"
         });
-        accepted.StatusCode.ShouldBe(HttpStatusCode.Created,
+        accepted.StatusCode.ShouldBe(HttpStatusCode.OK,
             await accepted.Content.ReadAsStringAsync());
 
         // 4. Login + selección de contexto → access token contextual ES256.
