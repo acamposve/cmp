@@ -63,12 +63,14 @@ public sealed class DataSubjectRequestServiceTests
     private readonly IDataSubjectRequestRepository _requests = Substitute.For<IDataSubjectRequestRepository>();
     private readonly ILegalHoldProvider _legalHolds = Substitute.For<ILegalHoldProvider>();
     private readonly ICryptoShreddingOrchestrator _shredding = Substitute.For<ICryptoShreddingOrchestrator>();
+    private readonly IShreddingExecutionRepository _executions = Substitute.For<IShreddingExecutionRepository>();
     private readonly IAuditRecorder _audit = Substitute.For<IAuditRecorder>();
 
     private DataSubjectRequestService CreateService() => new(
         _requests,
         _legalHolds,
         _shredding,
+        _executions,
         _audit,
         new FixedClock(Now),
         NullLogger<DataSubjectRequestService>.Instance);
@@ -103,7 +105,26 @@ public sealed class DataSubjectRequestServiceTests
         await _shredding.DidNotReceive().ShredAsync(Arg.Any<Guid>(), Arg.Any<CancellationToken>());
     }
 
-    // Flujo completo de Erasure sin bloqueos: shredding + Completed.
+    // W4-T2: bloqueo repetido sobre una solicitud ya PendingApproval no duplica transiciones.
+    [Fact]
+    public async Task ApproveErasureWithHoldOnPendingRequestIsIdempotent()
+    {
+        var request = NewErasureRequest();
+        request.MarkPendingApproval("Bloqueo fiscal vigente.", ActorId, Now);
+        _requests.GetByIdAsync(Arg.Any<DataSubjectRequestId>(), Arg.Any<CancellationToken>())
+            .Returns(request);
+        _legalHolds.GetActiveLegalHoldReasonAsync(UserId, Arg.Any<CancellationToken>())
+            .Returns("Bloqueo legal vigente.");
+
+        var service = CreateService();
+        var result = await service.ApproveErasureAsync(request.Id.Value, ActorId);
+
+        result.IsSuccess.ShouldBeTrue();
+        result.Value.Status.ShouldBe(DataSubjectRequestStatus.PendingApproval);
+        await _shredding.DidNotReceive().ShredAsync(Arg.Any<Guid>(), Arg.Any<CancellationToken>());
+    }
+
+    // Flujo completo de Erasure sin bloqueos: shredding + verificación + Completed.
     [Fact]
     public async Task ApproveErasureWithoutLegalHoldShredsAndCompletes()
     {
@@ -113,6 +134,8 @@ public sealed class DataSubjectRequestServiceTests
         _legalHolds.GetActiveLegalHoldReasonAsync(UserId, Arg.Any<CancellationToken>())
             .Returns((string?)null);
         _shredding.ShredAsync(UserId, Arg.Any<CancellationToken>()).Returns(Result.Success());
+        _shredding.IsShreddedAsync(UserId, Arg.Any<CancellationToken>())
+            .Returns(false, true); // 1ª llamada: aún no shredded; 2ª: verificación OK
 
         var service = CreateService();
         var result = await service.ApproveErasureAsync(request.Id.Value, ActorId);
@@ -120,6 +143,73 @@ public sealed class DataSubjectRequestServiceTests
         result.IsSuccess.ShouldBeTrue();
         result.Value.Status.ShouldBe(DataSubjectRequestStatus.Completed);
         await _shredding.Received(1).ShredAsync(UserId, Arg.Any<CancellationToken>());
+        await _executions.Received(1).AddAsync(
+            Arg.Is<ShreddingExecution>(e => e.Verification == ShreddingVerification.Verified),
+            Arg.Any<CancellationToken>());
+    }
+
+    // W4-T2 (Doc 13 §4.1 paso 5, §4.3): verificación fallida → fail-closed, no se completa.
+    [Fact]
+    public async Task ApproveErasureWithFailedVerificationDoesNotComplete()
+    {
+        var request = NewErasureRequest();
+        _requests.GetByIdAsync(Arg.Any<DataSubjectRequestId>(), Arg.Any<CancellationToken>())
+            .Returns(request);
+        _legalHolds.GetActiveLegalHoldReasonAsync(UserId, Arg.Any<CancellationToken>())
+            .Returns((string?)null);
+        _shredding.ShredAsync(UserId, Arg.Any<CancellationToken>()).Returns(Result.Success());
+        _shredding.IsShreddedAsync(UserId, Arg.Any<CancellationToken>()).Returns(false);
+
+        var service = CreateService();
+        var result = await service.ApproveErasureAsync(request.Id.Value, ActorId);
+
+        result.IsFailure.ShouldBeTrue();
+        result.Error.Code.ShouldBe("Privacy.Shredding.VerificationFailed");
+        request.Status.ShouldBe(DataSubjectRequestStatus.Submitted);
+        await _executions.Received(1).AddAsync(
+            Arg.Is<ShreddingExecution>(e => e.Verification == ShreddingVerification.Failed),
+            Arg.Any<CancellationToken>());
+    }
+
+    // U10/I20: re-ejecución idempotente — usuario ya shredded → no-operación verificable.
+    [Fact]
+    public async Task ApproveErasureOnAlreadyShreddedUserIsIdempotent()
+    {
+        var request = NewErasureRequest();
+        _requests.GetByIdAsync(Arg.Any<DataSubjectRequestId>(), Arg.Any<CancellationToken>())
+            .Returns(request);
+        _legalHolds.GetActiveLegalHoldReasonAsync(UserId, Arg.Any<CancellationToken>())
+            .Returns((string?)null);
+        _shredding.IsShreddedAsync(UserId, Arg.Any<CancellationToken>()).Returns(true);
+
+        var service = CreateService();
+        var result = await service.ApproveErasureAsync(request.Id.Value, ActorId);
+
+        result.IsSuccess.ShouldBeTrue();
+        result.Value.Status.ShouldBe(DataSubjectRequestStatus.Completed);
+        await _shredding.DidNotReceive().ShredAsync(Arg.Any<Guid>(), Arg.Any<CancellationToken>());
+        await _executions.Received(1).AddAsync(
+            Arg.Is<ShreddingExecution>(e => e.Verification == ShreddingVerification.Verified),
+            Arg.Any<CancellationToken>());
+    }
+
+    // W4-T2: bloqueo vencido → la solicitud PendingApproval puede ejecutarse.
+    [Fact]
+    public async Task PendingApprovalRequestCanBeCompletedWhenHoldExpires()
+    {
+        var request = NewErasureRequest();
+        request.MarkPendingApproval("Obligación fiscal vigente.", ActorId, Now);
+        _requests.GetByIdAsync(Arg.Any<DataSubjectRequestId>(), Arg.Any<CancellationToken>())
+            .Returns(request);
+        _legalHolds.GetActiveLegalHoldReasonAsync(UserId, Arg.Any<CancellationToken>())
+            .Returns((string?)null);
+        _shredding.IsShreddedAsync(UserId, Arg.Any<CancellationToken>()).Returns(true);
+
+        var service = CreateService();
+        var result = await service.ApproveErasureAsync(request.Id.Value, ActorId);
+
+        result.IsSuccess.ShouldBeTrue();
+        result.Value.Status.ShouldBe(DataSubjectRequestStatus.Completed);
     }
 
     // U10: idempotencia — la verificación de shredding consulta a Identity.

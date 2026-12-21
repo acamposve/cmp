@@ -39,12 +39,14 @@ public sealed record RequestTransitionCommand(
 /// <summary>
 /// Servicio de aplicación de solicitudes de titulares (Doc 13 §2.3, §3 y §4): ciclo de
 /// vida Submitted → InReview → (PendingApproval) → Completed/Rejected, validación de
-/// bloqueos legales previa al Crypto-Shredding y auditoría de cada operación.
+/// bloqueos legales previa al Crypto-Shredding, verificación de irrecuperabilidad
+/// posterior y auditoría de cada operación.
 /// </summary>
 public sealed partial class DataSubjectRequestService(
     IDataSubjectRequestRepository requests,
     ILegalHoldProvider legalHolds,
     ICryptoShreddingOrchestrator shredding,
+    IShreddingExecutionRepository shreddingExecutions,
     IAuditRecorder audit,
     TimeProvider clock,
     ILogger<DataSubjectRequestService> logger)
@@ -139,28 +141,75 @@ public sealed partial class DataSubjectRequestService(
         var now = clock.GetUtcNowMicros();
 
         // 1. Validación previa obligatoria de bloqueos legales (Doc 13 §4.2 regla 1).
+        //    Una solicitud PendingApproval puede re-presentarse a ejecución cuando el
+        //    bloqueo venció o fue liberado (Doc 13 §4.2: "se ejecuta al vencer la obligación").
         var holdReason = await legalHolds.GetActiveLegalHoldReasonAsync(request.UserId, ct);
         if (holdReason is not null)
         {
-            request.MarkPendingApproval(holdReason, actorId, now);
-            await AuditRequestAsync(request, "Privacy.Request.LegalHold", now, ct);
+            if (request.Status != DataSubjectRequestStatus.PendingApproval)
+            {
+                request.MarkPendingApproval(holdReason, actorId, now);
+                await AuditRequestAsync(request, "Privacy.Request.LegalHold", now, ct);
+            }
+
             return Result<DataSubjectRequest>.Success(request);
         }
 
         // 2. Ejecución del Crypto-Shredding orquestado con Identity (Doc 13 §4.1 paso 2).
-        var shred = await shredding.ShredAsync(request.UserId, ct);
-        if (shred.IsFailure)
+        //    Idempotente (U10/I20): si el titular ya fue sometido a shredding, la
+        //    re-ejecución es una no-operación verificable contra Identity.
+        var alreadyShredded = await shredding.IsShreddedAsync(request.UserId, ct);
+        if (!alreadyShredded)
         {
-            return Result.Failure<DataSubjectRequest>(shred.Error);
+            var shred = await shredding.ShredAsync(request.UserId, ct);
+            if (shred.IsFailure)
+            {
+                return Result.Failure<DataSubjectRequest>(shred.Error);
+            }
         }
 
-        // 3. Anonimización por referencia: los registros de privacidad conservan el
+        // 3. Verificación de irrecuperabilidad (Doc 13 §4.1 paso 5, §4.3): fail-closed.
+        //    Solo se completa la solicitud si Identity confirma claves inexistentes.
+        var verified = await shredding.IsShreddedAsync(request.UserId, ct);
+        if (!verified)
+        {
+            await RecordExecutionAsync(request, ShreddingVerification.Failed, keysDestroyed: 0, ct);
+            return Result.Failure<DataSubjectRequest>(Error.Conflict(
+                "Privacy.Shredding.VerificationFailed",
+                "La verificación de irrecuperabilidad no confirmó el shredding; la solicitud no se completa (fail-closed)."));
+        }
+
+        // 4. Evidencia técnica append-only de la ejecución (Doc 13 §4.1 paso 5).
+        await RecordExecutionAsync(request, ShreddingVerification.Verified, keysDestroyed: alreadyShredded ? 0 : 2, ct);
+
+        // 5. Anonimización por referencia: los registros de privacidad conservan el
         //    UserId UUID v7 (ya no resoluble); la evidencia histórica sobrevive (§4.2 regla 3).
         request.Complete(
-            "Crypto-Shredding ejecutado; datos anonimizados por referencia al identificador del titular.",
+            "Crypto-Shredding ejecutado y verificado; datos anonimizados por referencia al identificador del titular.",
             actorId, now);
         await AuditRequestAsync(request, "Privacy.Request.ErasureCompleted", now, ct);
         return Result<DataSubjectRequest>.Success(request);
+    }
+
+    /// <summary>Registra la evidencia append-only de la ejecución (Doc 13 §4.1 paso 5).</summary>
+    private async Task RecordExecutionAsync(
+        DataSubjectRequest request,
+        ShreddingVerification verification,
+        int keysDestroyed,
+        CancellationToken ct)
+    {
+        var execution = ShreddingExecution.Record(
+            request.UserId,
+            request.Id.Value,
+            request.AssignedToUserId ?? request.UserId,
+            verification,
+            keysDestroyed,
+            clock.GetUtcNowMicros(),
+            evidenceNotes: verification == ShreddingVerification.Verified
+                ? "Claves individuales destruidas en Secret Manager; columnas cifradas purgadas (Doc 04 §2.2)."
+                : "La verificación posterior no confirmó el shredding; revisar Secret Manager.");
+
+        await shreddingExecutions.AddAsync(execution, ct);
     }
 
     /// <summary>Resolución positiva genérica (Access/Rectification/ConsentRevocation, Doc 13 §5.2).</summary>

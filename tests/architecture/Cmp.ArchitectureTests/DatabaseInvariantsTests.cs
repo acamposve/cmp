@@ -54,12 +54,12 @@ public class DatabaseInvariantsTests
                 // FOR UPDATE SKIP LOCKED y CompanyId (nullable) es solo contexto RLS
                 // de la unidad de trabajo, no discriminador de tenant EF.
                 .Where(t => t.Name is not ("OutboxMessage" or "WebhookDelivery"))
-                // ConsentRecord y DataSubjectRequest (Doc 13 §2.2) usan RLS DUAL:
-                // company_id es NULLABLE (consentimientos/solicitudes de plataforma)
-                // y el aislamiento es user_id = app.current_user_id O company_id =
+                // ConsentRecord, DataSubjectRequest y LegalHold (Doc 13 §2.2 y §4.2)
+                // usan RLS DUAL: company_id es NULLABLE (registros de plataforma) y el
+                // aislamiento es user_id = app.current_user_id O company_id =
                 // app.current_company_id O bypass auditado; no es un discriminador
                 // de tenant EF estricto.
-                .Where(t => t.Name is not ("ConsentRecord" or "DataSubjectRequest"))
+                .Where(t => t.Name is not ("ConsentRecord" or "DataSubjectRequest" or "LegalHold"))
                 .Where(t => t.GetProperty("CompanyId", BindingFlags.Public | BindingFlags.Instance) is not null)
                 .Where(t => !tenantEntityInterface.IsAssignableFrom(t))
                 .Select(t => t.Name)
