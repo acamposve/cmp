@@ -17,6 +17,11 @@ public sealed class MembershipProductRoleRepository(AuthorizationDbContext conte
             .Where(a => a.MembershipId == membershipId)
             .ToListAsync(ct);
 
+    public async Task<IReadOnlyList<MembershipProductRole>> ListByRoleAsync(RoleId roleId, CancellationToken ct = default)
+        => await context.MembershipProductRoles
+            .Where(a => a.RoleId == roleId)
+            .ToListAsync(ct);
+
     public async Task AddAsync(MembershipProductRole assignment, CancellationToken ct = default)
     {
         await context.MembershipProductRoles.AddAsync(assignment, ct);

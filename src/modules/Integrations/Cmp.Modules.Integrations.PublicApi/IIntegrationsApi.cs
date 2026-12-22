@@ -23,6 +23,10 @@ public interface IIntegrationsApi
 
     /// <summary>Claves de capacidades aprobadas del producto (Doc 09 §2.2).</summary>
     Task<IReadOnlyList<string>> GetApprovedCapabilitiesAsync(Guid productId, CancellationToken ct = default);
+
+    /// <summary>Contadores de integraciones para el dashboard (Doc 15 §5.2):
+    /// credenciales M2M activas y productos conectados. Solo lectura.</summary>
+    Task<(int ActiveCredentials, int ConnectedProducts)> CountIntegrationsAsync(CancellationToken ct = default);
 }
 
 /// <summary>Resumen de credencial M2M para otros módulos (inmutable, Doc 01 §4.5).</summary>

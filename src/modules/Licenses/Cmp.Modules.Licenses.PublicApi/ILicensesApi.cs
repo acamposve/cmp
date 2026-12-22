@@ -33,6 +33,10 @@ public interface ILicensesApi
     /// <summary>Indica si la empresa tiene al menos una licencia Active
     /// (actividad comercial vigente, Doc 08 §5.1). Solo lectura.</summary>
     Task<bool> HasActiveCommercialActivityAsync(Guid companyId, CancellationToken ct = default);
+
+    /// <summary>Contador global de licencias activas para el dashboard (Doc 15 §5.2).
+    /// Solo lectura, contadores enteros.</summary>
+    Task<int> CountActiveAsync(CancellationToken ct = default);
 }
 
 /// <summary>Resumen de licencia para otros módulos (inmutable, Doc 01 §4.5).</summary>

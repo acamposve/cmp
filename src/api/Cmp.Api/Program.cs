@@ -3,6 +3,8 @@ using Cmp.Api;
 using Cmp.BuildingBlocks.Application;
 using Cmp.BuildingBlocks.Domain;
 using Cmp.BuildingBlocks.Infrastructure;
+using Cmp.Modules.Administration.Application;
+using Cmp.Modules.Administration.Infrastructure;
 using Cmp.Modules.Audit.Application;
 using Cmp.Modules.Audit.Infrastructure;
 using Cmp.Modules.Authorization.Application;
@@ -21,6 +23,8 @@ using Cmp.Modules.Integrations.Infrastructure;
 using Cmp.Modules.Licenses.Application;
 using Cmp.Modules.Licenses.Infrastructure;
 using Cmp.Modules.Modules.Infrastructure;
+using Cmp.Modules.Notifications.Application;
+using Cmp.Modules.Notifications.Infrastructure;
 using Cmp.Modules.Privacy.Infrastructure;
 using Cmp.Modules.Products.Infrastructure;
 using Cmp.Modules.SecurityIncidents.Infrastructure;
@@ -78,6 +82,8 @@ builder.Services.AddDbContext<PrivacyDbContext>((sp, options) =>
     options.UseNpgsql(connectionString).AddInterceptors(sp.GetRequiredService<TenantSessionInterceptor>()));
 builder.Services.AddDbContext<SecurityIncidentsDbContext>((sp, options) =>
     options.UseNpgsql(connectionString).AddInterceptors(sp.GetRequiredService<TenantSessionInterceptor>()));
+builder.Services.AddDbContext<NotificationsDbContext>((sp, options) =>
+    options.UseNpgsql(connectionString).AddInterceptors(sp.GetRequiredService<TenantSessionInterceptor>()));
 
 // AddDbContext registra cada contexto con su tipo concreto: para que EfUnitOfWork
 // los reciba vía IEnumerable<DbContext> se exponen también como DbContext.
@@ -94,6 +100,7 @@ builder.Services.AddScoped<DbContext>(sp => sp.GetRequiredService<BillingDocumen
 builder.Services.AddScoped<DbContext>(sp => sp.GetRequiredService<LicensesDbContext>());
 builder.Services.AddScoped<DbContext>(sp => sp.GetRequiredService<IntegrationsDbContext>());
 builder.Services.AddScoped<DbContext>(sp => sp.GetRequiredService<PrivacyDbContext>());
+builder.Services.AddScoped<DbContext>(sp => sp.GetRequiredService<NotificationsDbContext>());
 
 builder.Services.AddCompaniesModule();
 builder.Services.AddIdentityModule();
@@ -109,6 +116,16 @@ builder.Services.AddLicensesModule();
 builder.Services.AddIntegrationsModule();
 builder.Services.AddPrivacyModule();
 builder.Services.AddSecurityIncidentsModule();
+builder.Services.AddNotificationsModule();
+builder.Services.AddAdministrationModule();
+
+// W4-T4: dashboard del CMP Admin (Doc 15 §5.2) — adaptador que agrega contadores
+// vía los contratos públicos de los demás módulos; jamás consulta tablas ajenas.
+builder.Services.AddScoped<IDashboardCounterSource, PublicApiDashboardCounterSource>();
+
+// W4-T4: resolución de destinatarios de notificaciones (Doc 15 §5.1) — usuarios con
+// membresía activa y rol estándar "Company Administrator" (Identity + Authorization).
+builder.Services.AddScoped<ICompanyAdministratorResolver, CompanyAdministratorResolver>();
 
 // W3-T6: pepper HMAC M2M sobre el Secret Manager de Identity (Doc 09 §3.2).
 builder.Services.AddSingleton<IM2mPepperProvider, SecretVaultM2mPepperProvider>();
@@ -342,6 +359,8 @@ app.MapLicensesEndpoints();
 app.MapIntegrationsEndpoints();
 app.MapPrivacyEndpoints();
 app.MapSecurityIncidentEndpoints();
+app.MapNotificationsEndpoints();
+app.MapAdministrationEndpoints();
 
 // Inicialización de claves de firma ES256 (Doc 04 §4.2): genera la clave activa
 // si no existe (rotación multi-kid con claves retiradas conservadas en el vault).

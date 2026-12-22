@@ -50,6 +50,15 @@ public sealed class IntegrationsApi(
             .Select(a => a.CapabilityKey)
             .ToList();
 
+    public async Task<(int ActiveCredentials, int ConnectedProducts)> CountIntegrationsAsync(
+        CancellationToken ct = default)
+    {
+        // Contadores para el dashboard (Doc 15 §5.2): solo lectura.
+        var all = await credentials.ListAsync(ct);
+        var active = all.Where(c => c.Status == M2mCredentialStatus.Active).ToList();
+        return (active.Count, active.Select(c => c.ProductId).Distinct().Count());
+    }
+
     private static M2mCredentialSummaryDto ToSummary(M2mCredential credential) =>
         new(
             credential.Id.Value,

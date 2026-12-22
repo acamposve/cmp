@@ -105,6 +105,17 @@ public sealed class OutboxMessageRepository(EventsDbContext dbContext) : IOutbox
             .ToListAsync(ct);
     }
 
+    public async Task<(int DeliveredLast24h, int Pending)> CountDistributionAsync(
+        DateTimeOffset nowUtc, CancellationToken ct = default)
+    {
+        // Contadores para el dashboard (Doc 15 §5.2): solo lectura, contadores enteros.
+        var deliveredLast24h = await dbContext.OutboxMessages
+            .CountAsync(m => m.Status == OutboxStatus.Dispatched && m.OccurredAt >= nowUtc.AddHours(-24), ct);
+        var pending = await dbContext.OutboxMessages
+            .CountAsync(m => m.Status == OutboxStatus.Pending, ct);
+        return (deliveredLast24h, pending);
+    }
+
     public async Task SaveChangesAsync(CancellationToken ct = default) =>
         await dbContext.SaveChangesAsync(ct);
 

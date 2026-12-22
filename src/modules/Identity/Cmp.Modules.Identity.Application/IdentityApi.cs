@@ -49,4 +49,10 @@ public sealed class IdentityApi(IGlobalUserRepository users) : IIdentityApi
 
     public Task<bool> EmailExistsAsync(byte[] emailHash, CancellationToken ct = default)
         => users.ExistsByEmailHashAsync(emailHash, ct);
+
+    public Task<(int Total, int Active)> CountUsersAsync(CancellationToken ct = default)
+        => users.CountUsersAsync(ct);
+
+    public Task<int> CountActiveMembersAsync(Guid companyId, CancellationToken ct = default)
+        => users.CountActiveMembersAsync(companyId, ct);
 }

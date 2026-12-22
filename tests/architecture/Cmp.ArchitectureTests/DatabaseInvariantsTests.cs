@@ -60,6 +60,10 @@ public class DatabaseInvariantsTests
                 // app.current_company_id O bypass auditado; no es un discriminador
                 // de tenant EF estricto.
                 .Where(t => t.Name is not ("ConsentRecord" or "DataSubjectRequest" or "LegalHold"))
+                // NotificationMessage (Doc 15 §5.1): las notificaciones operativas son
+                // de plataforma (company_id NULL); el aislamiento es por destinatario
+                // (recipient_user_id), igual que el outbox global.
+                .Where(t => t.Name is not "NotificationMessage")
                 .Where(t => t.GetProperty("CompanyId", BindingFlags.Public | BindingFlags.Instance) is not null)
                 .Where(t => !tenantEntityInterface.IsAssignableFrom(t))
                 .Select(t => t.Name)

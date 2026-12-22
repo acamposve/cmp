@@ -20,6 +20,11 @@ public interface IBillingDocumentsApi
 
     /// <summary>Factura con sus ítems de cobertura (consulta interna entre módulos).</summary>
     Task<InvoiceDetailsDto?> GetInvoiceAsync(Guid invoiceId, CancellationToken ct = default);
+
+    /// <summary>Contadores globales de facturas para el dashboard (Doc 15 §5.2):
+    /// registradas (no anuladas), pendientes y vencidas. SOLO contadores enteros:
+    /// jamás importes (constitution §2.2, Doc 15 §5.2 regla 1).</summary>
+    Task<(int Registered, int Pending, int Overdue)> GetGlobalInvoiceCountersAsync(CancellationToken ct = default);
 }
 
 /// <summary>Estado comercial calculado de una empresa (inmutable, Doc 08 §7.1).</summary>

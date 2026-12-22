@@ -54,7 +54,15 @@ public interface IEventsApi
     /// </summary>
     Task<SyncDigestDto> GetSyncDigestAsync(
         Guid? companyId, DateTimeOffset fromUtc, DateTimeOffset toUtc, CancellationToken ct = default);
+
+    /// <summary>Distribución de eventos para el dashboard (Doc 15 §5.2): entregados
+    /// en 24 h, pendientes y Dead Letter. Solo lectura, contadores enteros.</summary>
+    Task<EventDistributionSummaryDto> GetEventDistributionAsync(CancellationToken ct = default);
 }
+
+/// <summary>Distribución de eventos para el dashboard (Doc 15 §6.1, Doc 10).</summary>
+public sealed record EventDistributionSummaryDto(
+    int DeliveredLast24h, int Pending, int DeadLetter, double AverageDeliverySeconds);
 
 /// <summary>Suscripción webhook (sin secretos, Doc 10 §7.2).</summary>
 public sealed record WebhookSubscriptionDto(

@@ -70,6 +70,12 @@ public sealed class WebhookDeliveryRepository(EventsDbContext dbContext) : IWebh
             .ToListAsync(ct);
     }
 
+    public async Task<int> CountDeadLetteredAsync(CancellationToken ct = default)
+    {
+        // Contador para el dashboard (Doc 15 §5.2): solo lectura.
+        return await dbContext.Deliveries.CountAsync(d => d.Status == DeliveryStatus.DeadLettered, ct);
+    }
+
     public async Task SaveChangesAsync(CancellationToken ct = default) =>
         await dbContext.SaveChangesAsync(ct);
 }

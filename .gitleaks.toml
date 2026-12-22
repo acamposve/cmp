@@ -15,7 +15,9 @@ useDefault = true
 # 3) Fixture del IncidentTextSanitizer (Doc 14 §4.1, U5): cadenas ficticias con
 #    forma de secreto ("token=…", "Bearer …", "-----BEGIN PRIVATE KEY-----") que
 #    el sanitizador debe RECHAZAR; jamás son secretos reales.
+# 4) Fixture del NotificationPayloadSanitizer (W4-T4): cadenas ficticias con forma
+#    de secreto ("api_key = …", "TOKEN=…") que el sanitizador debe RECHAZAR.
 [allowlist]
-description = "Excepciones justificadas: fixture de auditoría, clave técnica M2M y fixture del sanitizador de incidentes"
-paths = ['''(?i)auditdomaintests''', '''(?i)securityincidentapplicationtests''']
+description = "Excepciones justificadas: fixtures de auditoría, incidentes y notificaciones, y clave técnica M2M"
+paths = ['''(?i)auditdomaintests''', '''(?i)securityincidentapplicationtests''', '''(?i)notificationscoveragecompletiontests''']
 regexes = ['''Cmp\.M2m\.Principal''']

@@ -2,6 +2,7 @@ using Cmp.BuildingBlocks.Application;
 using Cmp.BuildingBlocks.Domain;
 using Cmp.BuildingBlocks.EventContracts;
 using Cmp.BuildingBlocks.Infrastructure;
+using Cmp.Modules.Administration.Infrastructure;
 using Cmp.Modules.Audit.Application;
 using Cmp.Modules.Audit.Infrastructure;
 using Cmp.Modules.BillingDocuments.Infrastructure;
@@ -12,6 +13,7 @@ using Cmp.Modules.Identity.Infrastructure;
 using Cmp.Modules.Integrations.Infrastructure;
 using Cmp.Modules.Licenses.Application;
 using Cmp.Modules.Licenses.Infrastructure;
+using Cmp.Modules.Notifications.Infrastructure;
 using Cmp.Modules.Privacy.Infrastructure;
 using Cmp.Modules.Products.Infrastructure;
 using Cmp.Modules.SecurityIncidents.Infrastructure;
@@ -54,6 +56,10 @@ builder.Services.AddDbContext<IntegrationsDbContext>((sp, options) =>
 builder.Services.AddDbContext<PrivacyDbContext>((sp, options) =>
     options.UseNpgsql(connectionString).AddInterceptors(sp.GetRequiredService<TenantSessionInterceptor>()));
 
+// W4-T4 (Doc 15 §5.1): entrega de notificaciones transaccionales y operativas.
+builder.Services.AddDbContext<NotificationsDbContext>((sp, options) =>
+    options.UseNpgsql(connectionString).AddInterceptors(sp.GetRequiredService<TenantSessionInterceptor>()));
+
 builder.Services.AddScoped<DbContext>(sp => sp.GetRequiredService<AuditDbContext>());
 builder.Services.AddScoped<DbContext>(sp => sp.GetRequiredService<EventsDbContext>());
 builder.Services.AddScoped<DbContext>(sp => sp.GetRequiredService<SubscriptionsDbContext>());
@@ -63,6 +69,7 @@ builder.Services.AddScoped<DbContext>(sp => sp.GetRequiredService<BillingDocumen
 builder.Services.AddScoped<DbContext>(sp => sp.GetRequiredService<ProductsDbContext>());
 builder.Services.AddScoped<DbContext>(sp => sp.GetRequiredService<IntegrationsDbContext>());
 builder.Services.AddScoped<DbContext>(sp => sp.GetRequiredService<PrivacyDbContext>());
+builder.Services.AddScoped<DbContext>(sp => sp.GetRequiredService<NotificationsDbContext>());
 
 builder.Services.AddAuditModule();
 // AuditApi (consumido por el puerto IAuditRecorder) resuelve IMediator para
@@ -81,6 +88,11 @@ builder.Services.AddBillingDocumentsModule();
 builder.Services.AddIntegrationsModule();
 builder.Services.AddPrivacyModule();
 builder.Services.AddSecurityIncidentsModule();
+
+// W4-T4 (Doc 15 §5.1): módulo Notifications — entrega de notificaciones vía
+// IEmailDeliveryPort (log estructurado por defecto) y latido al dashboard.
+builder.Services.AddNotificationsModule();
+builder.Services.AddAdministrationModule();
 
 // W3-T6: pepper HMAC M2M sobre el Secret Manager de Identity (Doc 09 §3.2).
 builder.Services.AddSingleton<Cmp.Modules.Integrations.Infrastructure.IM2mPepperProvider,
@@ -143,6 +155,10 @@ builder.Services.AddHostedService<Cmp.Worker.CryptoShreddingVerificationMaintena
 // W4-T3 (Doc 14 §3.3-3.4): pipeline de detección de anomalías — evalúa umbrales
 // por señal y aplica contención acotada (jamás suspende empresas, constitution §18.4).
 builder.Services.AddHostedService<Cmp.Worker.AnomalyDetectionMaintenanceService>();
+
+// W4-T4 (Doc 15 §5.1 regla 5): entrega de notificaciones pendientes (máx. 5
+// intentos → Dead Letter) y latido del Worker para el dashboard (Doc 15 §2.3).
+builder.Services.AddHostedService<Cmp.Worker.NotificationDeliveryMaintenanceService>();
 
 // W4-T3 (Doc 14 §4.4, constitution §18.1): purga 90d de señales de detección;
 // los incidentes son permanentes.

@@ -5,6 +5,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Cmp.Modules.Administration.Domain\Cmp.Modules.Administration.Domain.csproj" />
+    <ProjectReference Include="..\Cmp.Modules.Administration.PublicApi\Cmp.Modules.Administration.PublicApi.csproj" />
     <ProjectReference Include="..\..\..\buildingblocks\Cmp.BuildingBlocks.Application\Cmp.BuildingBlocks.Application.csproj" />
     <ProjectReference Include="..\..\..\buildingblocks\Cmp.BuildingBlocks.Contracts\Cmp.BuildingBlocks.Contracts.csproj" />
   </ItemGroup>

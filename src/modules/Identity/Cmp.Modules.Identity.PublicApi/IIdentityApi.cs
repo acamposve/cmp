@@ -15,6 +15,14 @@ public interface IIdentityApi
 
     /// <summary>Búsqueda por email_hash (HMAC-SHA256 con pepper); nunca por email en claro.</summary>
     Task<bool> EmailExistsAsync(byte[] emailHash, CancellationToken ct = default);
+
+    /// <summary>Contadores globales de usuarios para el dashboard (Doc 15 §5.2):
+    /// totales y activos. Sin PII: solo contadores enteros (Doc 01 §4.5).</summary>
+    Task<(int Total, int Active)> CountUsersAsync(CancellationToken ct = default);
+
+    /// <summary>Miembros activos de la empresa (cupo de usuarios, Doc 04 §5.1).
+    /// Solo lectura, contador entero.</summary>
+    Task<int> CountActiveMembersAsync(Guid companyId, CancellationToken ct = default);
 }
 
 /// <summary>Resumen de identidad para otros módulos (sin PII, Doc 01 §4.5).</summary>

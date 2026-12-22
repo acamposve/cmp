@@ -4,6 +4,34 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 Cada PR que toca contratos actualiza este archivo (Doc 01 §6.1). Los cambios
 incompatibles exigen nueva versión (`/api/v2/`, Doc 09 §6.2).
 
+## [1.15.0] — 2026-12-22
+
+### Added (W4-T4 — Módulos Notifications y Administration/Dashboard)
+
+- Endpoints del módulo Notifications (Doc 15 §6.2), con BearerAuth y errores
+  RFC 9457:
+  - `GET /api/v1/notifications/preferences` — preferencias del CMP Admin
+    autenticado (solo tipos operativos); `403` si no es CMP Admin.
+  - `PUT /api/v1/notifications/preferences` — actualiza una preferencia
+    operativa; los tipos transaccionales son obligatorios y responden `400`
+    (Doc 15 §5.1 regla 2); `403` si no es CMP Admin.
+  - `GET /api/v1/notifications/history` — historial reciente de notificaciones
+    (sin PII en el payload, sanitizador fail-closed); `403`.
+- Endpoints del dashboard del módulo Administration (Doc 15 §5.2), todos con
+  BearerAuth, exclusivos del CMP Admin, SOLO LECTURA y con contadores enteros
+  (cero importes, constitution §2.2):
+  - `GET /api/v1/administration/dashboard` — resumen con 14 contadores enteros
+    (empresas, facturas, suscripciones, licencias, módulos, usuarios, cupos,
+    integraciones y eventos); `403` si no es CMP Admin.
+  - `GET /api/v1/administration/events-distribution` — entregados 24 h,
+    pendientes y Dead Letter (Doc 10).
+  - `GET /api/v1/administration/worker-health` — instancias del Worker activas
+    por latido (Doc 15 §2.3).
+- Esquemas: `NotificationPreferenceResponse`,
+  `UpdateNotificationPreferenceRequest`, `NotificationMessageResponse`,
+  `DashboardSummaryResponse` (invariante de contadores enteros),
+  `EventDistributionResponse` y `WorkerHealthResponse`.
+
 ## [1.14.0] — 2026-12-22
 
 ### Added (W4-T3 — Módulo SecurityIncidents y Detección de Anomalías)
