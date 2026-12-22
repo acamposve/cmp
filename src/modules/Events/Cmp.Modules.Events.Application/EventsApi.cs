@@ -117,6 +117,16 @@ public sealed class EventsApi(
                 m.SchemaVersion, m.Status.ToString())).ToList());
     }
 
+    public async Task<PublicApi.EventDistributionSummaryDto> GetEventDistributionAsync(
+        CancellationToken ct = default)
+    {
+        // Distribución para el dashboard (Doc 15 §5.2): contadores enteros, solo lectura.
+        var now = clock.GetUtcNow();
+        var (deliveredLast24h, pending) = await outboxMessages.CountDistributionAsync(now, ct);
+        var deadLetter = await deliveryRepository.CountDeadLetteredAsync(ct);
+        return new PublicApi.EventDistributionSummaryDto(deliveredLast24h, pending, deadLetter, 0);
+    }
+
     // ==== helpers ====
 
     private async Task<IReadOnlyDictionary<Guid, OutboxMessage>> LoadOutboxIndexAsync(

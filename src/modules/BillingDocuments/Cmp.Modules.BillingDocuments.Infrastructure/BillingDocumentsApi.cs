@@ -75,6 +75,19 @@ public sealed class BillingDocumentsApi(
                 item.CoverageEndAt)).ToList());
     }
 
+    public async Task<(int Registered, int Pending, int Overdue)> GetGlobalInvoiceCountersAsync(
+        CancellationToken ct = default)
+    {
+        // Contadores enteros, jamás importes (Doc 15 §5.2 regla 1, constitution §2.2).
+        var invoices = await repository.ListAllAsync(ct);
+        var now = clock.GetUtcNow();
+        var active = invoices.Where(i => i.Status != InvoiceStatus.Anulada).ToList();
+        var registered = active.Count;
+        var pending = active.Count(i => i.Status == InvoiceStatus.Pending && i.DueAt > now);
+        var overdue = active.Count(i => i.Status == InvoiceStatus.Pending && i.DueAt <= now);
+        return (registered, pending, overdue);
+    }
+
     private async Task<CommercialStatusResult> EvaluateAsync(
         Guid companyId, DateTimeOffset nowUtc, CancellationToken ct)
     {

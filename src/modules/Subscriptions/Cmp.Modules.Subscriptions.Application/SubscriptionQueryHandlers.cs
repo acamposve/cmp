@@ -129,4 +129,11 @@ public sealed class SubscriptionsApi(ISubscriptionRepository repository) : ISubs
 
     public async Task<bool> HasActiveCommercialActivityAsync(Guid companyId, CancellationToken ct = default)
         => await repository.HasActiveByCompanyAsync(companyId, ct);
+
+    public async Task<int> CountActiveAsync(CancellationToken ct = default)
+    {
+        // Contador global para el dashboard (Doc 15 §5.2): solo lectura.
+        var all = await repository.ListAllAsync(ct);
+        return all.Count(s => s.Status is SubscriptionStatus.Active or SubscriptionStatus.GracePeriod);
+    }
 }

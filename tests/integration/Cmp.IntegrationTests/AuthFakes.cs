@@ -22,6 +22,11 @@ public sealed class FakeGlobalUserRepository : IGlobalUserRepository
 
     public Task<int> CountActiveMembersAsync(Guid companyId, CancellationToken ct = default) => Task.FromResult(0);
 
+    public Task<IReadOnlyList<CompanyMembership>> ListActiveMembersAsync(Guid companyId, CancellationToken ct = default)
+        => Task.FromResult<IReadOnlyList<CompanyMembership>>([]);
+
+    public Task<(int Total, int Active)> CountUsersAsync(CancellationToken ct = default) => Task.FromResult((0, 0));
+
     public Task<bool> ExistsByEmailHashAsync(byte[] emailHash, CancellationToken ct = default)
         => Task.FromResult(_users.Values.Any(u => u.EmailHash.SequenceEqual(emailHash)));
 

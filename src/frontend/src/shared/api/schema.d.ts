@@ -1747,6 +1747,92 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/notifications/preferences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Preferencias de notificación del CMP Admin autenticado (Doc 15 §6.2). */
+        get: operations["listNotificationPreferences"];
+        /** Actualiza una preferencia operativa (Doc 15 §5.1 regla 2). Los tipos transaccionales son obligatorios y responden 400. */
+        put: operations["updateNotificationPreference"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/notifications/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Historial reciente de notificaciones del CMP Admin (Doc 15 §6.2). */
+        get: operations["listNotificationHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/administration/dashboard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Resumen del dashboard (Doc 15 §5.2): SOLO contadores enteros, cero importes. Exclusivo de CMP Admin. */
+        get: operations["getDashboardSummary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/administration/events-distribution": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Distribución de eventos: entregados 24h, pendientes y Dead Letter (Doc 10). Exclusivo de CMP Admin. */
+        get: operations["getEventDistribution"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/administration/worker-health": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Estado del Worker: instancias activas por latido (Doc 15 §2.3). */
+        get: operations["getWorkerHealth"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/security-incidents": {
         parameters: {
             query?: never;
@@ -2905,6 +2991,73 @@ export interface components {
             /** Format: uuid */
             actorId: string;
             entry: string;
+        };
+        /** @description Preferencia de notificación operativa (Doc 15 §5.1 regla 2). Los tipos transaccionales no son configurables. */
+        NotificationPreferenceResponse: {
+            /** Format: uuid */
+            adminUserId: string;
+            notificationType: string;
+            /** @enum {string} */
+            channel: "Email" | "Internal";
+            enabled: boolean;
+        };
+        /** @description Actualización de preferencia (solo tipos operativos; transaccionales → 400). */
+        UpdateNotificationPreferenceRequest: {
+            notificationType: string;
+            /** @enum {string} */
+            channel: "email" | "internal";
+            enabled: boolean;
+        };
+        /** @description Notificación del historial (Doc 15 §5.1). Sin PII ni secretos en el payload (sanitizador fail-closed). */
+        NotificationMessageResponse: {
+            /** Format: uuid */
+            id: string;
+            notificationType: string;
+            /** @enum {string} */
+            channel: "Email" | "Internal";
+            /** @enum {string} */
+            category: "Transactional" | "Operational";
+            /** @enum {string} */
+            status: "Pending" | "Sent" | "DeadLettered";
+            subject: string;
+            /** Format: uuid */
+            companyId?: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            deliveredAt?: string | null;
+        };
+        /** @description Resumen del dashboard (Doc 15 §5.2). INVARIANTE: solo contadores enteros — cero importes, saldos o métricas financieras (constitution §2.2). */
+        DashboardSummaryResponse: {
+            activeCompanies: number;
+            suspendedCompanies: number;
+            registeredInvoices: number;
+            pendingInvoices: number;
+            overdueInvoices: number;
+            activeSubscriptions: number;
+            activeLicenses: number;
+            activeModules: number;
+            totalUsers: number;
+            companiesOverUserQuota: number;
+            activeIntegrations: number;
+            eventsDelivered: number;
+            eventsPending: number;
+            deadLetterCount: number;
+        };
+        /** @description Distribución de eventos (Doc 10 §5.3-§5.5). Contadores enteros. */
+        EventDistributionResponse: {
+            deliveredLast24h: number;
+            pending: number;
+            deadLetter: number;
+            averageDeliverySeconds: number;
+        };
+        /** @description Estado del Worker (Doc 15 §2.3): instancias activas por latido ≤ 5 min. */
+        WorkerHealthResponse: {
+            activeInstances: number;
+            runningJobs: number;
+            isHealthy: boolean;
+            /** Format: date-time */
+            lastHeartbeatUtc?: string | null;
         };
         /** @description Apertura manual de incidente (solo CMP Admin, Doc 14 §5.2). */
         OpenIncidentRequest: {
@@ -5906,6 +6059,139 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ShreddingExecutionResponse"][];
+                };
+            };
+            403: components["responses"]["Problem"];
+        };
+    };
+    listNotificationPreferences: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Preferencias del administrador (solo tipos operativos). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationPreferenceResponse"][];
+                };
+            };
+            403: components["responses"]["Problem"];
+        };
+    };
+    updateNotificationPreference: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateNotificationPreferenceRequest"];
+            };
+        };
+        responses: {
+            /** @description Preferencia actualizada. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationPreferenceResponse"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+        };
+    };
+    listNotificationHistory: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Notificaciones recientes (sin PII en el payload). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationMessageResponse"][];
+                };
+            };
+            403: components["responses"]["Problem"];
+        };
+    };
+    getDashboardSummary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Contadores enteros del dashboard (constitution §2.2: jamás importes). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DashboardSummaryResponse"];
+                };
+            };
+            403: components["responses"]["Problem"];
+        };
+    };
+    getEventDistribution: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Contadores de distribución de eventos. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventDistributionResponse"];
+                };
+            };
+            403: components["responses"]["Problem"];
+        };
+    };
+    getWorkerHealth: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Estado del Worker (contadores enteros). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkerHealthResponse"];
                 };
             };
             403: components["responses"]["Problem"];

@@ -31,6 +31,10 @@ public interface ISubscriptionsApi
     /// <summary>Indica si la empresa tiene al menos una suscripción Active o en
     /// GracePeriod (actividad comercial vigente, Doc 08 §5.1). Solo lectura.</summary>
     Task<bool> HasActiveCommercialActivityAsync(Guid companyId, CancellationToken ct = default);
+
+    /// <summary>Contador global de suscripciones activas (Active o GracePeriod) para
+    /// el dashboard (Doc 15 §5.2). Solo lectura, contadores enteros.</summary>
+    Task<int> CountActiveAsync(CancellationToken ct = default);
 }
 
 /// <summary>Resumen de suscripción para otros módulos (inmutable, Doc 01 §4.5).</summary>

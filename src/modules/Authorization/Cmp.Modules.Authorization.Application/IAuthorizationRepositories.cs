@@ -30,6 +30,10 @@ public interface IMembershipProductRoleRepository
 
     Task<IReadOnlyList<MembershipProductRole>> ListByMembershipAsync(Guid membershipId, CancellationToken ct = default);
 
+    /// <summary>Asignaciones vigentes de un rol (para resolver destinatarios de
+    /// notificaciones, Doc 15 §5.1). Solo lectura.</summary>
+    Task<IReadOnlyList<MembershipProductRole>> ListByRoleAsync(RoleId roleId, CancellationToken ct = default);
+
     Task AddAsync(MembershipProductRole assignment, CancellationToken ct = default);
 
     Task RemoveAsync(MembershipProductRole assignment, CancellationToken ct = default);

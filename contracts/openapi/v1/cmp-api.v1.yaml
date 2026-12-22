@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: CMP — Central Management Platform API
-  version: 1.14.0
+  version: 1.15.0
   description: |
     API raíz de CMP bajo /api/v1/ (constitution.md v0.2.1, Doc 09). Contrato escrito a mano:
     el código lo implementa y Cmp.ContractTests verifica la conformidad bidireccional
@@ -3106,6 +3106,109 @@ paths:
                 type: array
                 items: { $ref: '#/components/schemas/ShreddingExecutionResponse' }
         '403': { $ref: '#/components/responses/Problem' }
+  /api/v1/notifications/preferences:
+    get:
+      tags: [Notifications]
+      operationId: listNotificationPreferences
+      summary: "Preferencias de notificación del CMP Admin autenticado (Doc 15 §6.2)."
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Preferencias del administrador (solo tipos operativos).
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/NotificationPreferenceResponse' }
+        '403': { $ref: '#/components/responses/Problem' }
+    put:
+      tags: [Notifications]
+      operationId: updateNotificationPreference
+      summary: "Actualiza una preferencia operativa (Doc 15 §5.1 regla 2). Los tipos transaccionales son obligatorios y responden 400."
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateNotificationPreferenceRequest' }
+      responses:
+        '200':
+          description: Preferencia actualizada.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/NotificationPreferenceResponse' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+
+  /api/v1/notifications/history:
+    get:
+      tags: [Notifications]
+      operationId: listNotificationHistory
+      summary: "Historial reciente de notificaciones del CMP Admin (Doc 15 §6.2)."
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          schema: { type: integer, default: 50, minimum: 1, maximum: 200 }
+      responses:
+        '200':
+          description: Notificaciones recientes (sin PII en el payload).
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/NotificationMessageResponse' }
+        '403': { $ref: '#/components/responses/Problem' }
+
+  /api/v1/administration/dashboard:
+    get:
+      tags: [Administration]
+      operationId: getDashboardSummary
+      summary: "Resumen del dashboard (Doc 15 §5.2): SOLO contadores enteros, cero importes. Exclusivo de CMP Admin."
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: "Contadores enteros del dashboard (constitution §2.2: jamás importes)."
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DashboardSummaryResponse' }
+        '403': { $ref: '#/components/responses/Problem' }
+
+  /api/v1/administration/events-distribution:
+    get:
+      tags: [Administration]
+      operationId: getEventDistribution
+      summary: "Distribución de eventos: entregados 24h, pendientes y Dead Letter (Doc 10). Exclusivo de CMP Admin."
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Contadores de distribución de eventos.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EventDistributionResponse' }
+        '403': { $ref: '#/components/responses/Problem' }
+
+  /api/v1/administration/worker-health:
+    get:
+      tags: [Administration]
+      operationId: getWorkerHealth
+      summary: "Estado del Worker: instancias activas por latido (Doc 15 §2.3)."
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Estado del Worker (contadores enteros).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WorkerHealthResponse' }
+        '403': { $ref: '#/components/responses/Problem' }
+
   /api/v1/security-incidents:
     get:
       tags: [SecurityIncidents]
@@ -4979,6 +5082,93 @@ components:
         occurredAt: { type: string, format: date-time }
         actorId: { type: string, format: uuid }
         entry: { type: string }
+      additionalProperties: false
+
+    NotificationPreferenceResponse:
+      type: object
+      description: "Preferencia de notificación operativa (Doc 15 §5.1 regla 2). Los tipos transaccionales no son configurables."
+      required: [adminUserId, notificationType, channel, enabled]
+      properties:
+        adminUserId: { type: string, format: uuid }
+        notificationType: { type: string }
+        channel: { type: string, enum: [Email, Internal] }
+        enabled: { type: boolean }
+      additionalProperties: false
+    UpdateNotificationPreferenceRequest:
+      type: object
+      description: "Actualización de preferencia (solo tipos operativos; transaccionales → 400)."
+      required: [notificationType, channel, enabled]
+      properties:
+        notificationType: { type: string }
+        channel: { type: string, enum: [email, internal] }
+        enabled: { type: boolean }
+      additionalProperties: false
+    NotificationMessageResponse:
+      type: object
+      description: "Notificación del historial (Doc 15 §5.1). Sin PII ni secretos en el payload (sanitizador fail-closed)."
+      required: [id, notificationType, channel, category, status, subject, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        notificationType: { type: string }
+        channel:
+          type: string
+          enum: [Email, Internal]
+        category:
+          type: string
+          enum: [Transactional, Operational]
+        status:
+          type: string
+          enum: [Pending, Sent, DeadLettered]
+        subject: { type: string }
+        companyId:
+          type: [string, 'null']
+          format: uuid
+        createdAt: { type: string, format: date-time }
+        deliveredAt:
+          type: [string, 'null']
+          format: date-time
+      additionalProperties: false
+    DashboardSummaryResponse:
+      type: object
+      description: "Resumen del dashboard (Doc 15 §5.2). INVARIANTE: solo contadores enteros — cero importes, saldos o métricas financieras (constitution §2.2)."
+      required: [activeCompanies, suspendedCompanies, registeredInvoices, pendingInvoices, overdueInvoices, activeSubscriptions, activeLicenses, activeModules, totalUsers, companiesOverUserQuota, activeIntegrations, eventsDelivered, eventsPending, deadLetterCount]
+      properties:
+        activeCompanies: { type: integer }
+        suspendedCompanies: { type: integer }
+        registeredInvoices: { type: integer }
+        pendingInvoices: { type: integer }
+        overdueInvoices: { type: integer }
+        activeSubscriptions: { type: integer }
+        activeLicenses: { type: integer }
+        activeModules: { type: integer }
+        totalUsers: { type: integer }
+        companiesOverUserQuota: { type: integer }
+        activeIntegrations: { type: integer }
+        eventsDelivered: { type: integer }
+        eventsPending: { type: integer }
+        deadLetterCount: { type: integer }
+      additionalProperties: false
+    EventDistributionResponse:
+      type: object
+      description: Distribución de eventos (Doc 10 §5.3-§5.5). Contadores enteros.
+      required: [deliveredLast24h, pending, deadLetter, averageDeliverySeconds]
+      properties:
+        deliveredLast24h: { type: integer }
+        pending: { type: integer }
+        deadLetter: { type: integer }
+        averageDeliverySeconds: { type: number }
+      additionalProperties: false
+    WorkerHealthResponse:
+      type: object
+      description: "Estado del Worker (Doc 15 §2.3): instancias activas por latido ≤ 5 min."
+      required: [activeInstances, runningJobs, isHealthy]
+      properties:
+        activeInstances: { type: integer }
+        runningJobs: { type: integer }
+        isHealthy: { type: boolean }
+        lastHeartbeatUtc:
+          type: [string, 'null']
+          format: date-time
       additionalProperties: false
     OpenIncidentRequest:
       type: object

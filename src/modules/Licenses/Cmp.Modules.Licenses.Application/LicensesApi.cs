@@ -73,4 +73,11 @@ public sealed class LicensesApi(
 
     public async Task<bool> HasActiveCommercialActivityAsync(Guid companyId, CancellationToken ct = default)
         => await licenses.HasActiveByCompanyAsync(companyId, ct);
+
+    public async Task<int> CountActiveAsync(CancellationToken ct = default)
+    {
+        // Contador global para el dashboard (Doc 15 §5.2): solo lectura.
+        var all = await licenses.ListAllAsync(ct);
+        return all.Count(l => l.Status == LicenseStatus.Active);
+    }
 }

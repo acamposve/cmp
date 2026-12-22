@@ -13,6 +13,11 @@ public interface IOutboxMessageRepository
         Guid? companyId, DateTimeOffset fromUtc, DateTimeOffset toUtc, CancellationToken ct = default);
     Task<IReadOnlyList<OutboxMessage>> ListDueAsync(DateTimeOffset nowUtc, int limit, CancellationToken ct = default);
     Task<IReadOnlyList<OutboxMessage>> FindDispatchedCandidatesAsync(CancellationToken ct = default);
+
+    /// <summary>Contadores de distribución para el dashboard (Doc 15 §5.2): entregados
+    /// en 24 h y pendientes. Solo lectura, contadores enteros.</summary>
+    Task<(int DeliveredLast24h, int Pending)> CountDistributionAsync(DateTimeOffset nowUtc, CancellationToken ct = default);
+
     Task SaveChangesAsync(CancellationToken ct = default);
 }
 
@@ -34,6 +39,10 @@ public interface IWebhookDeliveryRepository
     Task<IReadOnlyList<WebhookDelivery>> ListDeadLetteredAsync(CancellationToken ct = default);
     Task<IReadOnlyList<WebhookDelivery>> ListDeadLetteredByEventTypeAsync(string eventType, CancellationToken ct = default);
     Task<IReadOnlyList<WebhookDelivery>> ListDueAsync(DateTimeOffset nowUtc, int limit, CancellationToken ct = default);
+
+    /// <summary>Contador de entregas en Dead Letter para el dashboard (Doc 15 §5.2).</summary>
+    Task<int> CountDeadLetteredAsync(CancellationToken ct = default);
+
     Task SaveChangesAsync(CancellationToken ct = default);
 }
 

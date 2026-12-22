@@ -82,6 +82,19 @@ public sealed class GlobalUserRepository(
     public Task<int> CountActiveMembersAsync(Guid companyId, CancellationToken ct = default)
         => dbContext.CompanyMemberships.CountAsync(m => m.CompanyId == companyId && m.Status == MembershipStatus.Active, ct);
 
+    public async Task<IReadOnlyList<CompanyMembership>> ListActiveMembersAsync(Guid companyId, CancellationToken ct = default)
+        => await dbContext.CompanyMemberships
+            .Where(m => m.CompanyId == companyId && m.Status == MembershipStatus.Active)
+            .ToListAsync(ct);
+
+    public async Task<(int Total, int Active)> CountUsersAsync(CancellationToken ct = default)
+    {
+        // Contadores globales para el dashboard (Doc 15 §5.2): solo lectura, sin PII.
+        var total = await dbContext.Users.CountAsync(ct);
+        var active = await dbContext.Users.CountAsync(u => u.Status == UserStatus.Active, ct);
+        return (total, active);
+    }
+
     public async Task AddAsync(GlobalUser user, CancellationToken ct = default)
         => await dbSet().AddAsync(user, ct);
 

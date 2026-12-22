@@ -13,6 +13,14 @@ public interface IGlobalUserRepository
     /// <summary>Miembros activos de la empresa (cupo de usuarios, Doc 04 §5.1).</summary>
     Task<int> CountActiveMembersAsync(Guid companyId, CancellationToken ct = default);
 
+    /// <summary>Miembros activos de la empresa con su usuario (para resolver
+    /// destinatarios de notificaciones, Doc 15 §5.1). Solo lectura.</summary>
+    Task<IReadOnlyList<CompanyMembership>> ListActiveMembersAsync(Guid companyId, CancellationToken ct = default);
+
+    /// <summary>Contadores globales de usuarios para el dashboard (Doc 15 §5.2):
+    /// totales y activos. Solo lectura, sin PII (contadores enteros).</summary>
+    Task<(int Total, int Active)> CountUsersAsync(CancellationToken ct = default);
+
     Task<bool> ExistsByEmailHashAsync(byte[] emailHash, CancellationToken ct = default);
 
     Task AddAsync(GlobalUser user, CancellationToken ct = default);

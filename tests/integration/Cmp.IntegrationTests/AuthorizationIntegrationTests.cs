@@ -490,5 +490,9 @@ public sealed class AuthorizationIntegrationTests : IAsyncLifetime
             => Task.FromResult<IReadOnlyList<MembershipDto>>([]);
 
         public Task<bool> EmailExistsAsync(byte[] emailHash, CancellationToken ct = default) => Task.FromResult(false);
+
+        public Task<(int Total, int Active)> CountUsersAsync(CancellationToken ct = default) => Task.FromResult((0, 0));
+
+        public Task<int> CountActiveMembersAsync(Guid companyId, CancellationToken ct = default) => Task.FromResult(0);
     }
 }
