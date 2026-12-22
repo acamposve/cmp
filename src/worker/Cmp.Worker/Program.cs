@@ -14,6 +14,7 @@ using Cmp.Modules.Licenses.Application;
 using Cmp.Modules.Licenses.Infrastructure;
 using Cmp.Modules.Privacy.Infrastructure;
 using Cmp.Modules.Products.Infrastructure;
+using Cmp.Modules.SecurityIncidents.Infrastructure;
 using Cmp.Modules.Subscriptions.Application;
 using Cmp.Modules.Subscriptions.Infrastructure;
 using Microsoft.EntityFrameworkCore;
@@ -79,6 +80,7 @@ builder.Services.AddCompaniesModule();
 builder.Services.AddBillingDocumentsModule();
 builder.Services.AddIntegrationsModule();
 builder.Services.AddPrivacyModule();
+builder.Services.AddSecurityIncidentsModule();
 
 // W3-T6: pepper HMAC M2M sobre el Secret Manager de Identity (Doc 09 §3.2).
 builder.Services.AddSingleton<Cmp.Modules.Integrations.Infrastructure.IM2mPepperProvider,
@@ -137,6 +139,14 @@ builder.Services.AddHostedService<Cmp.Worker.PrivacySlaMaintenanceService>();
 // W4-T2 (Doc 13 §4.3 regla 4): re-verificación diaria de irrecuperabilidad —
 // los titulares con shredding ejecutado siguen con claves inexistentes.
 builder.Services.AddHostedService<Cmp.Worker.CryptoShreddingVerificationMaintenanceService>();
+
+// W4-T3 (Doc 14 §3.3-3.4): pipeline de detección de anomalías — evalúa umbrales
+// por señal y aplica contención acotada (jamás suspende empresas, constitution §18.4).
+builder.Services.AddHostedService<Cmp.Worker.AnomalyDetectionMaintenanceService>();
+
+// W4-T3 (Doc 14 §4.4, constitution §18.1): purga 90d de señales de detección;
+// los incidentes son permanentes.
+builder.Services.AddHostedService<Cmp.Worker.SecurityLogRetentionMaintenanceService>();
 
 var app = builder.Build();
 app.Run();
@@ -424,6 +434,103 @@ namespace Cmp.Worker
                         using var scope = scopeFactory.CreateScope();
                         var job = scope.ServiceProvider.GetRequiredService<Cmp.Modules.Privacy.Application.CryptoShreddingVerificationJob>();
                         await job.VerifyRecentExecutionsAsync(ct: stoppingToken);
+                        lastRun = DateTimeOffset.UtcNow;
+                    }
+                    catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+                    {
+                        break;
+                    }
+                    catch (Exception ex)
+                    {
+                        LogCycleFailed(ex);
+                    }
+                }
+
+                await Task.Delay(TimeSpan.FromMinutes(1), stoppingToken);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Pipeline de detección de anomalías (W4-T3, Doc 14 §3.3-3.4): evalúa los
+    /// umbrales por señal cada minuto y abre incidentes con contención acotada.
+    /// </summary>
+    public sealed partial class AnomalyDetectionMaintenanceService(
+        IServiceScopeFactory scopeFactory,
+        ILogger<AnomalyDetectionMaintenanceService> logger) : BackgroundService
+    {
+        private static readonly TimeSpan Interval = TimeSpan.FromMinutes(1);
+
+        [LoggerMessage(Level = LogLevel.Error,
+            Message = "Anomaly detection cycle failed; retrying next interval.")]
+        private partial void LogCycleFailed(Exception exception);
+
+        protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+        {
+            var lastRun = DateTimeOffset.MinValue;
+
+            while (!stoppingToken.IsCancellationRequested)
+            {
+                if (DateTimeOffset.UtcNow - lastRun >= Interval)
+                {
+                    try
+                    {
+                        using var scope = scopeFactory.CreateScope();
+                        var detection = scope.ServiceProvider.GetRequiredService<Cmp.Modules.SecurityIncidents.Application.AnomalyDetectionService>();
+                        var opened = await detection.EvaluateAsync(stoppingToken);
+                        if (opened > 0)
+                        {
+                            LogIncidentsOpened(logger, opened);
+                        }
+
+                        lastRun = DateTimeOffset.UtcNow;
+                    }
+                    catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+                    {
+                        break;
+                    }
+                    catch (Exception ex)
+                    {
+                        LogCycleFailed(ex);
+                    }
+                }
+
+                await Task.Delay(TimeSpan.FromSeconds(15), stoppingToken);
+            }
+        }
+
+        [LoggerMessage(Level = LogLevel.Information,
+            Message = "Detección de anomalías: {Count} incidente(s) abierto(s).")]
+        private static partial void LogIncidentsOpened(ILogger logger, int count);
+    }
+
+    /// <summary>
+    /// Retención de seguridad (W4-T3, Doc 14 §4.4, constitution §18.1): purga las
+    /// señales de detección con más de 90 días; los incidentes son permanentes.
+    /// </summary>
+    public sealed partial class SecurityLogRetentionMaintenanceService(
+        IServiceScopeFactory scopeFactory,
+        ILogger<SecurityLogRetentionMaintenanceService> logger) : BackgroundService
+    {
+        private static readonly TimeSpan Interval = TimeSpan.FromDays(1);
+
+        [LoggerMessage(Level = LogLevel.Error,
+            Message = "Security log retention cycle failed; retrying next interval.")]
+        private partial void LogCycleFailed(Exception exception);
+
+        protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+        {
+            var lastRun = DateTimeOffset.MinValue;
+
+            while (!stoppingToken.IsCancellationRequested)
+            {
+                if (DateTimeOffset.UtcNow - lastRun >= Interval)
+                {
+                    try
+                    {
+                        using var scope = scopeFactory.CreateScope();
+                        var job = scope.ServiceProvider.GetRequiredService<Cmp.Modules.SecurityIncidents.Application.SecurityLogRetentionJob>();
+                        await job.PurgeExpiredSignalsAsync(stoppingToken);
                         lastRun = DateTimeOffset.UtcNow;
                     }
                     catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)

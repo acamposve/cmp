@@ -23,6 +23,7 @@ using Cmp.Modules.Licenses.Infrastructure;
 using Cmp.Modules.Modules.Infrastructure;
 using Cmp.Modules.Privacy.Infrastructure;
 using Cmp.Modules.Products.Infrastructure;
+using Cmp.Modules.SecurityIncidents.Infrastructure;
 using Cmp.Modules.Subscriptions.Infrastructure;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
@@ -75,6 +76,8 @@ builder.Services.AddDbContext<IntegrationsDbContext>((sp, options) =>
     options.UseNpgsql(connectionString).AddInterceptors(sp.GetRequiredService<TenantSessionInterceptor>()));
 builder.Services.AddDbContext<PrivacyDbContext>((sp, options) =>
     options.UseNpgsql(connectionString).AddInterceptors(sp.GetRequiredService<TenantSessionInterceptor>()));
+builder.Services.AddDbContext<SecurityIncidentsDbContext>((sp, options) =>
+    options.UseNpgsql(connectionString).AddInterceptors(sp.GetRequiredService<TenantSessionInterceptor>()));
 
 // AddDbContext registra cada contexto con su tipo concreto: para que EfUnitOfWork
 // los reciba vía IEnumerable<DbContext> se exponen también como DbContext.
@@ -105,6 +108,7 @@ builder.Services.AddBillingDocumentsModule();
 builder.Services.AddLicensesModule();
 builder.Services.AddIntegrationsModule();
 builder.Services.AddPrivacyModule();
+builder.Services.AddSecurityIncidentsModule();
 
 // W3-T6: pepper HMAC M2M sobre el Secret Manager de Identity (Doc 09 §3.2).
 builder.Services.AddSingleton<IM2mPepperProvider, SecretVaultM2mPepperProvider>();
@@ -337,6 +341,7 @@ app.MapSubscriptionLifecycleEndpoints();
 app.MapLicensesEndpoints();
 app.MapIntegrationsEndpoints();
 app.MapPrivacyEndpoints();
+app.MapSecurityIncidentEndpoints();
 
 // Inicialización de claves de firma ES256 (Doc 04 §4.2): genera la clave activa
 // si no existe (rotación multi-kid con claves retiradas conservadas en el vault).

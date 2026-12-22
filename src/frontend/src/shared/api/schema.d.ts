@@ -1747,6 +1747,160 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/security-incidents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Cola de incidentes de seguridad con filtros (Doc 14 §5.2). Exclusivo de CMP Admin. */
+        get: operations["listSecurityIncidents"];
+        put?: never;
+        /** Apertura manual de incidente (Doc 14 §5.2): título sin PII ni secretos (sanitizador fail-closed). */
+        post: operations["openSecurityIncident"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/security-incidents/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Incidente con cronología append-only, acciones y evidencias (Doc 14 §5.2). */
+        get: operations["getSecurityIncident"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/security-incidents/{id}/assign": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Asignación de responsable (Doc 14 §4.2 regla 3). */
+        post: operations["assignSecurityIncident"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/security-incidents/{id}/start-investigation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Detectado → EnInvestigacion; exige responsable asignado (Doc 14 §4.2 regla 3). */
+        post: operations["startIncidentInvestigation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/security-incidents/{id}/start-mitigation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Inicio de mitigación con acción de contención acotada registrada (Doc 14 §3.4). */
+        post: operations["startIncidentMitigation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/security-incidents/{id}/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** EnMitigacion/EnInvestigacion → Resuelto con acción verificada (Doc 14 §4.2). */
+        post: operations["resolveSecurityIncident"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/security-incidents/{id}/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Resuelto → Cerrado con post-mortem obligatorio (Doc 14 §5.2: 400 sin post-mortem). */
+        post: operations["closeSecurityIncident"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/security-incidents/{id}/timeline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Entrada de cronología append-only (Doc 14 §4.1 regla 2). */
+        post: operations["addIncidentTimelineEntry"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/security-incidents/{id}/evidence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Adjunta evidencia documental (IncidentEvidence, Doc 12 §4.3) referenciada por UUID v7. */
+        post: operations["attachIncidentEvidence"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2711,6 +2865,83 @@ export interface components {
             releasedAt?: string | null;
             /** Format: uuid */
             releasedByUserId?: string | null;
+        };
+        /** @description Incidente de seguridad (Doc 14 §4.1, constitution §18). Retención permanente; sin PII ni datos restringidos (constitution §14 y §17.1). */
+        SecurityIncidentResponse: {
+            /** Format: uuid */
+            id: string;
+            /** @description Título sin PII ni datos restringidos (sanitizador fail-closed, Doc 11 §3.1). */
+            title: string;
+            /** @enum {string} */
+            severity: "Low" | "Medium" | "High" | "Critical";
+            /** @enum {string} */
+            status: "Detectado" | "EnInvestigacion" | "EnMitigacion" | "Resuelto" | "Cerrado";
+            /** @enum {string} */
+            source: "AutomatedDetection" | "AuditChainVerification" | "DocumentIntegrityCheck" | "ManualReport";
+            /** Format: uuid */
+            affectedCompanyId?: string | null;
+            /** Format: uuid */
+            assignedToUserId?: string | null;
+            /** Format: date-time */
+            detectedAt: string;
+            /** Format: date-time */
+            resolvedAt?: string | null;
+            /** Format: date-time */
+            closedAt?: string | null;
+            /** @description Cronología append-only (constitution §18); jamás se modifica. */
+            timeline: components["schemas"]["IncidentTimelineEntryResponse"][];
+            actionsTaken: string[];
+            /** @description Referencias a IncidentEvidence en cmp_documents (Doc 12 §4.3). */
+            evidenceDocumentIds: string[];
+            /** @description Post-mortem obligatorio para cerrar (Doc 14 §5.2). */
+            postMortemNotes?: string | null;
+        };
+        /** @description Entrada de cronología append-only (Doc 14 §4.1). Sin PII. */
+        IncidentTimelineEntryResponse: {
+            /** Format: uuid */
+            entryId: string;
+            /** Format: date-time */
+            occurredAt: string;
+            /** Format: uuid */
+            actorId: string;
+            entry: string;
+        };
+        /** @description Apertura manual de incidente (solo CMP Admin, Doc 14 §5.2). */
+        OpenIncidentRequest: {
+            /** @description Título SIN PII ni secretos; el sanitizador rechaza el texto (constitution §14 y §17.1). */
+            title: string;
+            /** @enum {string} */
+            severity: "Low" | "Medium" | "High" | "Critical";
+            /** @enum {string} */
+            source: "AutomatedDetection" | "AuditChainVerification" | "DocumentIntegrityCheck" | "ManualReport";
+            /** Format: uuid */
+            affectedCompanyId?: string | null;
+            /** @description Clave de deduplicación (source + actor); la señal recurrente actualiza el incidente abierto. */
+            dedupeKey?: string | null;
+        };
+        /** @description Asignación de responsable (Doc 14 §4.2 regla 3). */
+        AssignIncidentRequest: {
+            /** Format: uuid */
+            userId: string;
+        };
+        /** @description Acción de mitigación o resolución (sin PII ni secretos). */
+        IncidentActionRequest: {
+            action: string;
+        };
+        /** @description Cierre con post-mortem obligatorio (constitution §18). */
+        CloseIncidentRequest: {
+            /** @description Lecciones aprendidas y acciones preventivas; obligatorio. */
+            postMortemNotes: string;
+        };
+        /** @description Entrada de cronología (append-only, constitution §18). */
+        AddTimelineEntryRequest: {
+            /** @description Descripción sin PII ni datos restringidos. */
+            entry: string;
+        };
+        /** @description Adjunta evidencia documental (Doc 12 §4.3). */
+        AttachEvidenceRequest: {
+            /** Format: uuid */
+            documentId: string;
         };
         /** @description Colocación de bloqueo legal (solo Privacy Admin, Doc 13 §4.2). */
         PlaceLegalHoldRequest: {
@@ -5678,6 +5909,286 @@ export interface operations {
                 };
             };
             403: components["responses"]["Problem"];
+        };
+    };
+    listSecurityIncidents: {
+        parameters: {
+            query?: {
+                status?: "Detectado" | "EnInvestigacion" | "EnMitigacion" | "Resuelto" | "Cerrado";
+                severity?: "Low" | "Medium" | "High" | "Critical";
+                companyId?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Incidentes que cumplen los filtros (máx. 200). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecurityIncidentResponse"][];
+                };
+            };
+            403: components["responses"]["Problem"];
+        };
+    };
+    openSecurityIncident: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OpenIncidentRequest"];
+            };
+        };
+        responses: {
+            /** @description Incidente abierto (o deduplicado si existe uno abierto con la misma dedupeKey). */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecurityIncidentResponse"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+        };
+    };
+    getSecurityIncident: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Incidente completo con timeline append-only. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecurityIncidentResponse"];
+                };
+            };
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+        };
+    };
+    assignSecurityIncident: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssignIncidentRequest"];
+            };
+        };
+        responses: {
+            /** @description Responsable asignado; registrado en el timeline. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecurityIncidentResponse"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+        };
+    };
+    startIncidentInvestigation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Incidente en investigación. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecurityIncidentResponse"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+        };
+    };
+    startIncidentMitigation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IncidentActionRequest"];
+            };
+        };
+        responses: {
+            /** @description Incidente en mitigación; la acción queda en ActionsTaken y Timeline. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecurityIncidentResponse"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+        };
+    };
+    resolveSecurityIncident: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IncidentActionRequest"];
+            };
+        };
+        responses: {
+            /** @description Incidente resuelto y verificado. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecurityIncidentResponse"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+        };
+    };
+    closeSecurityIncident: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CloseIncidentRequest"];
+            };
+        };
+        responses: {
+            /** @description Incidente cerrado; inmutable a partir de ahora (constitution §18). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecurityIncidentResponse"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+        };
+    };
+    addIncidentTimelineEntry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddTimelineEntryRequest"];
+            };
+        };
+        responses: {
+            /** @description Entrada agregada al timeline (append-only). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecurityIncidentResponse"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+        };
+    };
+    attachIncidentEvidence: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AttachEvidenceRequest"];
+            };
+        };
+        responses: {
+            /** @description Evidencia adjunta (idempotente: duplicado rechazado con 400). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecurityIncidentResponse"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
         };
     };
 }

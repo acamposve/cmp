@@ -4,6 +4,41 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 Cada PR que toca contratos actualiza este archivo (Doc 01 §6.1). Los cambios
 incompatibles exigen nueva versión (`/api/v2/`, Doc 09 §6.2).
 
+## [1.14.0] — 2026-12-22
+
+### Added (W4-T3 — Módulo SecurityIncidents y Detección de Anomalías)
+
+- Endpoints del módulo SecurityIncidents (Doc 14 §5.2), todos con BearerAuth,
+  exclusivos del CMP Admin y con errores RFC 9457 con `code` estable:
+  - `GET /api/v1/security-incidents` — cola de incidentes con filtros
+    (estado, severidad, empresa, límite); `403` si no es CMP Admin.
+  - `GET /api/v1/security-incidents/{id}` — incidente con cronología
+    append-only, acciones y evidencias; `404` si no existe.
+  - `POST /api/v1/security-incidents` — apertura manual; título SIN PII ni
+    secretos (sanitizador fail-closed, Doc 11 §3.1); `400`/`403`.
+  - `POST /api/v1/security-incidents/{id}/assign` — asignación de responsable;
+    `400`/`404`/`409`.
+  - `POST /api/v1/security-incidents/{id}/start-investigation` — exige
+    responsable asignado (Doc 14 §4.2 regla 3); `400`/`404`/`409`.
+  - `POST /api/v1/security-incidents/{id}/start-mitigation` — acción de
+    contención acotada registrada (Doc 14 §3.4); `400`/`404`/`409`.
+  - `POST /api/v1/security-incidents/{id}/resolve` — resolución verificada;
+    `400`/`404`/`409`.
+  - `POST /api/v1/security-incidents/{id}/close` — post-mortem obligatorio
+    (constitution §18); `400` sin post-mortem; `404`/`409`.
+  - `POST /api/v1/security-incidents/{id}/timeline` — entrada append-only;
+    `400`/`404`.
+  - `POST /api/v1/security-incidents/{id}/evidence` — evidencia documental
+    (IncidentEvidence, Doc 12 §4.3); `400`/`404`.
+- Esquemas nuevos: `SecurityIncidentResponse`, `IncidentTimelineEntryResponse`,
+  `OpenIncidentRequest`, `AssignIncidentRequest`, `IncidentActionRequest`,
+  `CloseIncidentRequest`, `AddTimelineEntryRequest`, `AttachEvidenceRequest`.
+- Nota normativa: los incidentes se conservan de forma PERMANENTE
+  (constitution §18.1) y se diferencian estructuralmente de los errores
+  operativos de integración (`cmp_events.dead_letter_messages`, Doc 10 §5.5).
+  La respuesta automatizada acota el radio de impacto a sesión/credencial/actor
+  y JAMÁS suspende empresas (constitution §17.4).
+
 ## [1.13.0] — 2026-12-21
 
 ### Added (W4-T2 — Orquestación de Crypto-Shredding y Bloqueos Legales)
