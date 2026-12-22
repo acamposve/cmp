@@ -49,6 +49,9 @@
     <ProjectReference Include="..\..\modules\Privacy\Cmp.Modules.Privacy.Application\Cmp.Modules.Privacy.Application.csproj" />
     <ProjectReference Include="..\..\modules\Privacy\Cmp.Modules.Privacy.Infrastructure\Cmp.Modules.Privacy.Infrastructure.csproj" />
     <ProjectReference Include="..\..\modules\Privacy\Cmp.Modules.Privacy.PublicApi\Cmp.Modules.Privacy.PublicApi.csproj" />
+    <ProjectReference Include="..\..\modules\SecurityIncidents\Cmp.Modules.SecurityIncidents.Application\Cmp.Modules.SecurityIncidents.Application.csproj" />
+    <ProjectReference Include="..\..\modules\SecurityIncidents\Cmp.Modules.SecurityIncidents.Infrastructure\Cmp.Modules.SecurityIncidents.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\modules\SecurityIncidents\Cmp.Modules.SecurityIncidents.PublicApi\Cmp.Modules.SecurityIncidents.PublicApi.csproj" />
     <ProjectReference Include="..\..\modules\Documents\Cmp.Modules.Documents.Application\Cmp.Modules.Documents.Application.csproj" />
     <ProjectReference Include="..\..\modules\Documents\Cmp.Modules.Documents.Infrastructure\Cmp.Modules.Documents.Infrastructure.csproj" />
     <ProjectReference Include="..\..\modules\Documents\Cmp.Modules.Documents.PublicApi\Cmp.Modules.Documents.PublicApi.csproj" />

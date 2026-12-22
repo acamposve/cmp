@@ -14,8 +14,8 @@
 | **Wave 1** | Núcleo: Companies, Identity & Authorization | 6 | 6 | **Completada (100 %)** |
 | **Wave 2** | Transversales: Audit, Events & Documents | 6 | 6 | Completada |
 | **Wave 3** | Comercial: Products, Subscriptions, Billing & Integrations | 8 | 8 | Completada |
-| **Wave 4** | Cumplimiento, Operación, Frontend & Staging | 8 | 0 | Pendiente |
-| **TOTAL** | **Proyecto CMP v1.0** | **34** | **26** | **76 %** |
+| **Wave 4** | Cumplimiento, Operación, Frontend & Staging | 8 | 3 | En progreso (W4-T1–T3 completadas) |
+| **TOTAL** | **Proyecto CMP v1.0** | **34** | **29** | **85 %** |
 
 ---
 
@@ -89,7 +89,7 @@
 | :--- | :--- | :--- | :--- | :---: |
 | **W4-T1** | **Módulo `Privacy` (Consentimientos y Solicitudes ARCO/GDPR)** | Doc 13 §2-3, §5 | `ConsentRecord` con historial append-only `consent_transitions`, `DataSubjectRequest` con SLA (`PrivacySlaJob`), política RLS dual (titular vs. `Company Administrator` vs. `Privacy Administrator`), `IPrivacyApi`. | [x] |
 | **W4-T2** | **Orquestación de Crypto-Shredding y Bloqueos Legales** | Doc 13 §4-5 | Ejecución de `Erasure`/`Anonymization` coordinada con `Identity`, validación de bloqueos legales previos, verificación de irrecuperabilidad en respaldos y pruebas `U1–U10`, `I1–I24`. | [x] |
-| **W4-T3** | **Módulo `SecurityIncidents` y Detección de Anomalías** | Doc 14 §2-5 | `SecurityIncident` con timeline append-only, distinción formal frente a `dead_letter_messages`, pipeline de detección de anomalías con contención acotada (sin suspender empresas), retención 90d logs / permanente incidentes, pruebas `U1–U10`, `I1–I24`. | [ ] |
+| **W4-T3** | **Módulo `SecurityIncidents` y Detección de Anomalías** | Doc 14 §2-5 | `SecurityIncident` con timeline append-only, distinción formal frente a `dead_letter_messages`, pipeline de detección de anomalías con contención acotada (sin suspender empresas), retención 90d logs / permanente incidentes, pruebas `U1–U10`, `I1–I24`. | [x] |
 | **W4-T4** | **Módulos `Notifications` y `Administration` (Dashboard)** | Doc 15 §5-6 | Notificaciones transaccionales críticas obligatorias a todos los `Company Administrators` activos vía Outbox, preferencias operativas de `CMP Admin`, dashboard de solo lectura (contadores enteros, cero importes) y pruebas `U1–U10`, `I1–I26`. | [ ] |
 | **W4-T5** | **Frontend Base (Sesión Segura, Regionalización y Portales)** | Doc 16 §2-4 | App React + TS, cliente OpenAPI generado, Access Token solo en memoria + cookie Refresh HttpOnly con defensa CSRF, formateadores `DD/MM/YYYY`, `1.234,56`, español exclusivo, layouts `Portal de Plataforma` y `Portal de Empresa`. | [ ] |
 | **W4-T6** | **Frontend Vistas de Negocio, Visualizador PDF y Permisos** | Doc 16 §3.2-3.3, §4.3, §5 | Flujos UI de login multi-empresa, `switch-context`, step-up MFA, visualizador PDF integrado bajo CSP estricta, vistas de empresas/facturas/licencias/auditoría/privacidad/dashboard y pruebas unitarias `U1–U12`. | [ ] |

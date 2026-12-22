@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: CMP — Central Management Platform API
-  version: 1.13.0
+  version: 1.14.0
   description: |
     API raíz de CMP bajo /api/v1/ (constitution.md v0.2.1, Doc 09). Contrato escrito a mano:
     el código lo implementa y Cmp.ContractTests verifica la conformidad bidireccional
@@ -3106,6 +3106,260 @@ paths:
                 type: array
                 items: { $ref: '#/components/schemas/ShreddingExecutionResponse' }
         '403': { $ref: '#/components/responses/Problem' }
+  /api/v1/security-incidents:
+    get:
+      tags: [SecurityIncidents]
+      operationId: listSecurityIncidents
+      summary: "Cola de incidentes de seguridad con filtros (Doc 14 §5.2). Exclusivo de CMP Admin."
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema: { type: string, enum: [Detectado, EnInvestigacion, EnMitigacion, Resuelto, Cerrado] }
+        - name: severity
+          in: query
+          required: false
+          schema: { type: string, enum: [Low, Medium, High, Critical] }
+        - name: companyId
+          in: query
+          required: false
+          schema: { type: string, format: uuid }
+        - name: limit
+          in: query
+          required: false
+          schema: { type: integer, default: 50, minimum: 1, maximum: 200 }
+      responses:
+        '200':
+          description: Incidentes que cumplen los filtros (máx. 200).
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/SecurityIncidentResponse' }
+        '403': { $ref: '#/components/responses/Problem' }
+    post:
+      tags: [SecurityIncidents]
+      operationId: openSecurityIncident
+      summary: "Apertura manual de incidente (Doc 14 §5.2): título sin PII ni secretos (sanitizador fail-closed)."
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/OpenIncidentRequest' }
+      responses:
+        '201':
+          description: Incidente abierto (o deduplicado si existe uno abierto con la misma dedupeKey).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SecurityIncidentResponse' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+  /api/v1/security-incidents/{id}:
+    get:
+      tags: [SecurityIncidents]
+      operationId: getSecurityIncident
+      summary: "Incidente con cronología append-only, acciones y evidencias (Doc 14 §5.2)."
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Incidente completo con timeline append-only.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SecurityIncidentResponse' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+  /api/v1/security-incidents/{id}/assign:
+    post:
+      tags: [SecurityIncidents]
+      operationId: assignSecurityIncident
+      summary: "Asignación de responsable (Doc 14 §4.2 regla 3)."
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AssignIncidentRequest' }
+      responses:
+        '200':
+          description: Responsable asignado; registrado en el timeline.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SecurityIncidentResponse' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+  /api/v1/security-incidents/{id}/start-investigation:
+    post:
+      tags: [SecurityIncidents]
+      operationId: startIncidentInvestigation
+      summary: "Detectado → EnInvestigacion; exige responsable asignado (Doc 14 §4.2 regla 3)."
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Incidente en investigación.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SecurityIncidentResponse' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+  /api/v1/security-incidents/{id}/start-mitigation:
+    post:
+      tags: [SecurityIncidents]
+      operationId: startIncidentMitigation
+      summary: "Inicio de mitigación con acción de contención acotada registrada (Doc 14 §3.4)."
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/IncidentActionRequest' }
+      responses:
+        '200':
+          description: Incidente en mitigación; la acción queda en ActionsTaken y Timeline.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SecurityIncidentResponse' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+  /api/v1/security-incidents/{id}/resolve:
+    post:
+      tags: [SecurityIncidents]
+      operationId: resolveSecurityIncident
+      summary: "EnMitigacion/EnInvestigacion → Resuelto con acción verificada (Doc 14 §4.2)."
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/IncidentActionRequest' }
+      responses:
+        '200':
+          description: Incidente resuelto y verificado.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SecurityIncidentResponse' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+  /api/v1/security-incidents/{id}/close:
+    post:
+      tags: [SecurityIncidents]
+      operationId: closeSecurityIncident
+      summary: "Resuelto → Cerrado con post-mortem obligatorio (Doc 14 §5.2: 400 sin post-mortem)."
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CloseIncidentRequest' }
+      responses:
+        '200':
+          description: Incidente cerrado; inmutable a partir de ahora (constitution §18).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SecurityIncidentResponse' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+  /api/v1/security-incidents/{id}/timeline:
+    post:
+      tags: [SecurityIncidents]
+      operationId: addIncidentTimelineEntry
+      summary: "Entrada de cronología append-only (Doc 14 §4.1 regla 2)."
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AddTimelineEntryRequest' }
+      responses:
+        '200':
+          description: Entrada agregada al timeline (append-only).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SecurityIncidentResponse' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+  /api/v1/security-incidents/{id}/evidence:
+    post:
+      tags: [SecurityIncidents]
+      operationId: attachIncidentEvidence
+      summary: "Adjunta evidencia documental (IncidentEvidence, Doc 12 §4.3) referenciada por UUID v7."
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AttachEvidenceRequest' }
+      responses:
+        '200':
+          description: "Evidencia adjunta (idempotente: duplicado rechazado con 400)."
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SecurityIncidentResponse' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
 components:
   securitySchemes:
     BearerAuth:
@@ -4669,6 +4923,127 @@ components:
         releasedByUserId:
           type: [string, 'null']
           format: uuid
+      additionalProperties: false
+    SecurityIncidentResponse:
+      type: object
+      description: "Incidente de seguridad (Doc 14 §4.1, constitution §18). Retención permanente; sin PII ni datos restringidos (constitution §14 y §17.1)."
+      required: [id, title, severity, status, source, detectedAt, timeline, actionsTaken, evidenceDocumentIds]
+      properties:
+        id: { type: string, format: uuid }
+        title:
+          type: string
+          description: Título sin PII ni datos restringidos (sanitizador fail-closed, Doc 11 §3.1).
+        severity:
+          type: string
+          enum: [Low, Medium, High, Critical]
+        status:
+          type: string
+          enum: [Detectado, EnInvestigacion, EnMitigacion, Resuelto, Cerrado]
+        source:
+          type: string
+          enum: [AutomatedDetection, AuditChainVerification, DocumentIntegrityCheck, ManualReport]
+        affectedCompanyId:
+          type: [string, 'null']
+          format: uuid
+        assignedToUserId:
+          type: [string, 'null']
+          format: uuid
+        detectedAt: { type: string, format: date-time }
+        resolvedAt:
+          type: [string, 'null']
+          format: date-time
+        closedAt:
+          type: [string, 'null']
+          format: date-time
+        timeline:
+          type: array
+          description: Cronología append-only (constitution §18); jamás se modifica.
+          items: { $ref: '#/components/schemas/IncidentTimelineEntryResponse' }
+        actionsTaken:
+          type: array
+          items: { type: string }
+        evidenceDocumentIds:
+          type: array
+          description: Referencias a IncidentEvidence en cmp_documents (Doc 12 §4.3).
+          items: { type: string, format: uuid }
+        postMortemNotes:
+          type: [string, 'null']
+          description: Post-mortem obligatorio para cerrar (Doc 14 §5.2).
+      additionalProperties: false
+    IncidentTimelineEntryResponse:
+      type: object
+      description: Entrada de cronología append-only (Doc 14 §4.1). Sin PII.
+      required: [entryId, occurredAt, actorId, entry]
+      properties:
+        entryId: { type: string, format: uuid }
+        occurredAt: { type: string, format: date-time }
+        actorId: { type: string, format: uuid }
+        entry: { type: string }
+      additionalProperties: false
+    OpenIncidentRequest:
+      type: object
+      description: Apertura manual de incidente (solo CMP Admin, Doc 14 §5.2).
+      required: [title, severity, source]
+      properties:
+        title:
+          type: string
+          maxLength: 2000
+          description: Título SIN PII ni secretos; el sanitizador rechaza el texto (constitution §14 y §17.1).
+        severity:
+          type: string
+          enum: [Low, Medium, High, Critical]
+        source:
+          type: string
+          enum: [AutomatedDetection, AuditChainVerification, DocumentIntegrityCheck, ManualReport]
+        affectedCompanyId:
+          type: [string, 'null']
+          format: uuid
+        dedupeKey:
+          type: [string, 'null']
+          description: Clave de deduplicación (source + actor); la señal recurrente actualiza el incidente abierto.
+      additionalProperties: false
+    AssignIncidentRequest:
+      type: object
+      description: Asignación de responsable (Doc 14 §4.2 regla 3).
+      required: [userId]
+      properties:
+        userId: { type: string, format: uuid }
+      additionalProperties: false
+    IncidentActionRequest:
+      type: object
+      description: Acción de mitigación o resolución (sin PII ni secretos).
+      required: [action]
+      properties:
+        action:
+          type: string
+          maxLength: 2000
+      additionalProperties: false
+    CloseIncidentRequest:
+      type: object
+      description: Cierre con post-mortem obligatorio (constitution §18).
+      required: [postMortemNotes]
+      properties:
+        postMortemNotes:
+          type: string
+          maxLength: 2000
+          description: Lecciones aprendidas y acciones preventivas; obligatorio.
+      additionalProperties: false
+    AddTimelineEntryRequest:
+      type: object
+      description: Entrada de cronología (append-only, constitution §18).
+      required: [entry]
+      properties:
+        entry:
+          type: string
+          maxLength: 2000
+          description: Descripción sin PII ni datos restringidos.
+      additionalProperties: false
+    AttachEvidenceRequest:
+      type: object
+      description: Adjunta evidencia documental (Doc 12 §4.3).
+      required: [documentId]
+      properties:
+        documentId: { type: string, format: uuid }
       additionalProperties: false
     PlaceLegalHoldRequest:
       type: object
