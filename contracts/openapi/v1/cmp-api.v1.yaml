@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: CMP — Central Management Platform API
-  version: 1.16.0
+  version: 1.17.0
   description: |
     API raíz de CMP bajo /api/v1/ (constitution.md v0.2.1, Doc 09). Contrato escrito a mano:
     el código lo implementa y Cmp.ContractTests verifica la conformidad bidireccional
@@ -355,6 +355,10 @@ paths:
       description: |
         Verifica TOTP (RFC 6238), WebAuthn o EmailCode (CSPRNG 6 dígitos, TTL ≤ 5
         min, máx. 5 intentos). Al verificar emite el access token contextual.
+        Bearer admitido: el token restringido `mfaChallengeToken` del login (scope
+        mfa_challenge, ligado a `sessionId`) o un access token de sesión (step-up,
+        Doc 16 §3.3). La sesión debe pertenecer al titular del token; el token
+        mfa_enrollment no es válido aquí (401).
       requestBody:
         required: true
         content:
@@ -384,8 +388,11 @@ paths:
       operationId: enrollMfa
       summary: Inscripción de factor MFA (Doc 04 §3.1).
       description: |
-        Requiere token restringido mfa_enrollment (TTL ≤ 5 min, un solo propósito).
-        TOTP devuelve la semilla Base32 para el QR; exige verificar un código.
+        Requiere token restringido mfa_enrollment (TTL ≤ 5 min, un solo propósito)
+        o un access token de sesión. `userId` debe coincidir con el claim `sub`
+        del token (403 si no). TOTP devuelve la semilla Base32 para el QR en la
+        primera llamada (sin código) y la conserva pendiente 10 min; la segunda
+        llamada con `totpCode` la verifica contra ESA semilla y la inscribe.
       requestBody:
         required: true
         content:
@@ -566,6 +573,37 @@ paths:
         '204':
           description: Invitación cancelada.
         '404':
+          $ref: '#/components/responses/Problem'
+  /api/v1/memberships:
+    get:
+      tags: [Identity]
+      operationId: listCompanyMemberships
+      summary: Miembros activos de la empresa en contexto (vista Usuarios, Doc 16 §4.3).
+      description: |
+        Devuelve las membresías activas de la empresa del token (RLS) con su rol.
+        Un CMP Admin sin contexto de empresa indica `companyId`; cualquier otro
+        llamante solo puede consultar su propia empresa (403 en otro caso).
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: companyId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Miembros activos de la empresa.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CompanyMember'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
           $ref: '#/components/responses/Problem'
   /api/v1/sessions:
     get:
@@ -1690,6 +1728,34 @@ paths:
           $ref: '#/components/responses/Problem'
 
   /api/v1/documents:
+    get:
+      tags: [Documents]
+      operationId: listDocuments
+      summary: Metadatos de los documentos de la empresa en contexto (vista Documentos, Doc 16 §4.3).
+      description: |
+        Documentos no eliminados físicamente de la empresa del token (RLS), más
+        recientes primero (máx. 500). Un CMP Admin sin contexto de empresa indica
+        `companyId`; cualquier otro llamante solo ve su propia empresa.
+      parameters:
+        - name: companyId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Metadatos sin contenido binario.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/DocumentMetadata'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
     post:
       tags: [Documents]
       operationId: uploadDocument
@@ -3631,6 +3697,33 @@ components:
           format: uuid
           description: Empresa de trabajo elegida entre las membresías activas del usuario.
       additionalProperties: false
+    CompanyMember:
+      type: object
+      required: [id, userId, companyId, role, status, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Identificador de la membresía.
+        userId:
+          type: string
+          format: uuid
+        companyId:
+          type: string
+          format: uuid
+        displayName:
+          type: [string, 'null']
+          description: Nombre visible (descifrado en memoria; null tras Crypto-Shredding).
+        role:
+          type: string
+          description: Rol asignado a la membresía (p. ej. Company Administrator).
+        status:
+          type: string
+          enum: [Active, Suspended, Revoked]
+        createdAt:
+          type: string
+          format: date-time
+      additionalProperties: false
     LoginResponse:
       type: object
       required: [sessionId, mfaRequired, memberships]
@@ -3658,6 +3751,12 @@ components:
         mfaEnrollmentToken:
           type: string
           description: Token restringido mfa_enrollment cuando el contexto exige MFA fuerte no enrolado.
+        mfaChallengeToken:
+          type: string
+          description: |
+            Token restringido mfa_challenge (TTL ≤ 5 min, ligado a sessionId) cuando
+            se exige desafío MFA. Solo es válido como Bearer de /auth/mfa/verify;
+            no autoriza ninguna otra operación.
         memberships:
           type: array
           description: Membresías activas disponibles para selección/cambio de contexto (Doc 04 §4.2).
@@ -4778,6 +4877,10 @@ components:
         dueAt: { type: string, format: date-time }
         paidAt: { type: [string, 'null'], format: date-time, description: "Fecha efectiva de pago (constitution §9.3)." }
         status: { type: string, enum: [Pending, Paid, Anulada] }
+        documentId:
+          type: [string, 'null']
+          format: uuid
+          description: "Documento PDF original de la factura (Doc 12); null si aún no se subió. Lo usa el visor PDF (Doc 16 §4.3)."
         items:
           type: array
           items: { $ref: '#/components/schemas/InvoiceItemSummary' }

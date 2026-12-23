@@ -146,7 +146,7 @@ public sealed class CommercialStatusIntegrationTests : IAsyncLifetime
         return connection;
     }
 
-    private string IssuePlatformToken(string role = "cmp-admin-full", Guid? companyId = null)
+    private string IssuePlatformToken(string role = "CMP Admin Full", Guid? companyId = null)
     {
         using var scope = _factory!.Services.CreateScope();
         var tokenService = scope.ServiceProvider.GetRequiredService<IJwtTokenService>();
@@ -156,7 +156,7 @@ public sealed class CommercialStatusIntegrationTests : IAsyncLifetime
         return token.Token;
     }
 
-    private void AuthenticateAs(string role = "cmp-admin-full", Guid? companyId = null)
+    private void AuthenticateAs(string role = "CMP Admin Full", Guid? companyId = null)
     {
         _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
             "Bearer", IssuePlatformToken(role, companyId));
@@ -526,7 +526,7 @@ public sealed class CommercialStatusIntegrationTests : IAsyncLifetime
             DateTimeOffset.UtcNow.AddMonths(-1), DateTimeOffset.UtcNow.AddMonths(1));
         await MarkInvoicePaidAsync(companyId, invoiceId);
 
-        AuthenticateAs(role: "cmp-admin-operational", companyId: companyId);
+        AuthenticateAs(role: "CMP Admin Operational", companyId: companyId);
         var response = await _client.PostAsJsonAsync($"/api/v1/billing-documents/{invoiceId}/void", new
         {
             reason = "corrección",

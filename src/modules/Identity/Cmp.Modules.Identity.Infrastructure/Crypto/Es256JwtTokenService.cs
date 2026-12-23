@@ -158,7 +158,37 @@ public sealed class Es256JwtTokenService(
             {
                 ["sub"] = userId.ToString(),
                 ["jti"] = Guid.CreateVersion7().ToString(),
-                ["scope"] = "mfa_enrollment"
+                ["scope"] = RestrictedTokenScopes.MfaEnrollment
+            }
+        };
+
+        var token = new JsonWebTokenHandler().CreateToken(descriptor);
+        return new MfaEnrollmentToken(token, nowUtc.AddMinutes(5));
+    }
+
+    /// <summary>
+    /// W4-T7b: token restringido mfa_challenge (Doc 04 §6.4): TTL 5 min, ligado a
+    /// la sesión del desafío; sin role ni company_id. Solo lo acepta /mfa/verify.
+    /// </summary>
+    public MfaEnrollmentToken IssueMfaChallengeToken(Guid userId, Guid sessionId, DateTimeOffset nowUtc)
+    {
+        var keyId = keyManager.GetActiveKeyIdAsync().GetAwaiter().GetResult();
+        var ecdsa = LoadPrivateKeyAsync(keyId).GetAwaiter().GetResult();
+        var securityKey = new ECDsaSecurityKey(ecdsa) { KeyId = keyId };
+
+        var descriptor = new SecurityTokenDescriptor
+        {
+            Issuer = issuer,
+            Audience = audience,
+            IssuedAt = nowUtc.UtcDateTime,
+            Expires = nowUtc.AddMinutes(5).UtcDateTime,
+            SigningCredentials = new SigningCredentials(securityKey, SecurityAlgorithms.EcdsaSha256),
+            Claims = new Dictionary<string, object>
+            {
+                ["sub"] = userId.ToString(),
+                ["jti"] = Guid.CreateVersion7().ToString(),
+                ["session_id"] = sessionId.ToString(),
+                ["scope"] = RestrictedTokenScopes.MfaChallenge
             }
         };
 

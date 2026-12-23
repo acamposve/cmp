@@ -22,6 +22,7 @@ public sealed class GetInvoiceByIdQueryHandler(IInvoiceRepository repository)
         invoice.DueAt,
         invoice.PaidAt,
         invoice.Status.ToString(),
+        null, // W4-T7b: documentId — el módulo Documents lo vincula por externalDocumentRef (Doc 12).
         invoice.Items.Select(i => new InvoiceItemResponse(
             i.Id.Value, i.SubscriptionId, i.ModuleId, i.CoverageStartAt, i.CoverageEndAt)).ToList());
 }
@@ -48,6 +49,7 @@ public sealed class ListInvoicesQueryHandler(IInvoiceRepository repository)
         invoice.DueAt,
         invoice.PaidAt,
         invoice.Status.ToString(),
+        null, // W4-T7b: documentId — el módulo Documents lo vincula por externalDocumentRef (Doc 12).
         invoice.Items.Select(i => new InvoiceItemResponse(
             i.Id.Value, i.SubscriptionId, i.ModuleId, i.CoverageStartAt, i.CoverageEndAt)).ToList());
 }

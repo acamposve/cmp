@@ -156,4 +156,28 @@ public sealed class AuthorizationDomainTests
             permission.ProductCode.ShouldBe("cmp-platform");
         }
     }
+    // ================================================================
+    // W4-T7b: solo CMP Admin Full activa el contexto de plataforma.
+    // ================================================================
+    [Theory]
+    [InlineData("CMP Admin Full", true)]
+    [InlineData("CMP Admin Operational", false)]
+    [InlineData("Privacy Administrator", false)]
+    [InlineData("Company Administrator", false)]
+    [InlineData("cmp-admin-full", false)]
+    [InlineData("cmp admin full", false)]
+    [InlineData("", false)]
+    [InlineData(null, false)]
+    public void OnlyCmpAdminFullActivatesPlatformContext(string? role, bool expected)
+    {
+        StandardRoles.ActivatesPlatformContext(role).ShouldBe(expected);
+    }
+
+    [Fact]
+    public void PlatformRolesSetContainsTheThreePlatformRoles()
+    {
+        StandardRoles.PlatformAdminRoles.ShouldBe(
+            [StandardRoles.CmpAdminFull, StandardRoles.CmpAdminOperational, StandardRoles.PrivacyAdministrator],
+            ignoreOrder: true);
+    }
 }

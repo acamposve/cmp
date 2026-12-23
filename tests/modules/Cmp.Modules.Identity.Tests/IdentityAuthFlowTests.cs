@@ -43,6 +43,15 @@ public class IdentityAuthFlowTests
     private static GlobalUser CreateActiveUser(PiiEncryptor encryptor)
         => CreateActiveUserWithVault(encryptor).User;
 
+    /// <summary>W4-T7b: el desafío MFA emite el token restringido mfa_challenge.</summary>
+    private static IJwtTokenService ChallengeTokenService()
+    {
+        var tokens = Substitute.For<IJwtTokenService>();
+        tokens.IssueMfaChallengeToken(Arg.Any<Guid>(), Arg.Any<Guid>(), Arg.Any<DateTimeOffset>())
+            .Returns(new MfaEnrollmentToken("challenge-token", Now.AddMinutes(5)));
+        return tokens;
+    }
+
     [Fact]
     public async Task LoginSuccessIssuesTokensAndOpensSession()
     {
@@ -65,7 +74,7 @@ public class IdentityAuthFlowTests
         var handler = new LoginCommandHandler(
             users, sessions, refreshTokens, hasher, encryptor, Substitute.For<ILoginThrottle>(),
             Substitute.For<IMfaPolicy>(), tokenService, Substitute.For<IEmailCodeGenerator>(),
-            Substitute.For<IMfaChallengeStore>(), Substitute.For<ICompaniesApi>(), new FixedTimeClock(Now));
+            Substitute.For<IMfaChallengeStore>(), Substitute.For<ICompaniesApi>(), new FakeContextRoleResolver(), new FixedTimeClock(Now));
 
         var result = await handler.Handle(new LoginCommand("flow@test.com", "correct", null), CancellationToken.None);
 
@@ -93,14 +102,16 @@ public class IdentityAuthFlowTests
         var handler = new LoginCommandHandler(
             users, Substitute.For<IUserSessionRepository>(), Substitute.For<IRefreshTokenRepository>(),
             hasher, encryptor, Substitute.For<ILoginThrottle>(), Substitute.For<IMfaPolicy>(),
-            Substitute.For<IJwtTokenService>(), Substitute.For<IEmailCodeGenerator>(),
-            Substitute.For<IMfaChallengeStore>(), Substitute.For<ICompaniesApi>(), new FixedTimeClock(Now));
+            ChallengeTokenService(), Substitute.For<IEmailCodeGenerator>(),
+            Substitute.For<IMfaChallengeStore>(), Substitute.For<ICompaniesApi>(), new FakeContextRoleResolver(), new FixedTimeClock(Now));
 
         var result = await handler.Handle(new LoginCommand("flow@test.com", "correct", null), CancellationToken.None);
 
         result.Value.MfaRequired.ShouldBeTrue();
         result.Value.MfaChallengeType.ShouldBe("Totp");
         result.Value.AccessToken.ShouldBeNull();
+        result.Value.MfaChallengeToken.ShouldBe("challenge-token");
+        result.Value.SessionId.ShouldNotBe(Guid.Empty);
     }
 
     [Fact]
@@ -124,7 +135,7 @@ public class IdentityAuthFlowTests
         var handler = new LoginCommandHandler(
             users, Substitute.For<IUserSessionRepository>(), Substitute.For<IRefreshTokenRepository>(),
             hasher, encryptor, Substitute.For<ILoginThrottle>(), Substitute.For<IMfaPolicy>(),
-            Substitute.For<IJwtTokenService>(), codes, store, Substitute.For<ICompaniesApi>(), new FixedTimeClock(Now));
+            ChallengeTokenService(), codes, store, Substitute.For<ICompaniesApi>(), new FakeContextRoleResolver(), new FixedTimeClock(Now));
 
         var result = await handler.Handle(new LoginCommand("flow@test.com", "correct", null), CancellationToken.None);
 
@@ -146,7 +157,7 @@ public class IdentityAuthFlowTests
         var keyManager = new UserKeyManager(vault);
 
         var handler = new EnrollMfaCommandHandler(
-            users, totp, encryptor, keyManager, new FixedTimeClock(Now));
+            users, totp, encryptor, keyManager, new InMemoryPendingMfaEnrollmentStore(), new FixedTimeClock(Now));
 
         var result = await handler.Handle(
             new EnrollMfaCommand(user.Id.Value, "Totp", null, null, null), CancellationToken.None);
@@ -169,8 +180,13 @@ public class IdentityAuthFlowTests
 
         var keyManager = new UserKeyManager(vault);
 
+        // W4-T7b: la confirmación verifica contra la semilla pendiente de la
+        // primera fase (la mostrada en el QR).
+        var pending = new InMemoryPendingMfaEnrollmentStore();
+        await pending.SaveAsync(user.Id.Value, "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP", Now.AddMinutes(10));
+
         var handler = new EnrollMfaCommandHandler(
-            users, totp, encryptor, keyManager, new FixedTimeClock(Now));
+            users, totp, encryptor, keyManager, pending, new FixedTimeClock(Now));
 
         var result = await handler.Handle(
             new EnrollMfaCommand(user.Id.Value, "Totp", "123456", null, null), CancellationToken.None);
@@ -236,7 +252,7 @@ public class IdentityAuthFlowTests
         tokenService.IssueContextualToken(Arg.Any<ContextualTokenRequest>())
             .Returns(new ContextualAccessToken("ctx-jwt", "kid", Now.AddMinutes(10)));
 
-        var handler = new SwitchContextCommandHandler(users, sessions, tokenService, companies);
+        var handler = new SwitchContextCommandHandler(users, sessions, tokenService, companies, new FakeContextRoleResolver());
         var result = await handler.Handle(new SwitchContextCommand(session.Id.Value, companyId), CancellationToken.None);
 
         result.IsSuccess.ShouldBeTrue();
@@ -286,7 +302,7 @@ public class IdentityAuthFlowTests
 
         var handler = new RefreshTokenCommandHandler(
             Substitute.For<IGlobalUserRepository>(), sessions, refreshTokens, tokenService,
-            Substitute.For<IOutboxWriter>(), Substitute.For<Cmp.BuildingBlocks.Application.IUnitOfWork>(), new FixedTimeClock(Now));
+            Substitute.For<IOutboxWriter>(), Substitute.For<Cmp.BuildingBlocks.Application.IUnitOfWork>(), new FixedTimeClock(Now), new FakeContextRoleResolver());
 
         var result = await handler.Handle(new RefreshTokenCommand(opaque), CancellationToken.None);
 
@@ -320,7 +336,7 @@ public class IdentityAuthFlowTests
 
         var handler = new VerifyMfaCommandHandler(
             users, sessions, tokenService, store, Substitute.For<ITotpService>(),
-            encryptor, Substitute.For<IUserKeyManager>(), new FixedTimeClock(Now));
+            encryptor, Substitute.For<IUserKeyManager>(), new FixedTimeClock(Now), new FakeContextRoleResolver());
 
         var result = await handler.Handle(
             new VerifyMfaCommand(session.Id.Value, "EmailCode", "123456"), CancellationToken.None);
@@ -349,7 +365,7 @@ public class IdentityAuthFlowTests
 
         var handler = new VerifyMfaCommandHandler(
             users, sessions, Substitute.For<IJwtTokenService>(), store, Substitute.For<ITotpService>(),
-            encryptor, Substitute.For<IUserKeyManager>(), new FixedTimeClock(Now));
+            encryptor, Substitute.For<IUserKeyManager>(), new FixedTimeClock(Now), new FakeContextRoleResolver());
 
         var result = await handler.Handle(
             new VerifyMfaCommand(session.Id.Value, "EmailCode", "123456"), CancellationToken.None);
@@ -366,7 +382,7 @@ public class IdentityAuthFlowTests
         users.GetByIdAsync(user.Id, Arg.Any<CancellationToken>()).Returns(user);
 
         var handler = new EnrollMfaCommandHandler(
-            users, Substitute.For<ITotpService>(), encryptor, Substitute.For<IUserKeyManager>(), new FixedTimeClock(Now));
+            users, Substitute.For<ITotpService>(), encryptor, Substitute.For<IUserKeyManager>(), new InMemoryPendingMfaEnrollmentStore(), new FixedTimeClock(Now));
 
         var result = await handler.Handle(
             new EnrollMfaCommand(user.Id.Value, "WebAuthn", null, null, null), CancellationToken.None);
@@ -383,7 +399,7 @@ public class IdentityAuthFlowTests
         users.GetByIdAsync(user.Id, Arg.Any<CancellationToken>()).Returns(user);
 
         var handler = new EnrollMfaCommandHandler(
-            users, Substitute.For<ITotpService>(), encryptor, Substitute.For<IUserKeyManager>(), new FixedTimeClock(Now));
+            users, Substitute.For<ITotpService>(), encryptor, Substitute.For<IUserKeyManager>(), new InMemoryPendingMfaEnrollmentStore(), new FixedTimeClock(Now));
 
         var result = await handler.Handle(
             new EnrollMfaCommand(user.Id.Value, "WebAuthn", null, "attestation-object", null), CancellationToken.None);
@@ -402,7 +418,7 @@ public class IdentityAuthFlowTests
         users.GetByIdAsync(user.Id, Arg.Any<CancellationToken>()).Returns(user);
 
         var handler = new EnrollMfaCommandHandler(
-            users, Substitute.For<ITotpService>(), encryptor, Substitute.For<IUserKeyManager>(), new FixedTimeClock(Now));
+            users, Substitute.For<ITotpService>(), encryptor, Substitute.For<IUserKeyManager>(), new InMemoryPendingMfaEnrollmentStore(), new FixedTimeClock(Now));
 
         var result = await handler.Handle(
             new EnrollMfaCommand(user.Id.Value, "Sms", null, null, null), CancellationToken.None);

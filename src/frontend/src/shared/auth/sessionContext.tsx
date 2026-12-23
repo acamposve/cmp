@@ -2,7 +2,7 @@
  * SessionContext — estado de sesión en memoria (Doc 16 §2.1 y §3).
  * El Access Token vive solo en tokenStore (memoria); este contexto expone
  * el estado de sesión y las operaciones de autenticación a la SPA.
- * Alineado con el contrato 1.16.0: LoginResponse con sessionId, mfaRequired
+ * Alineado con el contrato 1.17.0: LoginResponse con sessionId, mfaRequired
  * y memberships[]; select/switch-context exigen sessionId.
  */
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
@@ -104,6 +104,8 @@ interface LoginResponse {
   mfaRequired: boolean;
   mfaChallengeType?: string;
   mfaEnrollmentToken?: string;
+  /** Token restringido mfa_challenge: Bearer de /mfa/verify (contrato 1.17.0). */
+  mfaChallengeToken?: string;
   memberships?: Membership[];
 }
 
@@ -189,6 +191,9 @@ export function SessionProvider({ client, children }: SessionProviderProps): Rea
     setSessionIdState(value);
   };
   const pendingMfaSessionId = useRef<string | null>(null);
+  // Token restringido del desafío MFA: solo vive en memoria y solo se usa en
+  // /mfa/verify; jamás se guarda como token de sesión (Doc 16 §3.1 regla 1).
+  const pendingMfaChallengeToken = useRef<string | null>(null);
 
   // Metadatos sin tokens para reconstruir el contexto al recargar (Doc 16 §3.1).
   useEffect(() => {
@@ -215,6 +220,7 @@ export function SessionProvider({ client, children }: SessionProviderProps): Rea
     if (data.mfaRequired) {
       // Desafío MFA pendiente (Doc 04 §6.4): sin tokens hasta verificar.
       pendingMfaSessionId.current = data.sessionId;
+      pendingMfaChallengeToken.current = data.mfaChallengeToken ?? null;
       if (typeof data.mfaEnrollmentToken === 'string') {
         return { kind: 'mfa-enrollment-required', enrollmentToken: data.mfaEnrollmentToken };
       }
@@ -231,13 +237,15 @@ export function SessionProvider({ client, children }: SessionProviderProps): Rea
     if (challengeSessionId === null) {
       throw new Error('No hay un desafío MFA pendiente.');
     }
-    const result = await client.post<ContextTokenResponse>('/api/v1/auth/mfa/verify', {
-      sessionId: challengeSessionId,
-      factorType,
-      code
-    });
+    const payload = { sessionId: challengeSessionId, factorType, code };
+    const challengeToken = pendingMfaChallengeToken.current;
+    const result =
+      challengeToken !== null
+        ? await client.postWithToken<ContextTokenResponse>('/api/v1/auth/mfa/verify', challengeToken, payload)
+        : await client.post<ContextTokenResponse>('/api/v1/auth/mfa/verify', payload);
     applyContextToken(result.data.accessToken, result.data.expiresAtUtc);
     pendingMfaSessionId.current = null;
+    pendingMfaChallengeToken.current = null;
   };
 
   const stepUp = async (code: string): Promise<void> => {

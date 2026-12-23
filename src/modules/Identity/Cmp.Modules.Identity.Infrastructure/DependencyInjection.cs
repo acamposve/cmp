@@ -19,6 +19,13 @@ public static class IdentityModuleExtensions
         // ==== Puertos de autenticación (Doc 04 §§3-6) ====
         services.AddSingleton<ILoginThrottle, InMemoryLoginThrottle>();
         services.AddSingleton<IMfaChallengeStore, InMemoryMfaChallengeStore>();
+        services.AddSingleton<IPendingMfaEnrollmentStore, InMemoryPendingMfaEnrollmentStore>();
+
+        // W4-T7b: claim role desde el directorio de administradores de plataforma
+        // (fail-closed) y las asignaciones de Authorization (Doc 05 §3).
+        services.AddOptions<Auth.PlatformAdministratorsOptions>()
+            .BindConfiguration(Auth.PlatformAdministratorsOptions.SectionName);
+        services.AddScoped<IContextRoleResolver, Auth.ContextRoleResolver>();
         services.AddSingleton<IEmailCodeGenerator, EmailCodeGenerator>();
         services.AddSingleton<IMfaPolicy, DefaultMfaPolicy>();
         services.AddSingleton<IUserQuotaProvider, UnlimitedUserQuotaProvider>();
@@ -70,6 +77,7 @@ public static class IdentityModuleExtensions
         services.AddScoped<ICommandHandler<AcceptInvitationCommand, AcceptInvitationResponse>, AcceptInvitationCommandHandler>();
         services.AddScoped<ICommandHandler<CancelInvitationCommand>, CancelInvitationCommandHandler>();
         services.AddScoped<IQueryHandler<ListSessionsQuery, IReadOnlyList<SessionInfo>>, ListSessionsQueryHandler>();
+        services.AddScoped<IQueryHandler<ListCompanyMembersQuery, IReadOnlyList<CompanyMemberResponse>>, ListCompanyMembersQueryHandler>();
         services.AddScoped<ICommandHandler<RevokeSessionCommand>, RevokeSessionCommandHandler>();
 
         return services;

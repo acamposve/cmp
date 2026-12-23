@@ -30,6 +30,7 @@ using Cmp.Modules.Products.Infrastructure;
 using Cmp.Modules.SecurityIncidents.Infrastructure;
 using Cmp.Modules.Subscriptions.Infrastructure;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
@@ -227,6 +228,28 @@ builder.Services.AddAuthorizationBuilder()
         .AddAuthenticationSchemes(M2mAuthenticationHandler.SchemeName)
         .RequireAuthenticatedUser());
 
+// W4-T7b (constitution §21.4, Doc 05 §4.2): política de reserva (fallback) —
+// TODA operación exige un principal autenticado salvo las marcadas explícitamente
+// con AllowAnonymous (las 10 operaciones anónimas del contrato cmp-api.v1.yaml).
+// Fail-closed: un endpoint nuevo sin .RequireAuthorization() queda protegido por
+// defecto; jamás se ejecuta con un contexto de plataforma implícito.
+//
+// Los tokens restringidos (scope mfa_enrollment / mfa_challenge, Doc 04 §3.1 y
+// §6.4) NO satisfacen la política por defecto ni la de reserva: solo la política
+// MfaStep (aplicada a /mfa/verify y /mfa/enroll) los admite.
+builder.Services.Configure<AuthorizationOptions>(options =>
+{
+    var unrestricted = new AuthorizationPolicyBuilder()
+        .RequireAuthenticatedUser()
+        .RequireAssertion(ctx => Cmp.Modules.Identity.Infrastructure.IdentityAuthorizationPolicies.IsUnrestricted(ctx.User))
+        .Build();
+    options.DefaultPolicy = unrestricted;
+    options.FallbackPolicy = unrestricted;
+    options.AddPolicy(Cmp.Modules.Identity.Infrastructure.IdentityAuthorizationPolicies.MfaStep, policy => policy
+        .AddAuthenticationSchemes(JwtBearerDefaults.AuthenticationScheme)
+        .RequireAuthenticatedUser());
+});
+
 // ==== Manejo global de errores RFC 9457 con X-Correlation-Id (Doc 09 §6.3) ====
 builder.Services.AddProblemDetails(options =>
     options.CustomizeProblemDetails = ctx =>
@@ -326,7 +349,14 @@ app.Use(async (context, next) =>
             CompanyId: string.IsNullOrEmpty(companyId) ? null : Guid.Parse(companyId),
             UserId: string.IsNullOrEmpty(sub) ? null : Guid.Parse(sub),
             MembershipId: string.IsNullOrEmpty(membershipId) ? null : Guid.Parse(membershipId),
-            IsPlatformAdmin: context.User.FindFirstValue("role") == "cmp-admin-full",
+            // W4-T7b: el claim role lleva el nombre canónico del rol (Doc 05 §3,
+            // p. ej. "CMP Admin Full"); antes se comparaba con un valor que nunca
+            // se emitía y el contexto de plataforma jamás se activaba desde el JWT.
+            // Solo CMP Admin Full activa el bypass de plataforma: Operational y
+            // Privacy Administrator tienen permisos acotados (Doc 05 §3.1, I-4,
+            // I12-I14) y no deben heredar las operaciones exclusivas de Full.
+            IsPlatformAdmin: Cmp.Modules.Authorization.Domain.StandardRoles.ActivatesPlatformContext(
+                context.User.FindFirstValue("role")),
             CorrelationId: correlationId));
     }
     else

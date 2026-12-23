@@ -147,11 +147,11 @@ export function CompanyDocuments({ client }: CompanyViewProps): React.JSX.Elemen
         client={client}
         path="/api/v1/documents"
         queryKey="company-documents"
-        rowKey={(row) => String((row as { id?: string }).id ?? '')}
+        rowKey={(row) => String((row as { documentId?: string }).documentId ?? '')}
         columns={[
           { key: 'fileName', label: 'Archivo' },
           { key: 'mimeType', label: 'Tipo' },
-          { key: 'createdAtUtc', label: 'Alta', render: (row) => formatDate((row as { createdAtUtc?: string }).createdAtUtc ?? '') },
+          { key: 'createdAt', label: 'Alta', render: (row) => formatDate((row as { createdAt?: string }).createdAt ?? '') },
           {
             key: 'actions',
             label: 'Acciones',
@@ -160,7 +160,7 @@ export function CompanyDocuments({ client }: CompanyViewProps): React.JSX.Elemen
                 type="button"
                 onClick={() =>
                   void downloadDocument(client, {
-                    documentId: String((row as { id?: string }).id ?? ''),
+                    documentId: String((row as { documentId?: string }).documentId ?? ''),
                     fileName: String((row as { fileName?: string }).fileName ?? 'documento.pdf'),
                     mimeType: 'application/pdf'
                   })

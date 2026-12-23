@@ -213,7 +213,7 @@ public sealed class IdentityAuthIntegrationTests : IAsyncLifetime
         var loginHandler = new LoginCommandHandler(
             users, sessions, refreshTokens, hasher, scope.Encryptor, new InMemoryLoginThrottle(),
             SubstitutePolicy(), tokenService, new EmailCodeGenerator(),
-            new InMemoryMfaChallengeStore(), new FakeCompaniesApi(), new FixedClock());
+            new InMemoryMfaChallengeStore(), new FakeCompaniesApi(), new FakeContextRoleResolver(), new FixedClock());
 
         var loginResult = await loginHandler.Handle(new LoginCommand("i1@test.com", "Password123!", null), CancellationToken.None);
         loginResult.IsSuccess.ShouldBeTrue();
@@ -226,7 +226,7 @@ public sealed class IdentityAuthIntegrationTests : IAsyncLifetime
 
         // Selección de contexto: token con company_id, membership_id, role.
         var session = user.Sessions.Single();
-        var selectHandler = new SelectContextCommandHandler(users, sessions, tokenService, new FakeCompaniesApi());
+        var selectHandler = new SelectContextCommandHandler(users, sessions, tokenService, new FakeCompaniesApi(), new FakeContextRoleResolver());
         var selectResult = await selectHandler.Handle(
             new SelectContextCommand(session.Id.Value, companyId), CancellationToken.None);
 
@@ -234,7 +234,8 @@ public sealed class IdentityAuthIntegrationTests : IAsyncLifetime
         var contextJwt = new JsonWebTokenHandler().ReadJsonWebToken(selectResult.Value.AccessToken);
         contextJwt.GetClaim("company_id").Value.ShouldBe(companyId.ToString());
         contextJwt.GetClaim("membership_id").Value.ShouldBe(user.Memberships.Single().Id.Value.ToString());
-        contextJwt.GetClaim("role").Value.ShouldBe("Active");
+        // W4-T7b: rol real de la membresía (resolver), nunca su estado ("Active").
+        contextJwt.GetClaim("role").Value.ShouldBe("Company Administrator");
     }
 
     private static DefaultMfaPolicy SubstitutePolicy() => new();
@@ -284,7 +285,7 @@ public sealed class IdentityAuthIntegrationTests : IAsyncLifetime
             users, new FakeUserSessionRepository(), new FakeRefreshTokenRepository(),
             hasher, scope.Encryptor, new InMemoryLoginThrottle(), policy,
             tokenService, new EmailCodeGenerator(), new InMemoryMfaChallengeStore(),
-            new FakeCompaniesApi(), new FixedClock());
+            new FakeCompaniesApi(), new FakeContextRoleResolver(), new FixedClock());
 
         var result = await handler.Handle(new LoginCommand("i3@test.com", "Password123!", null), CancellationToken.None);
 
@@ -334,7 +335,7 @@ public sealed class IdentityAuthIntegrationTests : IAsyncLifetime
         companies.SetStatus(companyA, "Active");
         companies.SetStatus(companyB, "Active");
 
-        var handler = new SwitchContextCommandHandler(users, sessions, tokenService, companies);
+        var handler = new SwitchContextCommandHandler(users, sessions, tokenService, companies, new FakeContextRoleResolver());
         var result = await handler.Handle(new SwitchContextCommand(session.Id.Value, companyB), CancellationToken.None);
 
         result.IsSuccess.ShouldBeTrue();
@@ -363,7 +364,7 @@ public sealed class IdentityAuthIntegrationTests : IAsyncLifetime
         var companies = new FakeCompaniesApi();
         companies.SetStatus(companyId, "Suspended");
 
-        var handler = new SwitchContextCommandHandler(users, sessions, new FakeJwtTokenService(), companies);
+        var handler = new SwitchContextCommandHandler(users, sessions, new FakeJwtTokenService(), companies, new FakeContextRoleResolver());
         var result = await handler.Handle(new SwitchContextCommand(session.Id.Value, companyId), CancellationToken.None);
 
         result.IsFailure.ShouldBeTrue();
@@ -395,7 +396,7 @@ public sealed class IdentityAuthIntegrationTests : IAsyncLifetime
 
         var handler = new RefreshTokenCommandHandler(
             users, scope.Sessions, scope.RefreshTokens,
-            new FakeJwtTokenService(), scope.Outbox, new FakeUnitOfWork(), new FixedClock());
+            new FakeJwtTokenService(), scope.Outbox, new FakeUnitOfWork(), new FixedClock(), new FakeContextRoleResolver());
 
         var result = await handler.Handle(new RefreshTokenCommand(opaque), CancellationToken.None);
 
@@ -593,7 +594,7 @@ public sealed class IdentityAuthIntegrationTests : IAsyncLifetime
 
         var handler = new VerifyMfaCommandHandler(
             users, sessions, new FakeJwtTokenService(), store,
-            new FakeTotpService(), scope.Encryptor, scope.KeyManager, new FixedClock());
+            new FakeTotpService(), scope.Encryptor, scope.KeyManager, new FixedClock(), new FakeContextRoleResolver());
 
         // El código anterior ya no es válido: solo el último es aceptado.
         var oldResult = await handler.Handle(

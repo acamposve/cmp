@@ -80,6 +80,26 @@ public static class DocumentsEndpoints
             }
         }).DisableAntiforgery();
 
+        // GET /api/v1/documents — W4-T7b: listado de la empresa en contexto (vista
+        // Documentos, Doc 16 §4.3). Un CMP Admin sin contexto de empresa indica
+        // companyId; cualquier otro llamante solo ve su propia empresa (RLS).
+        group.MapGet("/", async (
+            Guid? companyId,
+            [FromServices] DocumentsApi documentsApiImpl,
+            ITenantContextAccessor tenantAccessor,
+            CancellationToken ct) =>
+        {
+            var tenant = tenantAccessor.Current;
+            var target = tenant.CompanyId ?? (tenant.IsPlatformAdmin ? companyId : null);
+            if (target is null || (companyId is { } requested && requested != target))
+            {
+                return Problem("Documents.Forbidden", 403, "Se requiere contexto de la empresa.");
+            }
+
+            return Results.Ok(await documentsApiImpl.ListCompanyDocumentsAsync(target.Value, ct));
+        })
+        .WithName("listDocuments");
+
         // GET /api/v1/documents/{id} — metadatos (RLS: fuera de contexto → 404).
         group.MapGet("/{id:guid}", async (
             Guid id,

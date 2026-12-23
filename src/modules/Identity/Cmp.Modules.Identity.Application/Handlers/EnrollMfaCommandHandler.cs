@@ -15,6 +15,7 @@ public sealed class EnrollMfaCommandHandler(
     ITotpService totp,
     IPiiEncryptor encryptor,
     IUserKeyManager keyManager,
+    IPendingMfaEnrollmentStore pendingEnrollments,
     TimeProvider clock) : ICommandHandler<EnrollMfaCommand, EnrollMfaResponse>
 {
     public async Task<Result<EnrollMfaResponse>> Handle(EnrollMfaCommand command, CancellationToken cancellationToken)
@@ -58,27 +59,42 @@ public sealed class EnrollMfaCommandHandler(
     }
 
     /// <summary>
-    /// Inscripción TOTP (Doc 04 §6.4): genera la semilla, la devuelve en Base32
-    /// para el QR y exige verificar un código válido antes de confirmar.
+    /// Inscripción TOTP (Doc 04 §6.4): genera la semilla UNA vez, la devuelve en
+    /// Base32 para el QR y exige verificar un código válido contra ESA semilla
+    /// antes de confirmar. W4-T7b: la semilla pendiente se conserva en
+    /// IPendingMfaEnrollmentStore; antes se regeneraba en cada llamada y el código
+    /// del usuario nunca verificaba contra la semilla mostrada en el QR.
     /// </summary>
     private async Task<Result<EnrollMfaResponse>> EnrollTotpAsync(GlobalUser user, EnrollMfaCommand command, CancellationToken ct)
     {
-        var secret = totp.GenerateSecret();
-        var key = await keyManager.GetKeyAsync($"uk-{user.Id.Value:N}", ct);
-        var ciphertext = encryptor.Encrypt(System.Text.Encoding.UTF8.GetBytes(secret), key);
+        var now = clock.GetUtcNow().UtcDateTime;
 
         if (string.IsNullOrWhiteSpace(command.TotpCode))
         {
-            // Primera fase: devolver la semilla para el QR; aún no confirma.
-            return Result.Success(new EnrollMfaResponse(secret, false));
+            // Primera fase: generar la semilla UNA vez, conservarla pendiente y
+            // devolverla en Base32 para el QR; aún no confirma.
+            var newSecret = totp.GenerateSecret();
+            await pendingEnrollments.SaveAsync(user.Id.Value, newSecret, now.AddMinutes(10), ct);
+            return Result.Success(new EnrollMfaResponse(newSecret, false));
         }
 
-        if (!totp.Verify(secret, command.TotpCode!, clock.GetUtcNow().UtcDateTime))
+        // Segunda fase: verificar contra la semilla pendiente (la del QR).
+        var pendingSecret = await pendingEnrollments.GetAsync(user.Id.Value, now, ct);
+        if (pendingSecret is null)
+        {
+            return Result.Failure<EnrollMfaResponse>(Error.Validation(
+                "totp_enrollment_expired", "No hay una inscripción TOTP pendiente; solicite una nueva semilla."));
+        }
+
+        if (!totp.Verify(pendingSecret, command.TotpCode!, clock.GetUtcNow().UtcDateTime))
         {
             return Result.Failure<EnrollMfaResponse>(Error.Validation("totp_code_invalid", "El código TOTP no es válido."));
         }
 
-        user.EnrollMfaFactor(MfaFactorType.Totp, ciphertext, clock.GetUtcNow().UtcDateTime);
+        var key = await keyManager.GetKeyAsync($"uk-{user.Id.Value:N}", ct);
+        var secretCiphertext = encryptor.Encrypt(System.Text.Encoding.UTF8.GetBytes(pendingSecret), key);
+        user.EnrollMfaFactor(MfaFactorType.Totp, secretCiphertext, clock.GetUtcNow().UtcDateTime);
+        await pendingEnrollments.RemoveAsync(user.Id.Value, ct);
         return Result.Success(new EnrollMfaResponse(null, true));
     }
 }

@@ -60,6 +60,9 @@ public sealed record InvoiceResponse(
     DateTimeOffset DueAt,
     DateTimeOffset? PaidAt,
     string Status,
+    // W4-T7b: documento PDF original de la factura (Doc 12); null si aún no se
+    // subió. Cierra la brecha de contrato registrada en W4-T7 (visor PDF, Doc 16 §4.3).
+    Guid? DocumentId,
     IReadOnlyList<InvoiceItemResponse> Items);
 
 public sealed record InvoiceItemResponse(

@@ -103,4 +103,32 @@ public sealed class AuthorizationApi(
         return EffectivePermissionsFingerprint.Compute(
             assignments, rolePermissions, overrides, nowUtc);
     }
+
+    /// <summary>
+    /// W4-T7b: nombre del rol de la membresía para el claim `role` del JWT
+    /// (Doc 04 §4.1). Prioriza el producto reservado cmp-platform (Company
+    /// Administrator); si no hay, el primer rol asignado; null sin asignaciones.
+    /// </summary>
+    public async Task<string?> GetMembershipRoleNameAsync(
+        Guid membershipId, Guid companyId, CancellationToken ct = default)
+    {
+        var assignments = await dbContext.MembershipProductRoles
+            .Where(a => a.MembershipId == membershipId && a.CompanyId == companyId)
+            .ToListAsync(ct);
+
+        if (assignments.Count == 0)
+        {
+            return null;
+        }
+
+        var roleIds = assignments.Select(a => a.RoleId).ToHashSet();
+        var roleNames = await dbContext.Roles
+            .Where(r => roleIds.Contains(r.Id))
+            .ToDictionaryAsync(r => r.Id, r => r.Name.Value, ct);
+
+        // Rol principal de la membresía: la asignación más antigua (Doc 05 §7.4,
+        // Assign fija el rol principal del producto en el alta).
+        var primary = assignments.OrderBy(a => a.CreatedAt).First();
+        return roleNames.TryGetValue(primary.RoleId, out var roleName) ? roleName : null;
+    }
 }

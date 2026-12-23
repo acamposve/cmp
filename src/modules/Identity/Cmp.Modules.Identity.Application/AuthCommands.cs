@@ -14,22 +14,29 @@ public sealed record LoginResponse(
     bool MfaRequired,
     string? MfaChallengeType,
     string? MfaEnrollmentToken,
-    IReadOnlyList<MembershipOption> Memberships);
+    IReadOnlyList<MembershipOption> Memberships,
+    // W4-T7b: token restringido mfa_challenge (TTL ≤ 5 min, ligado a la sesión)
+    // con el que la SPA llama a /mfa/verify; el contrato exige Bearer en esa
+    // operación y el desafío no emite access token hasta verificar.
+    string? MfaChallengeToken = null);
 
 /// <summary>Membresía activa disponible para selección de contexto (Doc 04 §4.2).</summary>
 public sealed record MembershipOption(Guid CompanyId, Guid MembershipId, string Role);
 
 /// <summary>Selección de contexto de empresa (Doc 04 §4.2).</summary>
-public sealed record SelectContextCommand(Guid SessionId, Guid CompanyId) : ICommand<ContextTokenResponse>;
+/// <param name="CallerUserId">W4-T7b: claim sub del Bearer; la sesión debe pertenecer al llamante.</param>
+public sealed record SelectContextCommand(Guid SessionId, Guid CompanyId, Guid? CallerUserId = null) : ICommand<ContextTokenResponse>;
 
 /// <summary>Cambio de contexto sin reautenticación (Doc 04 §4.2).</summary>
-public sealed record SwitchContextCommand(Guid SessionId, Guid CompanyId) : ICommand<ContextTokenResponse>;
+/// <param name="CallerUserId">W4-T7b: claim sub del Bearer; la sesión debe pertenecer al llamante.</param>
+public sealed record SwitchContextCommand(Guid SessionId, Guid CompanyId, Guid? CallerUserId = null) : ICommand<ContextTokenResponse>;
 
 /// <summary>Access token contextual emitido (Doc 04 §4.1).</summary>
 public sealed record ContextTokenResponse(string AccessToken, DateTimeOffset ExpiresAtUtc);
 
 /// <summary>Verificación de desafío MFA (Doc 04 §6.4).</summary>
-public sealed record VerifyMfaCommand(Guid SessionId, string FactorType, string Code) : ICommand<ContextTokenResponse>;
+/// <param name="CallerUserId">W4-T7b: claim sub del Bearer (token mfa_challenge o de sesión); la sesión debe pertenecer al llamante.</param>
+public sealed record VerifyMfaCommand(Guid SessionId, string FactorType, string Code, Guid? CallerUserId = null) : ICommand<ContextTokenResponse>;
 
 /// <summary>Inscripción de factor MFA (Doc 04 §3.1): requiere token mfa_enrollment.</summary>
 public sealed record EnrollMfaCommand(
@@ -49,7 +56,8 @@ public sealed record RefreshTokenCommand(string RefreshToken) : ICommand<Refresh
 public sealed record RefreshResponse(string AccessToken, string RefreshToken, DateTimeOffset ExpiresAtUtc);
 
 /// <summary>Cierre de sesión (Doc 04 §4.3).</summary>
-public sealed record LogoutCommand(Guid SessionId) : ICommand;
+/// <param name="CallerUserId">W4-T7b: claim sub del Bearer; solo se cierra una sesión propia.</param>
+public sealed record LogoutCommand(Guid SessionId, Guid? CallerUserId = null) : ICommand;
 
 /// <summary>Recuperación de contraseña (Doc 04 §5.2): respuesta neutra 202.</summary>
 public sealed record PasswordRecoveryCommand(string Email) : ICommand;

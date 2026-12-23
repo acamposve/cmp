@@ -25,6 +25,25 @@ public static class StandardRoles
     /// consentimientos. Sin bypass comercial ni acceso a módulos comerciales.</summary>
     public const string PrivacyAdministrator = "Privacy Administrator";
 
+    /// <summary>
+    /// W4-T7b: roles de plataforma (portal de plataforma en la SPA, Doc 05 §3.1).
+    /// Pertenecer a este conjunto NO implica el bypass de plataforma: ver
+    /// <see cref="ActivatesPlatformContext"/>.
+    /// </summary>
+    public static readonly IReadOnlySet<string> PlatformAdminRoles = new HashSet<string>
+    {
+        CmpAdminFull,
+        CmpAdminOperational,
+        PrivacyAdministrator
+    };
+
+    /// <summary>
+    /// W4-T7b: único rol del claim `role` que activa IsPlatformAdmin (bypass RLS y
+    /// operaciones exclusivas de CMP Admin, Doc 05 §3.1). Fail-closed para el resto.
+    /// </summary>
+    public static bool ActivatesPlatformContext(string? role) =>
+        string.Equals(role, CmpAdminFull, StringComparison.Ordinal);
+
     // ================================================================
     // 3.2. Roles estándar de empresa
     // ================================================================

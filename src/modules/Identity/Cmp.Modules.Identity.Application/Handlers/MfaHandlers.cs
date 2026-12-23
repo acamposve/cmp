@@ -18,7 +18,8 @@ public sealed class VerifyMfaCommandHandler(
     ITotpService totp,
     IPiiEncryptor encryptor,
     IUserKeyManager keyManager,
-    TimeProvider clock) : ICommandHandler<VerifyMfaCommand, ContextTokenResponse>
+    TimeProvider clock,
+    IContextRoleResolver roleResolver) : ICommandHandler<VerifyMfaCommand, ContextTokenResponse>
 {
     private const int MaxAttempts = 5;
 
@@ -26,6 +27,13 @@ public sealed class VerifyMfaCommandHandler(
     {
         var session = await sessions.GetByIdAsync(new SessionId(command.SessionId), cancellationToken);
         if (session is null || !session.IsActive)
+        {
+            return Result.Failure<ContextTokenResponse>(Error.Unauthorized("session_invalid", "La sesión no es válida."));
+        }
+
+        // W4-T7b: la sesión debe pertenecer al titular del Bearer (claim sub);
+        // un sessionId ajeno responde igual que una sesión inexistente.
+        if (command.CallerUserId is { } caller && session.UserId.Value != caller)
         {
             return Result.Failure<ContextTokenResponse>(Error.Unauthorized("session_invalid", "La sesión no es válida."));
         }
@@ -77,7 +85,9 @@ public sealed class VerifyMfaCommandHandler(
         await challengeStore.RemoveAsync(user.Id.Value, command.FactorType, cancellationToken);
 
         var token = tokenService.IssueContextualToken(new ContextualTokenRequest(
-            user.Id.Value, null, null, "PlatformUser", ["pwd", command.FactorType], session.Id.Value, now, 10));
+            user.Id.Value, null, null,
+            ContextRoles.Global(roleResolver, user),
+            ["pwd", command.FactorType], session.Id.Value, now, 10));
 
         return Result.Success(new ContextTokenResponse(token.Token, token.ExpiresAtUtc));
     }

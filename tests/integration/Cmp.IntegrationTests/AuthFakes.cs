@@ -152,6 +152,9 @@ public sealed class FakeJwtTokenService : IJwtTokenService
 
     public MfaEnrollmentToken IssueMfaEnrollmentToken(Guid userId, DateTimeOffset nowUtc)
         => new("fake-mfa-token", nowUtc.AddMinutes(5));
+
+    public MfaEnrollmentToken IssueMfaChallengeToken(Guid userId, Guid sessionId, DateTimeOffset nowUtc)
+        => new("fake-mfa-challenge-token", nowUtc.AddMinutes(5));
 }
 
 public sealed class FakeTotpService : ITotpService
@@ -159,4 +162,14 @@ public sealed class FakeTotpService : ITotpService
     public string GenerateSecret() => "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP";
 
     public bool Verify(string secretBase32, string code, DateTimeOffset nowUtc) => code == "123456";
+}
+
+/// <summary>W4-T7b: doble del resolutor del claim role (directorio de plataforma + Authorization).</summary>
+public sealed class FakeContextRoleResolver(string? platformRole = null, string membershipRole = "Company Administrator")
+    : IContextRoleResolver
+{
+    public string? ResolvePlatformRole(GlobalUser user) => platformRole;
+
+    public Task<string> ResolveMembershipRoleAsync(Guid membershipId, Guid companyId, CancellationToken ct = default)
+        => Task.FromResult(membershipRole);
 }

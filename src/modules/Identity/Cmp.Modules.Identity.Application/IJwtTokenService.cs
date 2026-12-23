@@ -21,6 +21,30 @@ public interface IJwtTokenService
     /// ningún otro endpoint.
     /// </summary>
     MfaEnrollmentToken IssueMfaEnrollmentToken(Guid userId, DateTimeOffset nowUtc);
+
+    /// <summary>
+    /// W4-T7b: emite el token restringido <c>mfa_challenge</c> (Doc 04 §6.4): TTL
+    /// ≤ 5 minutos, ligado a la sesión (claim session_id). Solo autoriza
+    /// <c>POST /api/v1/auth/mfa/verify</c> de esa sesión; ningún otro endpoint.
+    /// </summary>
+    MfaEnrollmentToken IssueMfaChallengeToken(Guid userId, Guid sessionId, DateTimeOffset nowUtc);
+}
+
+/// <summary>W4-T7b: valores del claim <c>scope</c> de los tokens restringidos (Doc 04 §3.1, §6.4).</summary>
+public static class RestrictedTokenScopes
+{
+    /// <summary>Inscripción del factor MFA exigido.</summary>
+    public const string MfaEnrollment = "mfa_enrollment";
+
+    /// <summary>Verificación del desafío MFA del login.</summary>
+    public const string MfaChallenge = "mfa_challenge";
+
+    /// <summary>Conjunto de scopes restringidos: jamás autorizan endpoints de negocio.</summary>
+    public static readonly IReadOnlySet<string> All = new HashSet<string>(StringComparer.Ordinal)
+    {
+        MfaEnrollment,
+        MfaChallenge
+    };
 }
 
 /// <summary>Solicitud de emisión de Access Token contextual (Doc 04 §4.1).</summary>

@@ -13,7 +13,9 @@ public sealed class LogoutCommandHandler(
     public async Task<Result> Handle(LogoutCommand command, CancellationToken cancellationToken)
     {
         var session = await sessions.GetByIdAsync(new SessionId(command.SessionId), cancellationToken);
-        if (session is null)
+
+        // W4-T7b: una sesión ajena responde igual que una inexistente (404).
+        if (session is null || (command.CallerUserId is { } caller && session.UserId.Value != caller))
         {
             return Result.Failure(Error.NotFound("session_not_found", "La sesión no existe."));
         }

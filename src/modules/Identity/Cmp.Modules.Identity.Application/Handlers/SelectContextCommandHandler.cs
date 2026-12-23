@@ -13,12 +13,20 @@ public sealed class SelectContextCommandHandler(
     IGlobalUserRepository users,
     IUserSessionRepository sessions,
     IJwtTokenService tokenService,
-    ICompaniesApi companiesApi) : ICommandHandler<SelectContextCommand, ContextTokenResponse>
+    ICompaniesApi companiesApi,
+    IContextRoleResolver roleResolver) : ICommandHandler<SelectContextCommand, ContextTokenResponse>
 {
     public async Task<Result<ContextTokenResponse>> Handle(SelectContextCommand command, CancellationToken cancellationToken)
     {
         var session = await sessions.GetByIdAsync(new SessionId(command.SessionId), cancellationToken);
         if (session is null || !session.IsActive)
+        {
+            return Result.Failure<ContextTokenResponse>(Error.Unauthorized("session_invalid", "La sesión no es válida."));
+        }
+
+        // W4-T7b: la sesión debe pertenecer al titular del Bearer (claim sub);
+        // un sessionId ajeno responde igual que una sesión inexistente.
+        if (command.CallerUserId is { } caller && session.UserId.Value != caller)
         {
             return Result.Failure<ContextTokenResponse>(Error.Unauthorized("session_invalid", "La sesión no es válida."));
         }
@@ -49,10 +57,12 @@ public sealed class SelectContextCommandHandler(
 
         var now = TimeProvider.System.GetUtcNow().UtcDateTime;
         var token = tokenService.IssueContextualToken(new ContextualTokenRequest(
-            user.Id.Value, companyId, membership.Id.Value, membership.Status.ToString(), ["pwd"], sessionId.Value, now, 10));
+            user.Id.Value, companyId, membership.Id.Value,
+            await roleResolver.ResolveMembershipRoleAsync(membership.Id.Value, companyId, ct), ["pwd"], sessionId.Value, now, 10));
 
         return Result.Success(new ContextTokenResponse(token.Token, token.ExpiresAtUtc));
     }
+
 }
 
 /// <summary>Cambio de contexto sin reautenticación (Doc 04 §4.2): reutiliza la validación de SelectContext.</summary>
@@ -60,12 +70,20 @@ public sealed class SwitchContextCommandHandler(
     IGlobalUserRepository users,
     IUserSessionRepository sessions,
     IJwtTokenService tokenService,
-    ICompaniesApi companiesApi) : ICommandHandler<SwitchContextCommand, ContextTokenResponse>
+    ICompaniesApi companiesApi,
+    IContextRoleResolver roleResolver) : ICommandHandler<SwitchContextCommand, ContextTokenResponse>
 {
     public async Task<Result<ContextTokenResponse>> Handle(SwitchContextCommand command, CancellationToken cancellationToken)
     {
         var session = await sessions.GetByIdAsync(new SessionId(command.SessionId), cancellationToken);
         if (session is null || !session.IsActive)
+        {
+            return Result.Failure<ContextTokenResponse>(Error.Unauthorized("session_invalid", "La sesión no es válida."));
+        }
+
+        // W4-T7b: la sesión debe pertenecer al titular del Bearer (claim sub);
+        // un sessionId ajeno responde igual que una sesión inexistente.
+        if (command.CallerUserId is { } caller && session.UserId.Value != caller)
         {
             return Result.Failure<ContextTokenResponse>(Error.Unauthorized("session_invalid", "La sesión no es válida."));
         }
@@ -90,8 +108,10 @@ public sealed class SwitchContextCommandHandler(
 
         var now = TimeProvider.System.GetUtcNow().UtcDateTime;
         var token = tokenService.IssueContextualToken(new ContextualTokenRequest(
-            user.Id.Value, command.CompanyId, membership.Id.Value, membership.Status.ToString(), ["pwd"], session.Id.Value, now, 10));
+            user.Id.Value, command.CompanyId, membership.Id.Value,
+            await roleResolver.ResolveMembershipRoleAsync(membership.Id.Value, command.CompanyId, cancellationToken), ["pwd"], session.Id.Value, now, 10));
 
         return Result.Success(new ContextTokenResponse(token.Token, token.ExpiresAtUtc));
     }
+
 }

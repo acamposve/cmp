@@ -8,6 +8,13 @@ public interface IDocumentMetadataRepository
     Task AddAsync(DocumentMetadata document, CancellationToken ct = default);
     Task<DocumentMetadata?> FindByIdAsync(DocumentId id, CancellationToken ct = default);
     Task SaveChangesAsync(CancellationToken ct = default);
+
+    /// <summary>
+    /// W4-T7b: listado de metadatos de la empresa en contexto (RLS). Alimenta la
+    /// vista Documentos de la SPA (Doc 16 §4.3); antes no existía listado y la
+    /// vista llamaba a una ruta inexistente.
+    /// </summary>
+    Task<IReadOnlyList<DocumentMetadata>> ListByCompanyAsync(Guid companyId, CancellationToken ct = default);
 }
 
 /// <summary>Puerto de cuotas de almacenamiento (Doc 12 §4.4).</summary>
