@@ -4,7 +4,7 @@ import { AuthClient } from './authClient';
 import { SessionProvider, portalForRole, useSession } from './sessionContext';
 import { clearTokens, getAccessToken } from './tokenStore';
 
-// Doc 16 §3: sesión en memoria, portal por rol, logout con limpieza total.
+// Doc 16 §3: sesión en memoria, MFA, portal por rol, logout con limpieza total.
 
 function jsonResponse(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), {
@@ -28,15 +28,31 @@ function Probe(): React.JSX.Element {
       <span data-testid="portal">{session.portal ?? 'null'}</span>
       <span data-testid="role">{session.activeRole ?? 'null'}</span>
       <span data-testid="company">{session.activeCompanyId ?? 'null'}</span>
+      <span data-testid="membership">{session.activeMembershipId ?? 'null'}</span>
+      <span data-testid="memberships">{session.memberships.length}</span>
       <button
         type="button"
         onClick={() =>
           void session
             .login('usuario@empresa.com', 'secreto')
-            .then(() => session.selectContext('00000000-0000-0000-0000-000000000001'))
+            .then((outcome) => {
+              if (outcome.kind === 'authenticated') {
+                return session.selectContext('00000000-0000-0000-0000-000000000001');
+              }
+              return undefined;
+            })
         }
       >
         Ingresar
+      </button>
+      <button
+        type="button"
+        onClick={() => void session.verifyMfa('Totp', '123456')}
+      >
+        Verificar código
+      </button>
+      <button type="button" onClick={() => void session.switchContext('00000000-0000-0000-0000-000000000002')}>
+        Cambiar de empresa
       </button>
       <button type="button" onClick={() => void session.logout()}>
         Cerrar sesión
@@ -45,7 +61,7 @@ function Probe(): React.JSX.Element {
   );
 }
 
-describe('SessionProvider (Doc 16 §3)', () => {
+describe('SessionProvider (Doc 16 §3, contrato 1.16.0)', () => {
   beforeEach(() => {
     clearTokens();
   });
@@ -56,24 +72,23 @@ describe('SessionProvider (Doc 16 §3)', () => {
     vi.restoreAllMocks();
   });
 
-  it('login guarda el token en memoria y resuelve el portal por rol', async () => {
+  it('login guarda el token en memoria, expone membresías y resuelve el portal por rol', async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url.includes('/auth/login')) {
         return jsonResponse(200, {
-          accessToken: fakeJwt({ role: 'CMP Admin Full' }),
+          sessionId: '01980000-0000-7000-8000-00000000000f',
+          accessToken: fakeJwt({ role: 'Company Administrator', company_id: 'c1', membership_id: 'm1' }),
           expiresAtUtc: '2099-01-01T00:00:00Z',
+          mfaRequired: false,
           memberships: [
-            {
-              companyId: '00000000-0000-0000-0000-000000000001',
-              companyName: 'Empresa Uno',
-              role: 'Company Administrator'
-            }
+            { companyId: 'c1', membershipId: 'm1', role: 'Company Administrator' },
+            { companyId: 'c2', membershipId: 'm2', role: 'Company Administrator' }
           ]
         });
       }
       return jsonResponse(200, {
-        accessToken: fakeJwt({ role: 'CMP Admin Full', company_id: '00000000-0000-0000-0000-000000000001' }),
+        accessToken: fakeJwt({ role: 'Company Administrator', company_id: 'c2', membership_id: 'm2' }),
         expiresAtUtc: '2099-01-01T00:00:00Z'
       });
     });
@@ -86,13 +101,58 @@ describe('SessionProvider (Doc 16 §3)', () => {
     );
 
     await act(async () => {
-      screen.getByText('Ingresar', { selector: 'button' }).click();
+      screen.getByText('Ingresar').click();
     });
 
     await waitFor(() => {
-      expect(screen.getByTestId('portal').textContent).toBe('platform');
+      expect(screen.getByTestId('memberships').textContent).toBe('2');
     });
     expect(getAccessToken()).not.toBeNull();
+    expect(screen.getByTestId('portal').textContent).toBe('company');
+  });
+
+  it('login con MFA requerido no emite tokens hasta verificar el código', async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('/auth/login')) {
+        return jsonResponse(200, {
+          sessionId: '01980000-0000-7000-8000-00000000000f',
+          mfaRequired: true,
+          mfaChallengeType: 'Totp',
+          memberships: []
+        });
+      }
+      if (url.includes('/auth/mfa/verify')) {
+        return jsonResponse(200, {
+          accessToken: fakeJwt({ role: 'CMP Admin Full' }),
+          expiresAtUtc: '2099-01-01T00:00:00Z'
+        });
+      }
+      throw new Error('fetch inesperado: ' + url);
+    });
+    const client = new AuthClient({ fetchImpl: fetchMock as unknown as typeof fetch });
+
+    render(
+      <SessionProvider client={client}>
+        <Probe />
+      </SessionProvider>
+    );
+
+    await act(async () => {
+      screen.getByText('Ingresar').click();
+    });
+
+    // Sin tokens tras el login con MFA pendiente.
+    expect(getAccessToken()).toBeNull();
+
+    await act(async () => {
+      screen.getByText('Verificar código').click();
+    });
+
+    await waitFor(() => {
+      expect(getAccessToken()).not.toBeNull();
+    });
+    expect(screen.getByTestId('portal').textContent).toBe('platform');
   });
 
   it('logout limpia el estado en memoria y notifica al backend', async () => {
@@ -102,8 +162,11 @@ describe('SessionProvider (Doc 16 §3)', () => {
         return new Response(null, { status: 204 });
       }
       return jsonResponse(200, {
-        accessToken: fakeJwt({ role: 'Company Administrator', company_id: 'c1' }),
-        expiresAtUtc: '2099-01-01T00:00:00Z'
+        sessionId: '01980000-0000-7000-8000-00000000000f',
+        accessToken: fakeJwt({ role: 'Company Administrator', company_id: 'c1', membership_id: 'm1' }),
+        expiresAtUtc: '2099-01-01T00:00:00Z',
+        mfaRequired: false,
+        memberships: []
       });
     });
     const client = new AuthClient({ fetchImpl: fetchMock as unknown as typeof fetch });

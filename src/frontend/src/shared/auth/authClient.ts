@@ -117,6 +117,29 @@ export class AuthClient {
   }
 
   /**
+   * GET binario (visualizador PDF, Doc 16 §4.3): Bearer en memoria,
+   * correlación y parseo de errores RFC 9457; devuelve la Response cruda
+   * para leer el blob.
+   */
+  async getBlob(path: string, correlationId: string = generateCorrelationId()): Promise<Response> {
+    const response = await this.sendWithAuth('GET', path, undefined, correlationId);
+    if (response.status === 401 && this.canRefresh(path)) {
+      const refreshed = await this.refreshSilently();
+      if (refreshed) {
+        const retry = await this.sendWithAuth('GET', path, undefined, correlationId);
+        if (!retry.ok) {
+          throw await this.toApiError(retry, correlationId);
+        }
+        return retry;
+      }
+    }
+    if (!response.ok) {
+      throw await this.toApiError(response, correlationId);
+    }
+    return response;
+  }
+
+  /**
    * Renovación silenciosa single-flight (Doc 16 §3.1 regla 3): un solo intento
    * concurrente; las peticiones en cola esperan el mismo resultado.
    * Devuelve true si la sesión quedó renovada.

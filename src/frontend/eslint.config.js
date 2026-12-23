@@ -13,6 +13,11 @@ export default tseslint.config(
         'error',
         { name: 'localStorage', message: 'Prohibido por Doc 16 §4: los tokens viven solo en memoria.' },
         { name: 'sessionStorage', message: 'Prohibido por Doc 16 §4: los tokens viven solo en memoria.' }
+      ],
+      // Parámetros no usados a propósito (mocks de fetch) se marcan con guion bajo.
+      '@typescript-eslint/no-unused-vars': [
+        'error',
+        { argsIgnorePattern: '^_', varsIgnorePattern: '^_' }
       ]
     }
   }

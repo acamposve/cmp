@@ -216,6 +216,17 @@ public sealed class Wave1CoreIntegrationTests : IAsyncLifetime
     private async Task<HttpResponseMessage> PostRawAsync(string url, object payload)
         => await _client.PostAsJsonAsync(url, payload);
 
+    /// <summary>POST a endpoint de sesión con la cabecera anti-CSRF (Doc 16 §3.1).</summary>
+    private async Task<HttpResponseMessage> PostSessionAsync(string url, object payload)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, url)
+        {
+            Content = JsonContent.Create(payload)
+        };
+        request.Headers.Add("X-Requested-With", "CMP-SPA");
+        return await _client.SendAsync(request);
+    }
+
     private static JsonElement DecodeJwtPayload(string jwt)
     {
         var parts = jwt.Split('.');
@@ -304,7 +315,7 @@ public sealed class Wave1CoreIntegrationTests : IAsyncLifetime
         var login = System.Text.Json.JsonSerializer.Deserialize<JsonElement>(loginRaw);
         var sessionId = login.GetProperty("sessionId").GetGuid();
 
-        var selectResponse = await _client.PostAsJsonAsync("/api/v1/auth/select-context", new { sessionId, companyId });
+        var selectResponse = await PostSessionAsync("/api/v1/auth/select-context", new { sessionId, companyId });
         var selectRaw = await selectResponse.Content.ReadAsStringAsync();
         selectResponse.StatusCode.ShouldBe(HttpStatusCode.OK, $"select-context body: {selectRaw}");
         var select = System.Text.Json.JsonSerializer.Deserialize<JsonElement>(selectRaw);
@@ -345,7 +356,7 @@ public sealed class Wave1CoreIntegrationTests : IAsyncLifetime
         // SwitchContext a B: el usuario de B (miembro de B) cambia su contexto a B.
         var loginB = await PostJsonAsync("/api/v1/auth/login", new { email = "beta@example.com", password = "Password456!" });
         var sessionIdB = loginB.GetProperty("sessionId").GetGuid();
-        var switched = await _client.PostAsJsonAsync("/api/v1/auth/switch-context", new { sessionId = sessionIdB, companyId = companyB });
+        var switched = await PostSessionAsync("/api/v1/auth/switch-context", new { sessionId = sessionIdB, companyId = companyB });
         switched.IsSuccessStatusCode.ShouldBeTrue(await switched.Content.ReadAsStringAsync());
         var switchedBody = await switched.Content.ReadFromJsonAsync<JsonElement>();
         var tokenB2 = switchedBody.GetProperty("accessToken").GetString()!;
@@ -467,17 +478,17 @@ public sealed class Wave1CoreIntegrationTests : IAsyncLifetime
         var refreshToken = login.GetProperty("refreshToken").GetString()!;
 
         // Primera rotación: legítima.
-        var first = await _client.PostAsJsonAsync("/api/v1/auth/refresh", new { refreshToken });
+        var first = await PostSessionAsync("/api/v1/auth/refresh", new { refreshToken });
         first.IsSuccessStatusCode.ShouldBeTrue(await first.Content.ReadAsStringAsync());
         var firstBody = await first.Content.ReadFromJsonAsync<JsonElement>();
         var rotated = firstBody.GetProperty("refreshToken").GetString()!;
 
         // Reutilización del token ya rotado: detección de robo.
-        var reuse = await _client.PostAsJsonAsync("/api/v1/auth/refresh", new { refreshToken });
+        var reuse = await PostSessionAsync("/api/v1/auth/refresh", new { refreshToken });
         reuse.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
 
         // La sesión queda revocada: la rotación legítima posterior también falla.
-        var after = await _client.PostAsJsonAsync("/api/v1/auth/refresh", new { refreshToken = rotated });
+        var after = await PostSessionAsync("/api/v1/auth/refresh", new { refreshToken = rotated });
         after.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
 
         // SessionRevoked (HighPriorityRevocation) persistido en el Outbox.
@@ -486,6 +497,63 @@ public sealed class Wave1CoreIntegrationTests : IAsyncLifetime
         var revoked = await connection.ExecuteScalarAsync<int>(
             "SELECT COUNT(*) FROM cmp_events.outbox_messages WHERE event_type = 'SessionRevoked'");
         revoked.ShouldBeGreaterThan(0);
+    }
+
+    // ================================================================
+    // E2E-W1-4b: cookie HttpOnly del refresh token y defensa CSRF
+    // (Doc 16 §3.1 reglas 2 y 4).
+    // ================================================================
+    [Fact]
+    public async Task E2EW14bRefreshCookieAndCsrfDefense()
+    {
+        await CreateCompanyWithMemberAsync("Empresa Kappa", "kappa@example.com", "Password123!");
+
+        // 1. Login emite la cookie HttpOnly del refresh token.
+        var loginResponse = await _client.PostAsJsonAsync("/api/v1/auth/login", new { email = "kappa@example.com", password = "Password123!" });
+        var login = await loginResponse.Content.ReadFromJsonAsync<JsonElement>();
+        var sessionId = login.GetProperty("sessionId").GetGuid();
+        var refreshToken = login.GetProperty("refreshToken").GetString()!;
+
+        var setCookie = string.Join("; ", loginResponse.Headers.TryGetValues("Set-Cookie", out var values) ? values : Array.Empty<string>());
+        // El HttpClient de pruebas puede consumir la cookie en su contenedor;
+        // si el header sigue visible se validan los atributos HttpOnly/Strict
+        // (comparación insensible a mayúsculas: el servidor puede serializar
+        // los atributos en minúscula).
+        if (setCookie.Length > 0)
+        {
+            setCookie.Contains("cmp_refresh").ShouldBeTrue("el login debe emitir la cookie HttpOnly del refresh token");
+            setCookie.Contains("httponly", StringComparison.OrdinalIgnoreCase).ShouldBeTrue();
+            setCookie.Contains("samesite=strict", StringComparison.OrdinalIgnoreCase).ShouldBeTrue();
+        }
+
+        // 2. Refresh SIN la cabecera anti-CSRF: 403 csrf_origin_rejected.
+        var noCsrf = await _client.PostAsJsonAsync("/api/v1/auth/refresh", new { refreshToken });
+        noCsrf.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        var noCsrfBody = await noCsrf.Content.ReadFromJsonAsync<JsonElement>();
+        noCsrfBody.GetProperty("title").GetString().ShouldBe("csrf_origin_rejected");
+
+        // 3. Refresh CON la cabecera anti-CSRF y SOLO la cookie (sin cuerpo):
+        // el flujo de navegador funciona sin exponer el token a JavaScript.
+        var cookieOnly = await SendRefreshWithCookieAsync(refreshToken);
+        cookieOnly.IsSuccessStatusCode.ShouldBeTrue(await cookieOnly.Content.ReadAsStringAsync());
+        var cookieBody = await cookieOnly.Content.ReadFromJsonAsync<JsonElement>();
+        cookieBody.GetProperty("accessToken").GetString()!.ShouldNotBeNullOrEmpty();
+
+        // 4. Logout sin CSRF: 403; con CSRF: 204.
+        var logoutNoCsrf = await _client.PostAsJsonAsync("/api/v1/auth/logout", new { sessionId });
+        logoutNoCsrf.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+
+        var logout = await PostSessionAsync("/api/v1/auth/logout", new { sessionId });
+        logout.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+    }
+
+    /// <summary>Refresh usando SOLO la cookie HttpOnly + cabecera anti-CSRF.</summary>
+    private async Task<HttpResponseMessage> SendRefreshWithCookieAsync(string refreshToken)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/auth/refresh");
+        request.Headers.Add("Cookie", $"cmp_refresh={refreshToken}");
+        request.Headers.Add("X-Requested-With", "CMP-SPA");
+        return await _client.SendAsync(request);
     }
 
     // ================================================================

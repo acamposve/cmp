@@ -13,12 +13,10 @@ import {
   PlatformCompanies,
   PlatformDashboard,
   PlatformInvoices,
-  PlatformIntegrations,
   PlatformIncidents,
   PlatformLayout,
   PlatformPrivacy,
-  PlatformProducts,
-  PlatformSubscriptions
+  PendingView
 } from '../app-platform/PlatformViews';
 import {
   CompanyDashboard,
@@ -76,15 +74,15 @@ function AppRoutes(): React.JSX.Element {
           </RequirePortal>
         }
       >
-        <Route index element={<PlatformDashboard />} />
-        <Route path="empresas" element={<PlatformCompanies />} />
-        <Route path="productos" element={<PlatformProducts />} />
-        <Route path="suscripciones" element={<PlatformSubscriptions />} />
-        <Route path="facturas" element={<PlatformInvoices />} />
-        <Route path="integraciones" element={<PlatformIntegrations />} />
-        <Route path="auditoria" element={<PlatformAudit />} />
-        <Route path="incidentes" element={<PlatformIncidents />} />
-        <Route path="privacidad" element={<PlatformPrivacy />} />
+        <Route index element={<PlatformDashboard client={authClient} />} />
+        <Route path="empresas" element={<PlatformCompanies client={authClient} />} />
+        <Route path="productos" element={<PendingView title="Productos y módulos" />} />
+        <Route path="suscripciones" element={<PendingView title="Suscripciones y licencias" />} />
+        <Route path="facturas" element={<PlatformInvoices client={authClient} />} />
+        <Route path="integraciones" element={<PendingView title="Integraciones" />} />
+        <Route path="auditoria" element={<PlatformAudit client={authClient} />} />
+        <Route path="incidentes" element={<PlatformIncidents client={authClient} />} />
+        <Route path="privacidad" element={<PlatformPrivacy client={authClient} />} />
       </Route>
 
       <Route
@@ -96,11 +94,11 @@ function AppRoutes(): React.JSX.Element {
         }
       >
         <Route index element={<CompanyDashboard />} />
-        <Route path="perfil" element={<CompanyProfile />} />
-        <Route path="facturas" element={<CompanyInvoices />} />
-        <Route path="licencias" element={<CompanyLicenses />} />
-        <Route path="documentos" element={<CompanyDocuments />} />
-        <Route path="usuarios" element={<CompanyUsers />} />
+        <Route path="perfil" element={<CompanyProfile client={authClient} />} />
+        <Route path="facturas" element={<CompanyInvoices client={authClient} />} />
+        <Route path="licencias" element={<CompanyLicenses client={authClient} />} />
+        <Route path="documentos" element={<CompanyDocuments client={authClient} />} />
+        <Route path="usuarios" element={<CompanyUsers client={authClient} />} />
       </Route>
 
       <Route path="/" element={<PortalRedirect />} />
