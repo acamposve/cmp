@@ -10,8 +10,8 @@ import { PdfViewer, downloadDocument } from '../shared/components/PdfViewer';
 import type { DocumentRef } from '../shared/components/PdfViewer';
 import type { AuthClient } from '../shared/auth/authClient';
 import { formatDate } from '../shared/formatting/formatters';
-import { company, common } from '../shared/i18n-es/messages';
-
+import { useSession } from '../shared/auth/sessionContext';
+import { company, common, selfService } from '../shared/i18n-es/messages';
 
 /** Navegación del Portal de Empresa (Doc 16 §2.3). */
 const NAV_ITEMS: PortalNavItem[] = [
@@ -20,7 +20,9 @@ const NAV_ITEMS: PortalNavItem[] = [
   { to: '/empresa/facturas', label: company.invoices },
   { to: '/empresa/licencias', label: company.licenses },
   { to: '/empresa/documentos', label: company.documents },
-  { to: '/empresa/usuarios', label: company.users }
+  { to: '/empresa/usuarios', label: company.users },
+  { to: '/empresa/mis-sesiones', label: company.mySessions },
+  { to: '/empresa/mi-privacidad', label: selfService.privacyTitle }
 ];
 
 /** Props comunes de las vistas del Portal de Empresa. */
@@ -44,16 +46,18 @@ export function CompanyDashboard(): React.JSX.Element {
 
 /** Perfil de la empresa (Doc 03). */
 export function CompanyProfile({ client }: CompanyViewProps): React.JSX.Element {
+  const { activeCompanyId } = useSession();
   return (
     <section>
       <h1>{company.profile}</h1>
       <ResourceList
         client={client}
-        path="/api/v1/companies"
+        path={`/api/v1/companies/${activeCompanyId ?? ''}`}
         queryKey="company-profile"
+        selectRows={(data) => [data]}
         rowKey={(row) => String((row as { id?: string }).id ?? '')}
         columns={[
-          { key: 'name', label: 'Nombre' },
+          { key: 'legalName', label: 'Nombre' },
           { key: 'status', label: 'Estado' }
         ]}
       />
@@ -70,30 +74,38 @@ export function CompanyInvoices({ client }: CompanyViewProps): React.JSX.Element
       <h1>{company.invoices}</h1>
       <ResourceList
         client={client}
-        path="/api/v1/billing/invoices"
+        path="/api/v1/billing-documents"
         queryKey="company-invoices"
         rowKey={(row) => String((row as { id?: string }).id ?? '')}
         columns={[
-          { key: 'invoiceNumber', label: 'Número' },
+          { key: 'externalDocumentRef', label: 'Número' },
           { key: 'status', label: 'Estado' },
-          { key: 'issuedAtUtc', label: 'Emisión', render: (row) => formatDate((row as { issuedAtUtc?: string }).issuedAtUtc ?? '') },
+          { key: 'issuedAt', label: 'Emisión', render: (row) => formatDate((row as { issuedAt: string }).issuedAt) },
           {
             key: 'pdf',
             label: 'Documento',
-            render: (row) => (
-              <button
-                type="button"
-                onClick={() =>
-                  setViewerDoc({
-                    documentId: String((row as { documentId?: string }).documentId ?? ''),
-                    fileName: `factura-${String((row as { invoiceNumber?: string }).invoiceNumber ?? '')}.pdf`,
-                    mimeType: 'application/pdf'
-                  })
-                }
-              >
-                {common.pdfViewerTitle}
-              </button>
-            )
+            // InvoiceSummary aún no publica el documento asociado (brecha de
+            // contrato registrada en el Tracker): sin él no se ofrece el visor.
+            render: (row) => {
+              const { documentId, externalDocumentRef } = row as {
+                documentId?: string;
+                externalDocumentRef: string;
+              };
+              return documentId !== undefined ? (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setViewerDoc({
+                      documentId,
+                      fileName: `factura-${externalDocumentRef}.pdf`,
+                      mimeType: 'application/pdf'
+                    })
+                  }
+                >
+                  {common.pdfViewerTitle}
+                </button>
+              ) : null;
+            }
           }
         ]}
       />
@@ -115,9 +127,9 @@ export function CompanyLicenses({ client }: CompanyViewProps): React.JSX.Element
         queryKey="company-licenses"
         rowKey={(row) => String((row as { id?: string }).id ?? '')}
         columns={[
-          { key: 'productName', label: 'Producto' },
+          { key: 'productId', label: 'Producto' },
           { key: 'status', label: 'Estado' },
-          { key: 'expiresAtUtc', label: 'Vence', render: (row) => formatDate((row as { expiresAtUtc?: string }).expiresAtUtc ?? '') }
+          { key: 'issuedAt', label: 'Emitida', render: (row) => formatDate((row as { issuedAt: string }).issuedAt) }
         ]}
       />
     </section>

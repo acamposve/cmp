@@ -8,7 +8,7 @@ export default defineConfig({
     port: 5173,
     proxy: {
       // Proxy al API local (docker-compose, Doc 15 §3).
-      '/api': 'http://localhost:8080'
+      '/api': process.env['CMP_API_URL'] ?? 'http://localhost:8080'
     }
   },
   build: {

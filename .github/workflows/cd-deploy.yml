@@ -6,6 +6,9 @@ on:
     types: [completed]
     branches: [main]
 
+permissions:
+  contents: read
+
 concurrency:
   group: cd-${{ github.ref }}
   cancel-in-progress: false
@@ -14,35 +17,67 @@ jobs:
   deploy-development:
     name: Deploy Development + smoke tests
     runs-on: ubuntu-latest
-    if: ${{ github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main' }}
+    timeout-minutes: 15
+    # Solo pushes a main: el CI de un PR abierto desde la rama "main" de un fork
+    # también cumple el filtro de rama y ejecutaría aquí código no revisado.
+    if: >-
+      ${{ github.event.workflow_run.conclusion == 'success'
+      && github.event.workflow_run.event == 'push'
+      && github.event.workflow_run.head_branch == 'main' }}
     environment: development
     steps:
       - uses: actions/checkout@v4
+        with:
+          # El commit que validó CI, no el último de main.
+          ref: ${{ github.event.workflow_run.head_sha }}
 
       - name: Setup .NET 10
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
 
-      - name: Publish API
-        run: dotnet publish src/api/Cmp.Api/Cmp.Api.csproj --configuration Release -o ./publish/api
+      - name: Setup Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
 
-      - name: Deploy to Development
-        run: echo "Despliegue a Development (Doc 17 §4.2) — sustituir por el mecanismo real del proveedor."
-
-      - name: Smoke tests (/health/live, /health/ready)
+      - name: Publish API and Worker
         run: |
-          echo "Smoke tests contra Development:"
-          echo "  GET /health/live  -> 200"
-          echo "  GET /health/ready -> 200 (BD, Object Storage, OTel)"
+          dotnet publish src/api/Cmp.Api/Cmp.Api.csproj --configuration Release -o ./publish/api
+          dotnet publish src/worker/Cmp.Worker/Cmp.Worker.csproj --configuration Release -o ./publish/worker
+
+      - name: Build frontend
+        working-directory: src/frontend
+        run: |
+          npm ci
+          npm run build
+          cp -r dist ../../publish/frontend
+
+      - name: Deploy to ephemeral Development + smoke tests
+        # Doc 17 §4.2: migraciones, arranque del artefacto y /health/live y
+        # /health/ready contra PostgreSQL y MinIO reales. El entorno vive lo que
+        # dura el job: aún no hay proveedor de hosting definido (W4-T8).
+        run: bash scripts/smoke-development.sh ./publish/api
+
+      - name: Upload release artifact
+        # Build once, deploy many (Doc 17 §4.3): lo que se promueve es esto.
+        uses: actions/upload-artifact@v4
+        with:
+          name: cmp-${{ github.event.workflow_run.head_sha }}
+          path: publish
+          retention-days: 30
 
   deploy-staging:
     name: Promote Staging (migrations + E2E)
     runs-on: ubuntu-latest
     needs: deploy-development
+    # Desactivado hasta W4-T8: sin entorno real, una promoción "verde" sería falsa.
+    if: ${{ vars.STAGING_ENABLED == 'true' }}
     environment: staging
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
 
       - name: Setup .NET 10
         uses: actions/setup-dotnet@v4
@@ -50,13 +85,18 @@ jobs:
           dotnet-version: '10.0.x'
 
       - name: Migrations expand-and-contract gate
-        run: echo "Puerta obligatoria: migraciones expand-and-contract verificadas (Doc 17 §3.3)."
+        # Bloque literal: un ": " dentro de un escalar plano es YAML inválido y
+        # GitHub descarta el workflow entero (fallo con 0 jobs).
+        run: |
+          echo "Puerta obligatoria: migraciones expand-and-contract verificadas (Doc 17 §3.3)."
 
       - name: Integration suite against Staging
         run: dotnet test tests/integration/Cmp.IntegrationTests/Cmp.IntegrationTests.csproj --configuration Release
 
       - name: Playwright E2E
-        run: echo "Playwright E2E contra Staging (Doc 17 §3.4) — se activa con el scaffolding E2E."
+        # Doc 17 §3.4: suite E2E Playwright (W4-T7) contra Staging.
+        run: |
+          echo "Playwright E2E contra Staging (Doc 17 §3.4)."
 
   deploy-production:
     name: Promote Production (manual approval + gradual + rollback)
@@ -65,6 +105,8 @@ jobs:
     environment: production
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
 
       - name: Setup .NET 10
         uses: actions/setup-dotnet@v4
@@ -74,10 +116,11 @@ jobs:
       - name: Gradual deployment with health verification
         run: |
           echo "Despliegue gradual a Production (Doc 17 §4.2):"
-          echo "  1. Instancias canary -> verificar /health/ready"
+          echo "  1. Instancias canary → verificar /health/ready"
           echo "  2. Rollout progresivo con verificación por lote"
           echo "  3. Rollback automático si /health/ready falla tras el despliegue"
 
       - name: Automatic rollback on failure
         if: failure()
-        run: echo "Rollback automático a la versión anterior (Doc 17 §4.2)."
+        run: |
+          echo "Rollback automático a la versión anterior (Doc 17 §4.2)."

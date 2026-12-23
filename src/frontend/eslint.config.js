@@ -3,7 +3,7 @@ import tseslint from 'typescript-eslint';
 
 // ESLint flat config del frontend administrativo CMP (Doc 16 §2).
 export default tseslint.config(
-  { ignores: ['dist/', 'src/shared/api/schema.d.ts', 'src/shared/api/generated/'] },
+  { ignores: ['dist/', 'playwright-report/', 'test-results/', 'src/shared/api/schema.d.ts', 'src/shared/api/generated/'] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {

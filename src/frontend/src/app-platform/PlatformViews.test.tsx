@@ -7,6 +7,7 @@ import {
   PlatformDashboard,
   PlatformInvoices
 } from './PlatformViews';
+import { SessionProvider } from '../shared/auth/sessionContext';
 import { clearTokens } from '../shared/auth/tokenStore';
 
 // Doc 16 §5.2 / U12: vistas de negocio del Portal de Plataforma.
@@ -25,7 +26,7 @@ describe('Vistas de negocio del Portal de Plataforma (Doc 16 §5.2, U12)', () =>
     vi.restoreAllMocks();
   });
 
-  it('el dashboard muestra contadores enteros formateados (1.234,56)', async () => {
+  it('el dashboard muestra contadores enteros formateados (1.234)', async () => {
     const fetchMock = vi.fn(async (_input: RequestInfo | URL): Promise<Response> =>
       jsonResponse(200, { activeCompanies: 1234, pendingInvoices: 56 })
     );
@@ -38,22 +39,24 @@ describe('Vistas de negocio del Portal de Plataforma (Doc 16 §5.2, U12)', () =>
     );
 
     await waitFor(() => {
-      expect(screen.getByText('1.234,00')).toBeDefined();
+      expect(screen.getByText('1.234')).toBeDefined();
     });
-    expect(screen.getByText('56,00')).toBeDefined();
+    expect(screen.getByText('56')).toBeDefined();
   });
 
   it('la vista de facturas NO muestra importes (constitution §2.2)', async () => {
     const fetchMock = vi.fn(async (_input: RequestInfo | URL): Promise<Response> =>
       jsonResponse(200, [
-        { id: 'i1', invoiceNumber: 'F-001', status: 'Overdue', issuedAtUtc: '2026-12-01T10:00:00Z', totalAmount: 9999.99 }
+        { id: 'i1', externalDocumentRef: 'F-001', status: 'Pending', issuedAt: '2026-12-01T10:00:00Z', totalAmount: 9999.99 }
       ])
     );
     const client = new AuthClient({ fetchImpl: fetchMock as unknown as typeof fetch });
 
     render(
       <QueryClientProvider client={new QueryClient()}>
-        <PlatformInvoices client={client} />
+        <SessionProvider client={client}>
+          <PlatformInvoices client={client} />
+        </SessionProvider>
       </QueryClientProvider>
     );
 
@@ -67,7 +70,7 @@ describe('Vistas de negocio del Portal de Plataforma (Doc 16 §5.2, U12)', () =>
   it('las empresas se listan con fecha DD/MM/YYYY', async () => {
     const fetchMock = vi.fn(async (_input: RequestInfo | URL): Promise<Response> =>
       jsonResponse(200, [
-        { id: 'c1', name: 'Empresa Uno', status: 'Active', createdAt: '2026-12-07T15:30:00Z' }
+        { id: 'c1', legalName: 'Empresa Uno', status: 'Active', registeredAtUtc: '2026-12-07T15:30:00Z' }
       ])
     );
     const client = new AuthClient({ fetchImpl: fetchMock as unknown as typeof fetch });

@@ -67,6 +67,14 @@ export function describeApiError(error: unknown): string {
   return 'Ocurrió un error inesperado.';
 }
 
+/**
+ * Indica si el error lleva el código estable dado. El backend lo publica en
+ * `code` (contrato RFC 9457) y, en los endpoints de Identity, en `title`.
+ */
+export function hasProblemCode(error: unknown, code: string): boolean {
+  return error instanceof ApiError && (error.problem.code === code || error.problem.title === code);
+}
+
 /** Extrae el correlationId de un error (para mostrarlo/copiarlo en la UI). */
 export function correlationIdOf(error: unknown): string | null {
   if (error instanceof ApiError) {

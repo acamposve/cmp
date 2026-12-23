@@ -59,6 +59,63 @@ export const company = {
   privacyRequests: 'Mis solicitudes de privacidad'
 } as const;
 
+/** Etiquetas de los contadores del dashboard (DashboardSummaryResponse). */
+export const dashboardCounters: Record<string, string> = {
+  activeCompanies: 'Empresas activas',
+  suspendedCompanies: 'Empresas suspendidas',
+  registeredInvoices: 'Facturas registradas',
+  pendingInvoices: 'Facturas pendientes',
+  overdueInvoices: 'Facturas vencidas',
+  activeSubscriptions: 'Suscripciones activas',
+  activeLicenses: 'Licencias activas',
+  activeModules: 'Módulos activos',
+  totalUsers: 'Usuarios totales',
+  companiesOverUserQuota: 'Empresas sobre la cuota de usuarios',
+  activeIntegrations: 'Integraciones activas',
+  eventsDelivered: 'Eventos entregados',
+  eventsPending: 'Eventos pendientes',
+  deadLetterCount: 'Eventos en Dead Letter'
+};
+
+/** Textos de la anulación de facturas (Doc 08 §2.3, Doc 16 §3.3). */
+export const voidInvoice = {
+  action: 'Anular',
+  title: 'Anular factura',
+  reason: 'Motivo de la anulación',
+  submit: 'Continuar con la anulación'
+} as const;
+
+/** Textos del visor PDF (Doc 16 §4.3). */
+export const pdfViewer = {
+  previousPage: 'Página anterior',
+  nextPage: 'Página siguiente',
+  page: 'Ir a la página',
+  pageOf: (page: number, total: number): string => `Página ${page} de ${total}`,
+  zoom: 'Nivel de zoom',
+  zoomIn: 'Acercar',
+  zoomOut: 'Alejar',
+  fitPage: 'Ajustar a página'
+} as const;
+
+/** Textos del autoservicio de sesiones y privacidad (Doc 16 §2.3 regla 4). */
+export const selfService = {
+  privacyTitle: 'Mi privacidad',
+  startedAt: 'Inicio',
+  actions: 'Acciones',
+  currentSession: 'Sesión actual',
+  closeSession: 'Cerrar esta sesión',
+  closeOtherSessions: 'Cerrar las demás sesiones',
+  purpose: 'Finalidad',
+  textVersion: 'Versión del texto',
+  status: 'Estado',
+  grantedAt: 'Otorgado',
+  requestType: 'Tipo de solicitud',
+  submittedAt: 'Presentada',
+  dueAt: 'Vence',
+  requestAccess: 'Solicitar acceso a mis datos',
+  requestSubmitted: 'Su solicitud de acceso fue presentada.'
+} as const;
+
 /** Textos de autenticación. */
 export const auth = {
   loginTitle: 'Iniciar sesión',
@@ -73,7 +130,12 @@ export const auth = {
   mfaTitle: 'Verificación en dos pasos',
   mfaMessage: 'Su cuenta está protegida con verificación adicional. Ingrese el código de su factor configurado.',
   mfaEnrollmentMessage:
-    'Su rol exige verificación en dos pasos obligatoria. Debe inscribir un factor MFA antes de continuar (contacte al administrador de la plataforma).',
+    'Su rol exige verificación en dos pasos obligatoria. Debe inscribir un factor MFA antes de continuar.',
+  mfaEnrollmentTitle: 'Configurar verificación en dos pasos',
+  mfaEnrollmentStart: 'Configurar aplicación autenticadora',
+  mfaEnrollmentSecret: 'Clave para su aplicación autenticadora',
+  mfaEnrollmentConfirm: 'Confirmar inscripción',
+  mfaEnrollmentDone: 'Factor inscrito. Inicie sesión nuevamente para verificarlo.',
   mfaCodeLabel: 'Código de verificación',
   mfaVerifyButton: 'Verificar código',
   stepUpTitle: 'Confirmación adicional requerida',

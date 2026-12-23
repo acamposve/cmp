@@ -133,9 +133,9 @@
 | Pruebas de arquitectura (NetArchTest) | ✅ | `tests/architecture/Cmp.ArchitectureTests` |
 | Pruebas de contratos | ✅ | `tests/contracts/Cmp.ContractTests` |
 | CI (build, format, vulnerable, Spectral, oasdiff, Gitleaks, frontend) | ✅ | `.github/workflows/ci.yml` |
-| CD Development | ✅ | `.github/workflows/cd-deploy.yml` |
+| CD Development | ⚠️ Entorno efímero con smoke tests reales; sin proveedor de hosting (W4-T8) | `.github/workflows/cd-deploy.yml` |
 | **Umbral de cobertura ≥ 80 % Dominio/Aplicación** | ✅ **Resuelto (W2-T2):** gate con `-assemblyfilters` (sintaxis ReportGenerator 5.x) sobre todos los ensamblados `Domain/Application` implementados (placeholders excluidos) y fallo real si el agregado < 80 %; medición local: **84,2 %** agregado con Integrations incluido (W3-T7, 18/12/2026) | `.github/workflows/ci.yml` (job `backend-ci`, paso "Coverage threshold") |
-| E2E Playwright | ❌ Ausente (W4-T7) | — |
+| E2E Playwright | ✅ E2E-1 a E2E-15 contra un doble del API validado con el contrato (W4-T7) | `src/frontend/e2e/` |
 | Validación Staging / PITR | ❌ Ausente (W4-T8) | `deploy/staging/` vacío |
 
 **Avance pruebas/CI: 60 %.**

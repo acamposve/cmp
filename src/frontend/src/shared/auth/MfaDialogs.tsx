@@ -77,6 +77,84 @@ export function MfaChallengeView({
   );
 }
 
+/**
+ * Enrolamiento TOTP guiado (Doc 16 §3.2 regla 2): el contexto exige MFA y no
+ * hay factor inscrito. Usa el token restringido mfa_enrollment; no hay sesión
+ * hasta volver a iniciarla con el factor nuevo.
+ */
+export function MfaEnrollmentView({
+  enrollmentToken,
+  onEnrolled
+}: {
+  enrollmentToken: string;
+  onEnrolled: () => void;
+}): React.JSX.Element {
+  const { enrollTotp } = useSession();
+  const [secret, setSecret] = useState<string | null>(null);
+  const [code, setCode] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const run = async (totpCode?: string): Promise<void> => {
+    setSubmitting(true);
+    setError(null);
+    try {
+      const result = await enrollTotp(enrollmentToken, totpCode);
+      if (result.enrolled) {
+        onEnrolled();
+      } else {
+        setSecret(result.totpSecretBase32 ?? null);
+      }
+    } catch (err) {
+      setError(describeApiError(err));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <main className="cmp-mfa-enrollment">
+      <h1>{auth.mfaEnrollmentTitle}</h1>
+      <p>{auth.mfaEnrollmentMessage}</p>
+      {error !== null ? (
+        <p role="alert" className="cmp-error">
+          {error}
+        </p>
+      ) : null}
+      {secret === null ? (
+        <button type="button" disabled={submitting} onClick={() => void run()}>
+          {auth.mfaEnrollmentStart}
+        </button>
+      ) : (
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            void run(code);
+          }}
+        >
+          <p>
+            {auth.mfaEnrollmentSecret}: <code>{secret}</code>
+          </p>
+          <label>
+            {auth.mfaCodeLabel}
+            <input
+              type="text"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              required
+              value={code}
+              onChange={(e) => setCode(e.target.value)}
+            />
+          </label>
+          <button type="submit" disabled={submitting}>
+            {auth.mfaEnrollmentConfirm}
+          </button>
+        </form>
+      )}
+    </main>
+  );
+}
+
 /** Diálogo de step-up MFA para operaciones críticas (Doc 16 §3.3). */
 export function StepUpMfaDialog({
   open,
@@ -87,7 +165,7 @@ export function StepUpMfaDialog({
   onVerified: () => void;
   onCancel: () => void;
 }): React.JSX.Element | null {
-  const { verifyMfa } = useSession();
+  const { stepUp } = useSession();
   const [code, setCode] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -103,7 +181,8 @@ export function StepUpMfaDialog({
     try {
       // El step-up reutiliza el endpoint de verificación MFA de la sesión
       // (factor TOTP) — Doc 16 §3.3 regla 2.
-      await verifyMfa('Totp', code);
+      await stepUp(code);
+      setCode('');
       onVerified();
     } catch (err) {
       setError(describeApiError(err));

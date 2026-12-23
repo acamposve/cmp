@@ -5,9 +5,11 @@
  * Alineado con el contrato 1.16.0: LoginResponse con sessionId, mfaRequired
  * y memberships[]; select/switch-context exigen sessionId.
  */
-import { createContext, useContext, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { AuthClient } from './authClient';
+import { decodeJwtPayload } from './jwt';
+import { clearSessionMetadata, readSessionMetadata, saveSessionMetadata } from './sessionMetadata';
 import {
   clearTokens,
   getAccessToken,
@@ -52,8 +54,14 @@ export interface SessionContextValue extends SessionState {
    * desafío MFA (mfaRequired) antes de emitir tokens.
    */
   login: (identifier: string, password: string) => Promise<LoginOutcome>;
-  /** Verificación del desafío MFA (Doc 04 §6.4). */
+  /** Verificación del desafío MFA del login (Doc 04 §6.4). */
   verifyMfa: (factorType: string, code: string) => Promise<void>;
+  /** Step-up MFA de la sesión activa (Doc 16 §3.3); conserva el contexto. */
+  stepUp: (code: string) => Promise<void>;
+  /** Inscripción TOTP: sin código devuelve la semilla; con código la confirma. */
+  enrollTotp: (enrollmentToken: string, totpCode?: string) => Promise<TotpEnrollment>;
+  /** Usuario autenticado (claim "sub"), para el autoservicio de sesiones. */
+  userId: string | null;
   /** Selección de contexto de empresa tras el login (Doc 04 §4.2). */
   selectContext: (companyId: string) => Promise<void>;
   /** Cambio de contexto sin reautenticación (Doc 04 §4.2). */
@@ -66,9 +74,15 @@ export interface SessionContextValue extends SessionState {
 
 /** Resultado del login: sesión lista o desafío MFA pendiente. */
 export type LoginOutcome =
-  | { kind: 'authenticated' }
+  | { kind: 'authenticated'; memberships: Membership[] }
   | { kind: 'mfa-required'; challengeType: string | null }
-  | { kind: 'mfa-enrollment-required' };
+  | { kind: 'mfa-enrollment-required'; enrollmentToken: string };
+
+/** Respuesta de inscripción de factor (EnrollMfaResponse, Doc 04 §3.1). */
+export interface TotpEnrollment {
+  totpSecretBase32?: string | null;
+  enrolled: boolean;
+}
 
 export const SessionContext = createContext<SessionContextValue | null>(null);
 
@@ -99,20 +113,6 @@ interface ContextTokenResponse {
   expiresAtUtc: string;
 }
 
-/** Decodifica el payload de un JWT (sin verificar firma; solo lectura UI). */
-function decodeJwtPayload(jwt: string): Record<string, unknown> {
-  const payload = jwt.split('.')[1];
-  if (payload === undefined) {
-    return {};
-  }
-  try {
-    const json = atob(payload.replace(/-/g, '+').replace(/_/g, '/'));
-    return JSON.parse(json) as Record<string, unknown>;
-  } catch {
-    return {};
-  }
-}
-
 /** Extrae el rol del token contextual (claim "role" o "roles[0]"). */
 function roleFromToken(accessToken: string): string | null {
   const payload = decodeJwtPayload(accessToken);
@@ -138,6 +138,13 @@ function membershipIdFromToken(accessToken: string): string | null {
   const payload = decodeJwtPayload(accessToken);
   const membershipId = payload['membership_id'];
   return typeof membershipId === 'string' ? membershipId : null;
+}
+
+/** Lee un claim de texto del token en memoria (null si no hay sesión). */
+function claimFromMemory(claim: string): string | null {
+  const token = getAccessToken();
+  const value = token !== null ? decodeJwtPayload(token)[claim] : undefined;
+  return typeof value === 'string' ? value : null;
 }
 
 /** Determina el portal según el rol del contexto activo (Doc 16 §2.3). */
@@ -166,18 +173,30 @@ export function SessionProvider({ client, children }: SessionProviderProps): Rea
     const existing = getAccessToken();
     return existing !== null ? roleFromToken(existing) : null;
   });
-  const [memberships, setMemberships] = useState<Membership[]>([]);
-  const [activeCompanyId, setActiveCompanyId] = useState<string | null>(null);
-  const [activeMembershipId, setActiveMembershipId] = useState<string | null>(null);
-  const [sessionId, setSessionIdState] = useState<string | null>(null);
+  const [memberships, setMemberships] = useState<Membership[]>(
+    () => readSessionMetadata(claimFromMemory('sub'))?.memberships ?? []
+  );
+  const [activeCompanyId, setActiveCompanyId] = useState<string | null>(() => claimFromMemory('company_id'));
+  const [activeMembershipId, setActiveMembershipId] = useState<string | null>(() =>
+    claimFromMemory('membership_id')
+  );
+  const [sessionId, setSessionIdState] = useState<string | null>(() => claimFromMemory('session_id'));
   // Ref espejo: las acciones encadenadas (login → selectContext) se ejecutan
   // con closures de un render anterior; el ref evita leer un sessionId obsoleto.
-  const sessionIdRef = useRef<string | null>(null);
+  const sessionIdRef = useRef<string | null>(sessionId);
   const setSessionId = (value: string | null): void => {
     sessionIdRef.current = value;
     setSessionIdState(value);
   };
   const pendingMfaSessionId = useRef<string | null>(null);
+
+  // Metadatos sin tokens para reconstruir el contexto al recargar (Doc 16 §3.1).
+  useEffect(() => {
+    const currentUserId = claimFromMemory('sub');
+    if (isAuthenticated && currentUserId !== null) {
+      saveSessionMetadata({ userId: currentUserId, activeCompanyId, memberships });
+    }
+  }, [isAuthenticated, activeCompanyId, memberships]);
 
   const applyContextToken = (accessToken: string, expiresAtUtc: string): void => {
     setTokens({ accessToken, expiresAtUtc });
@@ -190,20 +209,21 @@ export function SessionProvider({ client, children }: SessionProviderProps): Rea
   const login = async (identifier: string, password: string): Promise<LoginOutcome> => {
     const result = await client.post<LoginResponse>('/api/v1/auth/login', { identifier, password });
     const data = result.data;
+    const available = data.memberships ?? [];
     setSessionId(data.sessionId);
+    setMemberships(available);
     if (data.mfaRequired) {
       // Desafío MFA pendiente (Doc 04 §6.4): sin tokens hasta verificar.
       pendingMfaSessionId.current = data.sessionId;
-      if (data.mfaEnrollmentToken !== undefined) {
-        return { kind: 'mfa-enrollment-required' };
+      if (typeof data.mfaEnrollmentToken === 'string') {
+        return { kind: 'mfa-enrollment-required', enrollmentToken: data.mfaEnrollmentToken };
       }
       return { kind: 'mfa-required', challengeType: data.mfaChallengeType ?? null };
     }
     if (data.accessToken !== undefined && data.expiresAtUtc !== undefined) {
       applyContextToken(data.accessToken, data.expiresAtUtc);
     }
-    setMemberships(data.memberships ?? []);
-    return { kind: 'authenticated' };
+    return { kind: 'authenticated', memberships: available };
   };
 
   const verifyMfa = async (factorType: string, code: string): Promise<void> => {
@@ -218,6 +238,28 @@ export function SessionProvider({ client, children }: SessionProviderProps): Rea
     });
     applyContextToken(result.data.accessToken, result.data.expiresAtUtc);
     pendingMfaSessionId.current = null;
+  };
+
+  const stepUp = async (code: string): Promise<void> => {
+    const result = await client.post<ContextTokenResponse>('/api/v1/auth/mfa/verify', {
+      sessionId: sessionIdRef.current,
+      factorType: 'Totp',
+      code
+    });
+    // La verificación emite un token global: solo reemplaza al vigente si no
+    // hace perder el contexto de empresa activo.
+    if (companyIdFromToken(result.data.accessToken) === activeCompanyId) {
+      applyContextToken(result.data.accessToken, result.data.expiresAtUtc);
+    }
+  };
+
+  const enrollTotp = async (enrollmentToken: string, totpCode?: string): Promise<TotpEnrollment> => {
+    const result = await client.postWithToken<TotpEnrollment>('/api/v1/auth/mfa/enroll', enrollmentToken, {
+      userId: decodeJwtPayload(enrollmentToken)['sub'],
+      factorType: 'Totp',
+      ...(totpCode !== undefined ? { totpCode } : {})
+    });
+    return result.data;
   };
 
   const selectContext = async (companyId: string): Promise<void> => {
@@ -254,6 +296,7 @@ export function SessionProvider({ client, children }: SessionProviderProps): Rea
       }
     } finally {
       clearTokens();
+      clearSessionMetadata();
       setIsAuthenticated(false);
       setActiveRole(null);
       setActiveCompanyId(null);
@@ -265,16 +308,24 @@ export function SessionProvider({ client, children }: SessionProviderProps): Rea
 
   const refresh = async (): Promise<boolean> => client.refreshSilently();
 
+  // Un rol de empresa sin CompanyId es la sesión base previa a la selección de
+  // contexto (Doc 16 §3.2): todavía no pertenece a ningún portal.
+  const rolePortal = portalForRole(activeRole);
+  const portal = rolePortal === 'company' && activeCompanyId === null ? null : rolePortal;
+
   const value: SessionContextValue = {
+    userId: isAuthenticated ? claimFromMemory('sub') : null,
     isAuthenticated,
     sessionId,
     activeCompanyId,
     activeMembershipId,
     activeRole,
     memberships,
-    portal: portalForRole(activeRole),
+    portal,
     login,
     verifyMfa,
+    stepUp,
+    enrollTotp,
     selectContext,
     switchContext,
     logout,
