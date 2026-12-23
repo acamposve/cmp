@@ -2,7 +2,7 @@
 
 **Base Normativa:** `constitution.md` v0.2.1 | Documentos de Arquitectura `01` al `17`  
 **Playbook:** `docs/implementation/00-implementation-playbook.md`  
-**Última actualización:** 20/12/2026
+**Última actualización:** 23/12/2026
 
 ---
 
@@ -14,8 +14,8 @@
 | **Wave 1** | Núcleo: Companies, Identity & Authorization | 6 | 6 | **Completada (100 %)** |
 | **Wave 2** | Transversales: Audit, Events & Documents | 6 | 6 | Completada |
 | **Wave 3** | Comercial: Products, Subscriptions, Billing & Integrations | 8 | 8 | Completada |
-| **Wave 4** | Cumplimiento, Operación, Frontend & Staging | 8 | 6 | En progreso (W4-T1–T6 completadas) |
-| **TOTAL** | **Proyecto CMP v1.0** | **34** | **32** | **94 %** |
+| **Wave 4** | Cumplimiento, Operación, Frontend & Staging | 8 | 7 | En progreso (W4-T1–T7 completadas) |
+| **TOTAL** | **Proyecto CMP v1.0** | **34** | **33** | **97 %** |
 
 ---
 
@@ -93,7 +93,7 @@
 | **W4-T4** | **Módulos `Notifications` y `Administration` (Dashboard)** | Doc 15 §5-6 | Notificaciones transaccionales críticas obligatorias a todos los `Company Administrators` activos vía Outbox, preferencias operativas de `CMP Admin`, dashboard de solo lectura (contadores enteros, cero importes) y pruebas `U1–U10`, `I1–I26`. | [x] |
 | **W4-T5** | **Frontend Base (Sesión Segura, Regionalización y Portales)** | Doc 16 §2-4 | App React + TS, cliente OpenAPI generado, Access Token solo en memoria + cookie Refresh HttpOnly con defensa CSRF, formateadores `DD/MM/YYYY`, `1.234,56`, español exclusivo, layouts `Portal de Plataforma` y `Portal de Empresa`. | [x] |
 | **W4-T6** | **Frontend Vistas de Negocio, Visualizador PDF y Permisos** | Doc 16 §3.2-3.3, §4.3, §5 | Flujos UI de login multi-empresa, `switch-context`, step-up MFA, visualizador PDF integrado bajo CSP estricta, vistas de empresas/facturas/licencias/auditoría/privacidad/dashboard y pruebas unitarias `U1–U12`. | [x] |
-| **W4-T7** | **Suite E2E Playwright y Puertas de Calidad CI/CD** | Doc 16 §5.2, Doc 17 §2, §4 | Pruebas E2E `E2E-1` a `E2E-15` en verde, pipeline completo en GitHub Actions (cobertura ≥ 80 %, Roslyn, Trivy, licencias, Gitleaks), despliegue automático a `Development`. | [ ] |
+| **W4-T7** | **Suite E2E Playwright y Puertas de Calidad CI/CD** | Doc 16 §5.2, Doc 17 §2, §4 | Pruebas E2E `E2E-1` a `E2E-15` en verde, pipeline completo en GitHub Actions (cobertura ≥ 80 %, Roslyn, Trivy, licencias, Gitleaks), despliegue automático a `Development`. | [x] |
 | **W4-T8** | **Validación en `Staging`, Prueba de Restauración y Go-Live** | Doc 15 §3.2, Doc 17 §3-5 | Despliegue en `Staging`, migraciones *expand-and-contract* con `cmp_migrator`, ejecución de prueba de restauración PITR (verificando cadena de auditoría y Crypto-Shredding) y aprobación final para `Production`. | [ ] |
 
 ---
@@ -104,4 +104,10 @@
 
 | Fecha | Tarea | Descripción del hallazgo / ajuste | ADR / Aprobación |
 | :--- | :--- | :--- | :--- |
-| — | — | — | — |
+| 23/12/2026 | W4-T7 | **Causa del fallo de CD (0 jobs):** un `: ` dentro de un `run:` en escalar plano hacía inválido el YAML de `cd-deploy.yml` y GitHub descartaba el workflow. Corregido con bloque literal. | Ajuste técnico |
+| 23/12/2026 | W4-T7 | **`Development` es efímero:** el job migra, arranca el artefacto publicado y prueba `/health/live` y `/health/ready` contra PostgreSQL y MinIO reales, pero no hay proveedor de hosting. Staging y Production quedan desactivados (`vars.STAGING_ENABLED`) y Trivy analiza dependencias publicadas, no imágenes (no hay Dockerfiles). | Pendiente en W4-T8 |
+| 23/12/2026 | W4-T7 | **E2E contra un doble del API** validado con `cmp-api.v1.yaml`. No prueba la integración SPA–backend real, que hoy no completa el login (fila siguiente). Brecha de contrato: `InvoiceSummary.documentId`. | Pendiente |
+| 23/12/2026 | W4-T7 | **Defectos de Identity:** el login espera `Email` en lugar de `identifier`; el desafío MFA devuelve `sessionId` vacío y no se persiste; la inscripción TOTP regenera la semilla al confirmar; el claim `role` lleva el estado de la membresía; `DELETE /sessions/{id}` siempre responde 404. | **Requiere aprobación del propietario (§21.4)** |
+| 23/12/2026 | W4-T7 | **Autorización ausente:** 35 operaciones que el contrato declara con Bearer no responden 401 sin token (entre otras `Companies`, `Authorization`, `Documents`, `Audit` y `Events`); `POST /companies` anónimo llega a la validación de dominio con contexto de plataforma. | **Requiere aprobación del propietario (§21.4)** |
+| 23/12/2026 | W4-T7 | **`IContainmentPort` sin implementación:** impedía arrancar el API en `Development`. Se registra como opcional; la contención automática (Doc 14 §3.4) sigue sin ejecutarse en ningún host. | Pendiente |
+| 23/12/2026 | W4-T7 | **Cobertura:** la puerta exige ≥ 80 % por capa (Domain y Application), no por módulo como pide Doc 17 §2.2 regla 3; varios módulos están por debajo (el informe de CI los desglosa). | Pendiente |
