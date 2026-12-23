@@ -169,7 +169,14 @@ export function SessionProvider({ client, children }: SessionProviderProps): Rea
   const [memberships, setMemberships] = useState<Membership[]>([]);
   const [activeCompanyId, setActiveCompanyId] = useState<string | null>(null);
   const [activeMembershipId, setActiveMembershipId] = useState<string | null>(null);
-  const [sessionId, setSessionId] = useState<string | null>(null);
+  const [sessionId, setSessionIdState] = useState<string | null>(null);
+  // Ref espejo: las acciones encadenadas (login → selectContext) se ejecutan
+  // con closures de un render anterior; el ref evita leer un sessionId obsoleto.
+  const sessionIdRef = useRef<string | null>(null);
+  const setSessionId = (value: string | null): void => {
+    sessionIdRef.current = value;
+    setSessionIdState(value);
+  };
   const pendingMfaSessionId = useRef<string | null>(null);
 
   const applyContextToken = (accessToken: string, expiresAtUtc: string): void => {
@@ -200,7 +207,7 @@ export function SessionProvider({ client, children }: SessionProviderProps): Rea
   };
 
   const verifyMfa = async (factorType: string, code: string): Promise<void> => {
-    const challengeSessionId = pendingMfaSessionId.current ?? sessionId;
+    const challengeSessionId = pendingMfaSessionId.current ?? sessionIdRef.current;
     if (challengeSessionId === null) {
       throw new Error('No hay un desafío MFA pendiente.');
     }
@@ -214,6 +221,7 @@ export function SessionProvider({ client, children }: SessionProviderProps): Rea
   };
 
   const selectContext = async (companyId: string): Promise<void> => {
+    const sessionId = sessionIdRef.current;
     if (sessionId === null) {
       throw new Error('No hay una sesión activa para seleccionar contexto.');
     }
@@ -226,6 +234,7 @@ export function SessionProvider({ client, children }: SessionProviderProps): Rea
   };
 
   const switchContext = async (companyId: string): Promise<void> => {
+    const sessionId = sessionIdRef.current;
     if (sessionId === null) {
       throw new Error('No hay una sesión activa para cambiar de contexto.');
     }
@@ -238,6 +247,7 @@ export function SessionProvider({ client, children }: SessionProviderProps): Rea
   };
 
   const logout = async (): Promise<void> => {
+    const sessionId = sessionIdRef.current;
     try {
       if (sessionId !== null) {
         await client.post('/api/v1/auth/logout', { sessionId });
