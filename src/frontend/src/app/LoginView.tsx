@@ -1,10 +1,12 @@
 /**
- * Flujo de login (Doc 16 §3.2): credenciales → (MFA en W4-T6) → selección de
- * empresa si hay múltiples membresías → portal según roles del contexto.
+ * Flujo de login (Doc 16 §3.2): credenciales → desafío MFA (si aplica) →
+ * selección de empresa si hay múltiples membresías → portal según roles.
  */
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useSession } from '../shared/auth/sessionContext';
+import type { LoginOutcome } from '../shared/auth/sessionContext';
+import { MfaChallengeView } from '../shared/auth/MfaDialogs';
 import { describeApiError } from '../shared/auth/problemDetails';
 import { auth, common } from '../shared/i18n-es/messages';
 
@@ -15,32 +17,71 @@ export function LoginView(): React.JSX.Element {
   const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [mfaChallenge, setMfaChallenge] = useState<string | null>(null);
+  const [enrollmentRequired, setEnrollmentRequired] = useState(false);
 
   // Ya autenticado con contexto: al portal correspondiente.
   if (isAuthenticated && portal !== null) {
     void navigate(portal === 'platform' ? '/plataforma' : '/empresa');
   }
 
+  const handleLoginOutcome = async (outcome: LoginOutcome): Promise<void> => {
+    if (outcome.kind === 'mfa-required') {
+      setMfaChallenge(outcome.challengeType);
+      return;
+    }
+    if (outcome.kind === 'mfa-enrollment-required') {
+      setEnrollmentRequired(true);
+      return;
+    }
+    // Autenticado: con una sola membresía el contexto se emite directamente
+    // (Doc 16 §3.2 regla 1); con varias, el selector decide.
+    if (memberships.length === 1) {
+      const only = memberships[0];
+      if (only !== undefined) {
+        await selectContext(only.companyId);
+      }
+    }
+    void navigate(portal === 'platform' ? '/plataforma' : '/empresa');
+  };
+
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>): Promise<void> => {
     event.preventDefault();
     setSubmitting(true);
     setError(null);
     try {
-      await login(identifier, password);
-      // Con una sola membresía el contexto se emite directamente (Doc 16 §3.2 regla 1).
-      if (memberships.length === 1) {
-        const only = memberships[0];
-        if (only !== undefined) {
-          await selectContext(only.companyId);
-        }
-      }
-      // Con varias membresías el selector se muestra por el cambio de estado.
+      const outcome = await login(identifier, password);
+      await handleLoginOutcome(outcome);
     } catch (err) {
       setError(describeApiError(err));
     } finally {
       setSubmitting(false);
     }
   };
+
+  // Desafío MFA pendiente: panel de verificación (Doc 16 §3.2).
+  if (mfaChallenge !== null) {
+    return (
+      <MfaChallengeView
+        challengeType={mfaChallenge}
+        onVerified={() => {
+          setMfaChallenge(null);
+          void navigate('/seleccionar-empresa');
+        }}
+        onCancel={() => setMfaChallenge(null)}
+      />
+    );
+  }
+
+  // El contexto exige MFA fuerte no enrolado (Doc 04 §3.1): aviso en español.
+  if (enrollmentRequired) {
+    return (
+      <main className="cmp-mfa-enrollment">
+        <h1>{auth.mfaTitle}</h1>
+        <p>{auth.mfaEnrollmentMessage}</p>
+      </main>
+    );
+  }
 
   return (
     <main className="cmp-login">
@@ -107,12 +148,12 @@ export function SelectCompanyView(): React.JSX.Element {
       ) : null}
       <ul>
         {memberships.map((membership) => (
-          <li key={membership.companyId}>
+          <li key={membership.membershipId}>
             <button
               type="button"
               onClick={() => void handleSelect(membership.companyId)}
             >
-              {membership.companyName} — {membership.role}
+              {membership.role} — {membership.companyId}
             </button>
           </li>
         ))}

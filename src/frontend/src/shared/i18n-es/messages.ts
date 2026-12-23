@@ -22,7 +22,10 @@ export const common = {
   permissionsTitle: 'Sin permisos',
   permissionsMessage:
     'No tiene permisos para acceder a esta sección. Si cree que es un error, contacte al administrador de la plataforma.',
-  sessionExpired: 'Su sesión expiró. Inicie sesión nuevamente.'
+  sessionExpired: 'Su sesión expiró. Inicie sesión nuevamente.',
+  pdfViewerTitle: 'Documento',
+  download: 'Descargar',
+  switchCompany: 'Cambiar de empresa'
 } as const;
 
 /** Textos del Portal de Plataforma (CMP Admin / Privacy Admin). */
@@ -66,7 +69,17 @@ export const auth = {
   selectCompanyTitle: 'Seleccione la empresa de trabajo',
   selectCompanyMessage: 'Su usuario tiene acceso a varias empresas. Elija con cuál desea trabajar.',
   continueButton: 'Continuar',
-  loggingIn: 'Verificando credenciales…'
+  loggingIn: 'Verificando credenciales…',
+  mfaTitle: 'Verificación en dos pasos',
+  mfaMessage: 'Su cuenta está protegida con verificación adicional. Ingrese el código de su factor configurado.',
+  mfaEnrollmentMessage:
+    'Su rol exige verificación en dos pasos obligatoria. Debe inscribir un factor MFA antes de continuar (contacte al administrador de la plataforma).',
+  mfaCodeLabel: 'Código de verificación',
+  mfaVerifyButton: 'Verificar código',
+  stepUpTitle: 'Confirmación adicional requerida',
+  stepUpMessage:
+    'Esta operación es crítica y requiere una verificación adicional de su identidad (Doc 16 §3.3).',
+  stepUpConfirm: 'Confirmar operación'
 } as const;
 
 /** Textos de errores de red y sesión. */

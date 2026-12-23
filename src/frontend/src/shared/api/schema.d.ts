@@ -166,6 +166,10 @@ export interface paths {
          * Rotación de refresh token (Doc 04 §2.3).
          * @description Intercambia un refresh token válido por un nuevo par de tokens.
          *     Rotación con detección de reuso: un refresh token ya consumido revoca la familia.
+         *     El token llega por la cookie HttpOnly `cmp_refresh` (Doc 16 §3.1 regla 2);
+         *     el cuerpo es un fallback para clientes no-navegador. Exige la cabecera
+         *     anti-CSRF `X-Requested-With: CMP-SPA` (Doc 16 §3.1 regla 4); sin ella
+         *     responde `403 csrf_origin_rejected`.
          */
         post: operations["refreshToken"];
         delete?: never;
@@ -186,6 +190,8 @@ export interface paths {
         /**
          * Cierre de sesión y revocación de tokens (Doc 04 §3.3).
          * @description Revoca la sesión base y emite SessionRevoked (HighPriorityRevocation).
+         *     Exige la cabecera anti-CSRF `X-Requested-With: CMP-SPA` (Doc 16 §3.1 regla 4)
+         *     y elimina la cookie `cmp_refresh`.
          */
         post: operations["logout"];
         delete?: never;
@@ -2032,15 +2038,56 @@ export interface components {
             password: string;
         };
         RefreshRequest: {
-            /** @description Refresh Token global de un solo uso; se almacena solo su hash. */
-            refreshToken: string;
+            /**
+             * @description Refresh Token global de un solo uso (fallback para clientes
+             *     no-navegador). En el navegador llega por la cookie HttpOnly
+             *     `cmp_refresh` (Doc 16 §3.1 regla 2) y este campo es opcional.
+             */
+            refreshToken?: string;
         };
         SelectContextRequest: {
+            /**
+             * Format: uuid
+             * @description Sesión base global devuelta por el login.
+             */
+            sessionId: string;
             /**
              * Format: uuid
              * @description Empresa de trabajo elegida entre las membresías activas del usuario.
              */
             companyId: string;
+        };
+        LoginResponse: {
+            /**
+             * Format: uuid
+             * @description Identificador de la sesión abierta (para MFA, select/switch-context y logout).
+             */
+            sessionId: string;
+            /** @description JWT contextual (5–15 min); null cuando se exige desafío MFA. */
+            accessToken?: string;
+            /** @description Token opaco de rotación; también se emite en la cookie HttpOnly `cmp_refresh`. */
+            refreshToken?: string;
+            /**
+             * Format: date-time
+             * @description Expiración del access token en UTC ISO 8601.
+             */
+            expiresAtUtc?: string;
+            /** @description Indica si se exige un desafío MFA antes de emitir tokens (Doc 04 §6.4). */
+            mfaRequired: boolean;
+            /** @description Tipo de factor del desafío (Totp, WebAuthn, EmailCode); null si no aplica. */
+            mfaChallengeType?: string;
+            /** @description Token restringido mfa_enrollment cuando el contexto exige MFA fuerte no enrolado. */
+            mfaEnrollmentToken?: string;
+            /** @description Membresías activas disponibles para selección/cambio de contexto (Doc 04 §4.2). */
+            memberships: components["schemas"]["MembershipOption"][];
+        };
+        MembershipOption: {
+            /** Format: uuid */
+            companyId: string;
+            /** Format: uuid */
+            membershipId: string;
+            /** @description Rol de la membresía (p. ej. Company Administrator). */
+            role: string;
         };
         AuthTokensResponse: {
             /** @description JWT contextual (5–15 min) con company_id y membership_id. */
@@ -3254,15 +3301,21 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Tokens emitidos. */
+            /**
+             * @description Tokens emitidos (o desafío MFA pendiente). El refresh token se emite
+             *     además en la cookie HttpOnly `cmp_refresh` (HttpOnly; Secure;
+             *     SameSite=Strict; Path=/api/v1/auth) — Doc 16 §3.1 regla 2.
+             */
             200: {
                 headers: {
                     /** @description Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3). */
                     "X-Correlation-Id"?: string;
+                    /** @description Cookie `cmp_refresh` del refresh token (HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth). */
+                    "Set-Cookie"?: string;
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["AuthTokensResponse"];
+                    "application/json": components["schemas"]["LoginResponse"];
                 };
             };
             400: components["responses"]["Problem"];
@@ -3330,28 +3383,36 @@ export interface operations {
     refreshToken: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description Cabecera anti-CSRF obligatoria en operaciones de sesión. */
+                "X-Requested-With": "CMP-SPA";
+            };
             path?: never;
             cookie?: never;
         };
-        requestBody: {
+        requestBody?: {
             content: {
                 "application/json": components["schemas"]["RefreshRequest"];
             };
         };
         responses: {
-            /** @description Nuevo par de tokens. */
+            /** @description Nuevo par de tokens; la cookie `cmp_refresh` se rota. */
             200: {
                 headers: {
                     /** @description Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3). */
                     "X-Correlation-Id"?: string;
+                    /** @description Cookie `cmp_refresh` rotada (HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth). */
+                    "Set-Cookie"?: string;
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["AuthTokensResponse"];
                 };
             };
+            400: components["responses"]["Problem"];
             401: components["responses"]["Problem"];
+            /** @description Cabecera anti-CSRF ausente o inválida (csrf_origin_rejected). */
+            403: components["responses"]["Problem"];
         };
     };
     logout: {
@@ -3361,18 +3422,32 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * Format: uuid
+                     * @description Sesión a revocar.
+                     */
+                    sessionId: string;
+                };
+            };
+        };
         responses: {
-            /** @description Sesión revocada. */
+            /** @description Sesión revocada y cookie eliminada. */
             204: {
                 headers: {
                     /** @description Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3). */
                     "X-Correlation-Id"?: string;
+                    /** @description Cookie `cmp_refresh` eliminada (expirada). */
+                    "Set-Cookie"?: string;
                     [name: string]: unknown;
                 };
                 content?: never;
             };
             401: components["responses"]["Problem"];
+            /** @description Cabecera anti-CSRF ausente o inválida (csrf_origin_rejected). */
+            403: components["responses"]["Problem"];
         };
     };
     verifyMfa: {

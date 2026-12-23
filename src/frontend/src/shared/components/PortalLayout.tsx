@@ -24,12 +24,19 @@ export interface PortalLayoutProps {
  * visible en la barra superior (Doc 16 §3.3 regla 4).
  */
 export function PortalLayout({ portalName, items }: PortalLayoutProps): React.JSX.Element {
-  const { activeRole, activeCompanyId, logout } = useSession();
+  const { activeRole, activeCompanyId, memberships, switchContext, logout } = useSession();
   const navigate = useNavigate();
 
   const handleLogout = async (): Promise<void> => {
     await logout();
     void navigate('/login');
+  };
+
+  const handleSwitch = async (companyId: string): Promise<void> => {
+    await switchContext(companyId);
+    // El cambio de contexto invalida la caché de datos (Doc 16 §3.3 regla 3):
+    // la recarga garantiza que ninguna vista muestre datos del contexto previo.
+    window.location.reload();
   };
 
   return (
@@ -41,6 +48,19 @@ export function PortalLayout({ portalName, items }: PortalLayoutProps): React.JS
           {activeCompanyId !== null ? <span>{activeCompanyId}</span> : null}
           {activeRole !== null ? <span className="cmp-role">{activeRole}</span> : null}
         </span>
+        {memberships.length > 1 ? (
+          <select
+            aria-label={common.switchCompany}
+            value={activeCompanyId ?? ''}
+            onChange={(event) => void handleSwitch(event.target.value)}
+          >
+            {memberships.map((membership) => (
+              <option key={membership.membershipId} value={membership.companyId}>
+                {membership.role} — {membership.companyId}
+              </option>
+            ))}
+          </select>
+        ) : null}
         <button type="button" onClick={() => void handleLogout()}>
           {common.logout}
         </button>

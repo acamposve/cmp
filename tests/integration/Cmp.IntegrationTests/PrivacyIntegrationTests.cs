@@ -286,8 +286,12 @@ public sealed class PrivacyIntegrationTests : IAsyncLifetime
         loginBody.GetProperty("mfaRequired").GetBoolean().ShouldBeFalse();
         var sessionId = loginBody.GetProperty("sessionId").GetGuid();
 
-        var select = await _client.PostAsJsonAsync("/api/v1/auth/select-context",
-            new { sessionId, companyId });
+        var selectRequest = new HttpRequestMessage(HttpMethod.Post, "/api/v1/auth/select-context")
+        {
+            Content = JsonContent.Create(new { sessionId, companyId })
+        };
+        selectRequest.Headers.Add("X-Requested-With", "CMP-SPA");
+        var select = await _client.SendAsync(selectRequest);
         select.StatusCode.ShouldBe(HttpStatusCode.OK,
             await select.Content.ReadAsStringAsync());
         var selectBody = await select.Content.ReadFromJsonAsync<JsonElement>();

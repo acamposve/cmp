@@ -4,6 +4,26 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 Cada PR que toca contratos actualiza este archivo (Doc 01 §6.1). Los cambios
 incompatibles exigen nueva versión (`/api/v2/`, Doc 09 §6.2).
 
+## [1.16.0] — 2026-12-23
+
+### Changed (W4-T6 — Alineación del contrato de sesión con el backend, Doc 16 §3.1)
+
+- **Cookie HttpOnly del refresh token**: `POST /api/v1/auth/login` y
+  `POST /api/v1/auth/refresh` emiten la cookie `cmp_refresh`
+  (`HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth`); `logout` la elimina.
+  El cuerpo de `refresh` pasa a ser un fallback para clientes no-navegador.
+- **Defensa CSRF** (Doc 16 §3.1 regla 4): `refresh`, `select-context`,
+  `switch-context` y `logout` exigen la cabecera `X-Requested-With: CMP-SPA`;
+  sin ella responden `403 csrf_origin_rejected`.
+- **LoginResponse** (nuevo esquema): `sessionId`, `accessToken`/`refreshToken`/
+  `expiresAtUtc` (nulos cuando hay desafío MFA), `mfaRequired`,
+  `mfaChallengeType`, `mfaEnrollmentToken` y `memberships[]`
+  (`MembershipOption`: companyId, membershipId, role) para el selector
+  multi-empresa (Doc 04 §4.2).
+- **SelectContextRequest** ahora exige `sessionId` + `companyId` (coincide con
+  la implementación real de select/switch-context).
+- **LogoutRequest** documentado (`sessionId` obligatorio).
+
 ## [1.15.0] — 2026-12-22
 
 ### Added (W4-T4 — Módulos Notifications y Administration/Dashboard)

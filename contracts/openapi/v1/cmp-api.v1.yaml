@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: CMP — Central Management Platform API
-  version: 1.15.0
+  version: 1.16.0
   description: |
     API raíz de CMP bajo /api/v1/ (constitution.md v0.2.1, Doc 09). Contrato escrito a mano:
     el código lo implementa y Cmp.ContractTests verifica la conformidad bidireccional
@@ -173,17 +173,24 @@ paths:
               $ref: '#/components/schemas/LoginRequest'
       responses:
         '200':
-          description: Tokens emitidos.
+          description: |
+            Tokens emitidos (o desafío MFA pendiente). El refresh token se emite
+            además en la cookie HttpOnly `cmp_refresh` (HttpOnly; Secure;
+            SameSite=Strict; Path=/api/v1/auth) — Doc 16 §3.1 regla 2.
           headers:
             X-Correlation-Id:
               description: Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3).
               schema:
                 type: string
                 format: uuid
+            Set-Cookie:
+              description: Cookie `cmp_refresh` del refresh token (HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth).
+              schema:
+                type: string
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/AuthTokensResponse'
+                $ref: '#/components/schemas/LoginResponse'
         '400':
           $ref: '#/components/responses/Problem'
         '401':
@@ -259,43 +266,86 @@ paths:
       description: |
         Intercambia un refresh token válido por un nuevo par de tokens.
         Rotación con detección de reuso: un refresh token ya consumido revoca la familia.
+        El token llega por la cookie HttpOnly `cmp_refresh` (Doc 16 §3.1 regla 2);
+        el cuerpo es un fallback para clientes no-navegador. Exige la cabecera
+        anti-CSRF `X-Requested-With: CMP-SPA` (Doc 16 §3.1 regla 4); sin ella
+        responde `403 csrf_origin_rejected`.
       requestBody:
-        required: true
+        required: false
         content:
           application/json:
             schema:
               $ref: '#/components/schemas/RefreshRequest'
+      parameters:
+        - name: X-Requested-With
+          in: header
+          required: true
+          schema:
+            type: string
+            enum: [CMP-SPA]
+          description: Cabecera anti-CSRF obligatoria en operaciones de sesión.
       responses:
         '200':
-          description: Nuevo par de tokens.
+          description: Nuevo par de tokens; la cookie `cmp_refresh` se rota.
           headers:
             X-Correlation-Id:
               description: Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3).
               schema:
                 type: string
                 format: uuid
+            Set-Cookie:
+              description: Cookie `cmp_refresh` rotada (HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth).
+              schema:
+                type: string
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/AuthTokensResponse'
+        '400':
+          $ref: '#/components/responses/Problem'
         '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          description: Cabecera anti-CSRF ausente o inválida (csrf_origin_rejected).
           $ref: '#/components/responses/Problem'
   /api/v1/auth/logout:
     post:
       tags: [Identity, Auth]
       operationId: logout
       summary: Cierre de sesión y revocación de tokens (Doc 04 §3.3).
-      description: Revoca la sesión base y emite SessionRevoked (HighPriorityRevocation).
+      description: |
+        Revoca la sesión base y emite SessionRevoked (HighPriorityRevocation).
+        Exige la cabecera anti-CSRF `X-Requested-With: CMP-SPA` (Doc 16 §3.1 regla 4)
+        y elimina la cookie `cmp_refresh`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [sessionId]
+              properties:
+                sessionId:
+                  type: string
+                  format: uuid
+                  description: Sesión a revocar.
       responses:
         '204':
-          description: Sesión revocada.
+          description: Sesión revocada y cookie eliminada.
           headers:
             X-Correlation-Id:
               description: Identificador de correlación de la operación (UUID v7); se propaga en logs, auditoría y eventos (Doc 09 §6.3).
               schema:
                 type: string
                 format: uuid
+            Set-Cookie:
+              description: Cookie `cmp_refresh` eliminada (expirada).
+              schema:
+                type: string
         '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          description: Cabecera anti-CSRF ausente o inválida (csrf_origin_rejected).
           $ref: '#/components/responses/Problem'
   /api/v1/auth/mfa/verify:
     post:
@@ -3559,20 +3609,74 @@ components:
       additionalProperties: false
     RefreshRequest:
       type: object
-      required: [refreshToken]
+      required: []
       properties:
         refreshToken:
           type: string
-          description: Refresh Token global de un solo uso; se almacena solo su hash.
+          description: |
+            Refresh Token global de un solo uso (fallback para clientes
+            no-navegador). En el navegador llega por la cookie HttpOnly
+            `cmp_refresh` (Doc 16 §3.1 regla 2) y este campo es opcional.
       additionalProperties: false
     SelectContextRequest:
       type: object
-      required: [companyId]
+      required: [sessionId, companyId]
       properties:
+        sessionId:
+          type: string
+          format: uuid
+          description: Sesión base global devuelta por el login.
         companyId:
           type: string
           format: uuid
           description: Empresa de trabajo elegida entre las membresías activas del usuario.
+      additionalProperties: false
+    LoginResponse:
+      type: object
+      required: [sessionId, mfaRequired, memberships]
+      properties:
+        sessionId:
+          type: string
+          format: uuid
+          description: Identificador de la sesión abierta (para MFA, select/switch-context y logout).
+        accessToken:
+          type: string
+          description: JWT contextual (5–15 min); null cuando se exige desafío MFA.
+        refreshToken:
+          type: string
+          description: Token opaco de rotación; también se emite en la cookie HttpOnly `cmp_refresh`.
+        expiresAtUtc:
+          type: string
+          format: date-time
+          description: Expiración del access token en UTC ISO 8601.
+        mfaRequired:
+          type: boolean
+          description: Indica si se exige un desafío MFA antes de emitir tokens (Doc 04 §6.4).
+        mfaChallengeType:
+          type: string
+          description: Tipo de factor del desafío (Totp, WebAuthn, EmailCode); null si no aplica.
+        mfaEnrollmentToken:
+          type: string
+          description: Token restringido mfa_enrollment cuando el contexto exige MFA fuerte no enrolado.
+        memberships:
+          type: array
+          description: Membresías activas disponibles para selección/cambio de contexto (Doc 04 §4.2).
+          items:
+            $ref: '#/components/schemas/MembershipOption'
+      additionalProperties: false
+    MembershipOption:
+      type: object
+      required: [companyId, membershipId, role]
+      properties:
+        companyId:
+          type: string
+          format: uuid
+        membershipId:
+          type: string
+          format: uuid
+        role:
+          type: string
+          description: Rol de la membresía (p. ej. Company Administrator).
       additionalProperties: false
     AuthTokensResponse:
       type: object

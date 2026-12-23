@@ -44,6 +44,7 @@ public static class IdentityEndpoints
         var auth = app;
 
         auth.MapPost("/login", async (
+            HttpContext http,
             LoginRequest request,
             MediatR.IMediator mediator,
             ITenantContextAccessor tenantAccessor,
@@ -62,19 +63,34 @@ public static class IdentityEndpoints
                 IsPlatformAdmin: true, CorrelationId: correlationId));
 
             var result = await mediator.Send(new LoginCommand(request.Email, request.Password, request.CompanyId), ct);
-            return result.IsSuccess ? Results.Ok(result.Value) : MapError(result.Error);
+            if (!result.IsSuccess)
+            {
+                return MapError(result.Error);
+            }
+            // Cookie HttpOnly del refresh token (Doc 16 §3.1 regla 2): jamás
+            // accesible por JavaScript; la SPA la usa con credentials: 'include'.
+            if (result.Value.RefreshToken is { } refreshToken && result.Value.ExpiresAtUtc is { } expiresAt)
+            {
+                RefreshCookie.Set(http, refreshToken, expiresAt);
+            }
+            return Results.Ok(result.Value);
         })
         .WithName("login")
         .WithSummary("Autenticación de usuario humano y emisión de tokens (Doc 04 §4.1).")
         .AllowAnonymous();
 
         auth.MapPost("/select-context", async (
+            HttpContext http,
             SelectContextRequest request,
             MediatR.IMediator mediator,
             ITenantContextAccessor tenantAccessor,
             IHttpContextAccessor httpContextAccessor,
             CancellationToken ct) =>
         {
+            if (CsrfGuard.Validate(http) is { } selectCsrfProblem)
+            {
+                return selectCsrfProblem;
+            }
             // Selección de contexto (Doc 04 §6.2): valida la membresía activa del
             // usuario en la empresa objetivo; requiere bypass RLS auditado para leer
             // las membresías del usuario (operación de sesión, no de tenant).
@@ -92,12 +108,17 @@ public static class IdentityEndpoints
         .WithName("selectContext");
 
         auth.MapPost("/switch-context", async (
+            HttpContext http,
             SelectContextRequest request,
             MediatR.IMediator mediator,
             ITenantContextAccessor tenantAccessor,
             IHttpContextAccessor httpContextAccessor,
             CancellationToken ct) =>
         {
+            if (CsrfGuard.Validate(http) is { } switchCsrfProblem)
+            {
+                return switchCsrfProblem;
+            }
             // Cambio de contexto (Doc 04 §6.2): valida la membresía activa del usuario
             // en la empresa objetivo; requiere bypass RLS auditado para leer las
             // membresías del usuario (operación de sesión, no de tenant).
@@ -129,17 +150,48 @@ public static class IdentityEndpoints
         })
         .WithName("enrollMfa");
 
-        auth.MapPost("/refresh", async (RefreshRequest request, MediatR.IMediator mediator, CancellationToken ct) =>
+        auth.MapPost("/refresh", async (HttpContext http, RefreshRequest? request, MediatR.IMediator mediator, CancellationToken ct) =>
         {
-            var result = await mediator.Send(new RefreshTokenCommand(request.RefreshToken), ct);
-            return result.IsSuccess ? Results.Ok(result.Value) : MapError(result.Error);
+            // Defensa CSRF (Doc 16 §3.1 regla 4): un formulario cross-site no
+            // puede añadir X-Requested-With sin CORS.
+            if (CsrfGuard.Validate(http) is { } csrfProblem)
+            {
+                return csrfProblem;
+            }
+
+            // El refresh token llega por la cookie HttpOnly (Doc 16 §3.1 regla 2);
+            // el cuerpo se acepta como fallback para clientes no-navegador.
+            var refreshToken = RefreshCookie.Read(http) ?? request?.RefreshToken;
+            if (string.IsNullOrEmpty(refreshToken))
+            {
+                return Results.Problem(new Microsoft.AspNetCore.Mvc.ProblemDetails
+                {
+                    Title = "refresh_token_missing",
+                    Status = StatusCodes.Status400BadRequest,
+                    Detail = "No se recibió el refresh token (cookie o cuerpo)."
+                });
+            }
+
+            var result = await mediator.Send(new RefreshTokenCommand(refreshToken), ct);
+            if (!result.IsSuccess)
+            {
+                RefreshCookie.Delete(http);
+                return MapError(result.Error);
+            }
+            RefreshCookie.Set(http, result.Value.RefreshToken, result.Value.ExpiresAtUtc);
+            return Results.Ok(result.Value);
         })
         .WithName("refreshToken")
         .AllowAnonymous();
 
-        auth.MapPost("/logout", async (LogoutRequest request, MediatR.IMediator mediator, CancellationToken ct) =>
+        auth.MapPost("/logout", async (HttpContext http, LogoutRequest request, MediatR.IMediator mediator, CancellationToken ct) =>
         {
+            if (CsrfGuard.Validate(http) is { } csrfProblem)
+            {
+                return csrfProblem;
+            }
             var result = await mediator.Send(new LogoutCommand(request.SessionId), ct);
+            RefreshCookie.Delete(http);
             return result.IsSuccess ? Results.NoContent() : MapError(result.Error);
         })
         .WithName("logout");
