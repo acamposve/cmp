@@ -14,8 +14,8 @@
 | **Wave 1** | Núcleo: Companies, Identity & Authorization | 6 | 6 | **Completada (100 %)** |
 | **Wave 2** | Transversales: Audit, Events & Documents | 6 | 6 | Completada |
 | **Wave 3** | Comercial: Products, Subscriptions, Billing & Integrations | 8 | 8 | Completada |
-| **Wave 4** | Cumplimiento, Operación, Frontend & Staging | 8 | 4 | En progreso (W4-T1–T4 completadas) |
-| **TOTAL** | **Proyecto CMP v1.0** | **34** | **30** | **88 %** |
+| **Wave 4** | Cumplimiento, Operación, Frontend & Staging | 8 | 5 | En progreso (W4-T1–T5 completadas) |
+| **TOTAL** | **Proyecto CMP v1.0** | **34** | **31** | **91 %** |
 
 ---
 
@@ -91,7 +91,7 @@
 | **W4-T2** | **Orquestación de Crypto-Shredding y Bloqueos Legales** | Doc 13 §4-5 | Ejecución de `Erasure`/`Anonymization` coordinada con `Identity`, validación de bloqueos legales previos, verificación de irrecuperabilidad en respaldos y pruebas `U1–U10`, `I1–I24`. | [x] |
 | **W4-T3** | **Módulo `SecurityIncidents` y Detección de Anomalías** | Doc 14 §2-5 | `SecurityIncident` con timeline append-only, distinción formal frente a `dead_letter_messages`, pipeline de detección de anomalías con contención acotada (sin suspender empresas), retención 90d logs / permanente incidentes, pruebas `U1–U10`, `I1–I24`. | [x] |
 | **W4-T4** | **Módulos `Notifications` y `Administration` (Dashboard)** | Doc 15 §5-6 | Notificaciones transaccionales críticas obligatorias a todos los `Company Administrators` activos vía Outbox, preferencias operativas de `CMP Admin`, dashboard de solo lectura (contadores enteros, cero importes) y pruebas `U1–U10`, `I1–I26`. | [x] |
-| **W4-T5** | **Frontend Base (Sesión Segura, Regionalización y Portales)** | Doc 16 §2-4 | App React + TS, cliente OpenAPI generado, Access Token solo en memoria + cookie Refresh HttpOnly con defensa CSRF, formateadores `DD/MM/YYYY`, `1.234,56`, español exclusivo, layouts `Portal de Plataforma` y `Portal de Empresa`. | [ ] |
+| **W4-T5** | **Frontend Base (Sesión Segura, Regionalización y Portales)** | Doc 16 §2-4 | App React + TS, cliente OpenAPI generado, Access Token solo en memoria + cookie Refresh HttpOnly con defensa CSRF, formateadores `DD/MM/YYYY`, `1.234,56`, español exclusivo, layouts `Portal de Plataforma` y `Portal de Empresa`. | [x] |
 | **W4-T6** | **Frontend Vistas de Negocio, Visualizador PDF y Permisos** | Doc 16 §3.2-3.3, §4.3, §5 | Flujos UI de login multi-empresa, `switch-context`, step-up MFA, visualizador PDF integrado bajo CSP estricta, vistas de empresas/facturas/licencias/auditoría/privacidad/dashboard y pruebas unitarias `U1–U12`. | [ ] |
 | **W4-T7** | **Suite E2E Playwright y Puertas de Calidad CI/CD** | Doc 16 §5.2, Doc 17 §2, §4 | Pruebas E2E `E2E-1` a `E2E-15` en verde, pipeline completo en GitHub Actions (cobertura ≥ 80 %, Roslyn, Trivy, licencias, Gitleaks), despliegue automático a `Development`. | [ ] |
 | **W4-T8** | **Validación en `Staging`, Prueba de Restauración y Go-Live** | Doc 15 §3.2, Doc 17 §3-5 | Despliegue en `Staging`, migraciones *expand-and-contract* con `cmp_migrator`, ejecución de prueba de restauración PITR (verificando cadena de auditoría y Crypto-Shredding) y aprobación final para `Production`. | [ ] |
