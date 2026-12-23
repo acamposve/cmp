@@ -3,10 +3,10 @@
  * selección de empresa si hay múltiples membresías → portal según roles.
  */
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Navigate, useNavigate } from 'react-router-dom';
 import { useSession } from '../shared/auth/sessionContext';
-import type { LoginOutcome } from '../shared/auth/sessionContext';
-import { MfaChallengeView } from '../shared/auth/MfaDialogs';
+import type { LoginOutcome, Membership } from '../shared/auth/sessionContext';
+import { MfaChallengeView, MfaEnrollmentView } from '../shared/auth/MfaDialogs';
 import { describeApiError } from '../shared/auth/problemDetails';
 import { auth, common } from '../shared/i18n-es/messages';
 
@@ -18,12 +18,25 @@ export function LoginView(): React.JSX.Element {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [mfaChallenge, setMfaChallenge] = useState<string | null>(null);
-  const [enrollmentRequired, setEnrollmentRequired] = useState(false);
+  const [enrollmentToken, setEnrollmentToken] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
   // Ya autenticado con contexto: al portal correspondiente.
   if (isAuthenticated && portal !== null) {
-    void navigate(portal === 'platform' ? '/plataforma' : '/empresa');
+    return <Navigate to={portal === 'platform' ? '/plataforma' : '/empresa'} replace />;
   }
+
+  // Con una sola membresía el contexto se emite directamente (Doc 16 §3.2
+  // regla 1); con varias, el usuario elige. Sin membresías es un usuario de
+  // plataforma y su portal ya lo determina el rol del token.
+  const enterContext = async (available: Membership[]): Promise<void> => {
+    const [first] = available;
+    if (available.length === 1 && first !== undefined) {
+      await selectContext(first.companyId);
+    } else if (available.length > 1) {
+      void navigate('/seleccionar-empresa');
+    }
+  };
 
   const handleLoginOutcome = async (outcome: LoginOutcome): Promise<void> => {
     if (outcome.kind === 'mfa-required') {
@@ -31,24 +44,17 @@ export function LoginView(): React.JSX.Element {
       return;
     }
     if (outcome.kind === 'mfa-enrollment-required') {
-      setEnrollmentRequired(true);
+      setEnrollmentToken(outcome.enrollmentToken);
       return;
     }
-    // Autenticado: con una sola membresía el contexto se emite directamente
-    // (Doc 16 §3.2 regla 1); con varias, el selector decide.
-    if (memberships.length === 1) {
-      const only = memberships[0];
-      if (only !== undefined) {
-        await selectContext(only.companyId);
-      }
-    }
-    void navigate(portal === 'platform' ? '/plataforma' : '/empresa');
+    await enterContext(outcome.memberships);
   };
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>): Promise<void> => {
     event.preventDefault();
     setSubmitting(true);
     setError(null);
+    setNotice(null);
     try {
       const outcome = await login(identifier, password);
       await handleLoginOutcome(outcome);
@@ -66,26 +72,31 @@ export function LoginView(): React.JSX.Element {
         challengeType={mfaChallenge}
         onVerified={() => {
           setMfaChallenge(null);
-          void navigate('/seleccionar-empresa');
+          enterContext(memberships).catch((err: unknown) => setError(describeApiError(err)));
         }}
         onCancel={() => setMfaChallenge(null)}
       />
     );
   }
 
-  // El contexto exige MFA fuerte no enrolado (Doc 04 §3.1): aviso en español.
-  if (enrollmentRequired) {
+  // El contexto exige MFA fuerte no enrolado (Doc 04 §3.1): enrolamiento guiado.
+  if (enrollmentToken !== null) {
     return (
-      <main className="cmp-mfa-enrollment">
-        <h1>{auth.mfaTitle}</h1>
-        <p>{auth.mfaEnrollmentMessage}</p>
-      </main>
+      <MfaEnrollmentView
+        enrollmentToken={enrollmentToken}
+        onEnrolled={() => {
+          setEnrollmentToken(null);
+          setPassword('');
+          setNotice(auth.mfaEnrollmentDone);
+        }}
+      />
     );
   }
 
   return (
     <main className="cmp-login">
       <h1>{auth.loginTitle}</h1>
+      {notice !== null ? <p role="status">{notice}</p> : null}
       <form onSubmit={(event) => void handleSubmit(event)}>
         <label>
           {auth.identifierLabel}
@@ -124,9 +135,13 @@ export function LoginView(): React.JSX.Element {
 
 /** Selector de empresa tras el login con múltiples membresías (Doc 16 §3.2). */
 export function SelectCompanyView(): React.JSX.Element {
-  const { memberships, selectContext } = useSession();
+  const { memberships, selectContext, isAuthenticated } = useSession();
   const navigate = useNavigate();
   const [error, setError] = useState<string | null>(null);
+
+  if (!isAuthenticated) {
+    return <Navigate to="/login" replace />;
+  }
 
   const handleSelect = async (companyId: string): Promise<void> => {
     try {

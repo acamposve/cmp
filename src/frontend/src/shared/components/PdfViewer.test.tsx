@@ -4,6 +4,16 @@ import { AuthClient } from '../auth/authClient';
 import { PdfViewer } from './PdfViewer';
 import { clearTokens } from '../auth/tokenStore';
 
+// jsdom no tiene canvas: pdf.js se sustituye aquí y se ejercita en E2E-7.
+vi.mock('./pdfRenderer', () => ({
+  openPdf: async () => ({
+    pageCount: 1,
+    pageHeight: async () => 800,
+    renderPage: async () => 'data:image/png;base64,',
+    destroy: () => undefined
+  })
+}));
+
 // Doc 16 §4.3 / U9: visor PDF integrado con blob autenticado y sandbox.
 
 describe('PdfViewer (Doc 16 §4.3, U9)', () => {

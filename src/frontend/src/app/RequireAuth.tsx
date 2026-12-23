@@ -16,6 +16,9 @@ export const LOGIN_PATH = '/login';
 /** Pantalla "Sin permisos". */
 export const FORBIDDEN_PATH = '/sin-permisos';
 
+/** Estado de navegación que hace visible el aviso de permisos en el portal. */
+const FORBIDDEN_STATE = { forbidden: true };
+
 /** Exige sesión activa; sin sesión redirige a login preservando el destino. */
 export function RequireAuth({ children }: { children: ReactNode }): React.JSX.Element {
   const { isAuthenticated } = useSession();
@@ -51,12 +54,13 @@ export function RequirePortal({
   }
   if (activePortal !== portal) {
     // Aislamiento visual por rol (Doc 16 §2.3 regla 1): redirección al portal
-    // propio; jamás se revela la existencia de rutas ajenas.
+    // propio con el aviso "Sin permisos"; jamás se revela la existencia de
+    // rutas ajenas.
     if (activePortal === 'platform') {
-      return <Navigate to="/plataforma" replace />;
+      return <Navigate to="/plataforma" replace state={FORBIDDEN_STATE} />;
     }
     if (activePortal === 'company') {
-      return <Navigate to="/empresa" replace />;
+      return <Navigate to="/empresa" replace state={FORBIDDEN_STATE} />;
     }
     return <Navigate to={FORBIDDEN_PATH} replace />;
   }

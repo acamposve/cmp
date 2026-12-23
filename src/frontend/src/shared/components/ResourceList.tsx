@@ -24,12 +24,21 @@ export interface ResourceListProps<T> {
   queryKey: string;
   /** Columnas de la tabla. */
   columns: Array<ResourceColumn<T>>;
-  /** Extrae el array de filas de la respuesta del API. */
-  selectRows: (data: unknown) => T[];
+  /** Extrae las filas de la respuesta (por defecto, un array o `{ items }`). */
+  selectRows?: (data: unknown) => T[];
   /** Clave única de cada fila. */
   rowKey: (row: T) => string;
   /** Texto para el estado vacío (opcional). */
   emptyMessage?: string;
+}
+
+/** Filas de una respuesta de lista simple o paginada (`{ items }`). */
+function defaultRows<T>(data: unknown): T[] {
+  if (Array.isArray(data)) {
+    return data as T[];
+  }
+  const items = (data as { items?: unknown } | null | undefined)?.items;
+  return Array.isArray(items) ? (items as T[]) : [];
 }
 
 /** Lista de recursos con manejo de carga, error y vacío (Doc 16 §5.1). */
@@ -39,15 +48,9 @@ export function ResourceList<T>({
   queryKey,
   columns,
   rowKey,
+  selectRows = defaultRows,
   emptyMessage = common.noResults
-}: {
-  client: AuthClient;
-  path: string;
-  queryKey: string;
-  columns: Array<ResourceColumn<T>>;
-  rowKey: (row: T) => string;
-  emptyMessage?: string;
-}): React.JSX.Element {
+}: ResourceListProps<T>): React.JSX.Element {
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: [queryKey],
     queryFn: async () => {
@@ -68,7 +71,7 @@ export function ResourceList<T>({
     return <ErrorPanel error={error} onRetry={() => void refetch()} />;
   }
 
-  const rows = Array.isArray(data) ? (data as T[]) : [];
+  const rows = selectRows(data);
 
   if (rows.length === 0) {
     return (

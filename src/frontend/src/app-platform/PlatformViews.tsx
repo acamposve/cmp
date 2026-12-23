@@ -3,13 +3,26 @@
  * Vistas de negocio W4-T6: dashboard (contadores enteros), empresas, facturas
  * (cero importes), auditoría, incidentes y privacidad.
  */
-import { useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { PortalLayout, type PortalNavItem } from '../shared/components/PortalLayout';
 import { ResourceList } from '../shared/components/ResourceList';
 import { ErrorPanel } from '../shared/components/ErrorPanel';
 import type { AuthClient } from '../shared/auth/authClient';
 import { formatDate, formatNumber } from '../shared/formatting/formatters';
-import { platform, common } from '../shared/i18n-es/messages';
+import { StepUpMfaDialog } from '../shared/auth/MfaDialogs';
+import { PLATFORM_ADMIN_ROLE, useSession } from '../shared/auth/sessionContext';
+import type { components } from '../shared/api/schema';
+import { platform, common, company, dashboardCounters, selfService, voidInvoice } from '../shared/i18n-es/messages';
+
+type Invoice = components['schemas']['InvoiceSummary'];
+type Company = components['schemas']['CompanyResponse'];
+type AuditEntry = components['schemas']['AuditEntry'];
+type Incident = components['schemas']['SecurityIncidentResponse'];
+type DataSubjectRequest = components['schemas']['DataSubjectRequestResponse'];
+
+/** Clave de caché del listado de facturas (se invalida al anular). */
+const PLATFORM_INVOICES_KEY = 'platform-invoices';
 
 /** Navegación del Portal de Plataforma (Doc 16 §2.3). */
 const NAV_ITEMS: PortalNavItem[] = [
@@ -21,7 +34,9 @@ const NAV_ITEMS: PortalNavItem[] = [
   { to: '/plataforma/integraciones', label: platform.integrations },
   { to: '/plataforma/auditoria', label: platform.audit },
   { to: '/plataforma/incidentes', label: platform.incidents },
-  { to: '/plataforma/privacidad', label: platform.privacy }
+  { to: '/plataforma/privacidad', label: platform.privacy },
+  { to: '/plataforma/mis-sesiones', label: company.mySessions },
+  { to: '/plataforma/mi-privacidad', label: selfService.privacyTitle }
 ];
 
 export { type PortalNavItem } from '../shared/components/PortalLayout';
@@ -64,8 +79,8 @@ export function PlatformDashboard({ client }: BusinessViewProps): React.JSX.Elem
       <ul className="cmp-kpi-grid">
         {Object.entries(counters).map(([key, value]) => (
           <li key={key}>
-            <span className="cmp-kpi-label">{key}</span>
-            <span className="cmp-kpi-value">{formatNumber(value)}</span>
+            <span className="cmp-kpi-label">{dashboardCounters[key] ?? key}</span>
+            <span className="cmp-kpi-value">{formatNumber(value, 0)}</span>
           </li>
         ))}
       </ul>
@@ -78,15 +93,15 @@ export function PlatformCompanies({ client }: BusinessViewProps): React.JSX.Elem
   return (
     <section>
       <h1>{platform.companies}</h1>
-      <ResourceList
+      <ResourceList<Company>
         client={client}
         path="/api/v1/companies"
         queryKey="platform-companies"
-        rowKey={(row: { id: string }) => row.id}
+        rowKey={(row) => row.id}
         columns={[
-          { key: 'name', label: 'Nombre' },
+          { key: 'legalName', label: 'Nombre' },
           { key: 'status', label: 'Estado' },
-          { key: 'createdAt', label: 'Alta', render: (row) => formatDate((row as { createdAt?: string }).createdAt ?? '') }
+          { key: 'registeredAtUtc', label: 'Alta', render: (row) => formatDate(row.registeredAtUtc) }
         ]}
       />
     </section>
@@ -98,22 +113,111 @@ export function PlatformCompanies({ client }: BusinessViewProps): React.JSX.Elem
  * estados — jamás importes ni saldos en la UI administrativa.
  */
 export function PlatformInvoices({ client }: BusinessViewProps): React.JSX.Element {
+  const { activeRole } = useSession();
+  const [voiding, setVoiding] = useState<Invoice | null>(null);
+  // La anulación es exclusiva de CMP Admin Full (Doc 08 §2.3); los roles de
+  // plataforma no tienen membresía de la que leer permisos efectivos.
+  const canVoid = activeRole === PLATFORM_ADMIN_ROLE;
+
   return (
     <section>
       <h1>{platform.invoices}</h1>
       <p>Contadores y estados; los importes no se exponen en el portal de plataforma (constitution §2.2).</p>
-      <ResourceList
+      <ResourceList<Invoice>
         client={client}
-        path="/api/v1/billing/invoices"
-        queryKey="platform-invoices"
-        rowKey={(row) => String((row as { id?: string }).id ?? '')}
+        path="/api/v1/billing-documents"
+        queryKey={PLATFORM_INVOICES_KEY}
+        rowKey={(row) => row.id}
         columns={[
-          { key: 'invoiceNumber', label: 'Número' },
+          { key: 'externalDocumentRef', label: 'Número' },
           { key: 'status', label: 'Estado' },
-          { key: 'issuedAtUtc', label: 'Emisión', render: (row) => formatDate((row as { issuedAtUtc?: string }).issuedAtUtc ?? '') }
+          { key: 'issuedAt', label: 'Emisión', render: (row) => formatDate(row.issuedAt) },
+          {
+            key: 'actions',
+            label: 'Acciones',
+            render: (row) =>
+              canVoid && row.status !== 'Anulada' ? (
+                <button type="button" onClick={() => setVoiding(row)}>
+                  {voidInvoice.action}
+                </button>
+              ) : null
+          }
         ]}
       />
+      {voiding !== null ? (
+        <VoidInvoiceDialog key={voiding.id} client={client} invoice={voiding} onClose={() => setVoiding(null)} />
+      ) : null}
     </section>
+  );
+}
+
+/**
+ * Anulación de factura (Doc 08 §2.3): motivo obligatorio y, si la factura está
+ * pagada, step-up MFA antes de invocar el endpoint (Doc 16 §3.3).
+ */
+function VoidInvoiceDialog({
+  client,
+  invoice,
+  onClose
+}: BusinessViewProps & { invoice: Invoice; onClose: () => void }): React.JSX.Element {
+  const queryClient = useQueryClient();
+  const [reason, setReason] = useState('');
+  const [stepUpOpen, setStepUpOpen] = useState(false);
+  const isPaid = invoice.status === 'Paid';
+
+  const voidMutation = useMutation({
+    mutationFn: async () =>
+      client.post(`/api/v1/billing-documents/${invoice.id}/void`, {
+        reason,
+        specialAdministrativeConfirmation: isPaid
+      }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: [PLATFORM_INVOICES_KEY] });
+      onClose();
+    }
+  });
+
+  if (stepUpOpen) {
+    return (
+      <StepUpMfaDialog
+        open
+        onVerified={() => {
+          setStepUpOpen(false);
+          voidMutation.mutate();
+        }}
+        onCancel={onClose}
+      />
+    );
+  }
+
+  return (
+    <div role="dialog" aria-modal="true" aria-label={voidInvoice.title}>
+      <h2>
+        {voidInvoice.title} {invoice.externalDocumentRef}
+      </h2>
+      {voidMutation.error !== null ? <ErrorPanel error={voidMutation.error} /> : null}
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (isPaid) {
+            setStepUpOpen(true);
+          } else {
+            voidMutation.mutate();
+          }
+        }}
+      >
+        <label>
+          {voidInvoice.reason}
+          <input type="text" required value={reason} onChange={(event) => setReason(event.target.value)} />
+        </label>
+        <button type="submit" disabled={voidMutation.isPending}>
+          {voidInvoice.submit}
+        </button>
+        <button type="button" onClick={onClose}>
+          {common.cancel}
+        </button>
+      </form>
+    </div>
   );
 }
 
@@ -122,15 +226,15 @@ export function PlatformAudit({ client }: BusinessViewProps): React.JSX.Element 
   return (
     <section>
       <h1>{platform.audit}</h1>
-      <ResourceList
+      <ResourceList<AuditEntry>
         client={client}
         path="/api/v1/audit/entries"
         queryKey="platform-audit"
-        rowKey={(row) => String((row as { id?: string }).id ?? '')}
+        rowKey={(row) => row.id}
         columns={[
-          { key: 'occurredAtUtc', label: 'Fecha', render: (row) => formatDate((row as { occurredAtUtc?: string }).occurredAtUtc ?? '') },
+          { key: 'occurredAt', label: 'Fecha', render: (row) => formatDate(row.occurredAt) },
           { key: 'operation', label: 'Operación' },
-          { key: 'actorUserId', label: 'Actor' },
+          { key: 'actorId', label: 'Actor' },
           { key: 'correlationId', label: 'Correlación' }
         ]}
       />
@@ -143,16 +247,16 @@ export function PlatformIncidents({ client }: BusinessViewProps): React.JSX.Elem
   return (
     <section>
       <h1>{platform.incidents}</h1>
-      <ResourceList
+      <ResourceList<Incident>
         client={client}
         path="/api/v1/security-incidents"
         queryKey="platform-incidents"
-        rowKey={(row) => String((row as { id?: string }).id ?? '')}
+        rowKey={(row) => row.id}
         columns={[
           { key: 'title', label: 'Título' },
           { key: 'severity', label: 'Severidad' },
           { key: 'status', label: 'Estado' },
-          { key: 'openedAtUtc', label: 'Apertura', render: (row) => formatDate((row as { openedAtUtc?: string }).openedAtUtc ?? '') }
+          { key: 'detectedAt', label: 'Detección', render: (row) => formatDate(row.detectedAt) }
         ]}
       />
     </section>
@@ -164,15 +268,15 @@ export function PlatformPrivacy({ client }: BusinessViewProps): React.JSX.Elemen
   return (
     <section>
       <h1>{platform.privacy}</h1>
-      <ResourceList
+      <ResourceList<DataSubjectRequest>
         client={client}
-        path="/api/v1/privacy/data-subject-requests"
+        path="/api/v1/privacy/requests"
         queryKey="platform-privacy-dsr"
-        rowKey={(row) => String((row as { id?: string }).id ?? '')}
+        rowKey={(row) => row.requestId}
         columns={[
           { key: 'requestType', label: 'Tipo de solicitud' },
           { key: 'status', label: 'Estado' },
-          { key: 'submittedAtUtc', label: 'Recibida', render: (row) => formatDate((row as { submittedAtUtc?: string }).submittedAtUtc ?? '') }
+          { key: 'submittedAt', label: 'Recibida', render: (row) => formatDate(row.submittedAt) }
         ]}
       />
     </section>

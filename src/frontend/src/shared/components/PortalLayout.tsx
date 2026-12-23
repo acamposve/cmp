@@ -3,7 +3,11 @@
  * contexto activo (empresa + rol) siempre visible, navegación del portal y
  * cierre de sesión. Los dos portales comparten este shell con menús distintos.
  */
-import { NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { StepUpMfaDialog } from '../auth/MfaDialogs';
+import { describeApiError, hasProblemCode } from '../auth/problemDetails';
 import { useSession } from '../auth/sessionContext';
 import { common } from '../i18n-es/messages';
 
@@ -26,17 +30,39 @@ export interface PortalLayoutProps {
 export function PortalLayout({ portalName, items }: PortalLayoutProps): React.JSX.Element {
   const { activeRole, activeCompanyId, memberships, switchContext, logout } = useSession();
   const navigate = useNavigate();
+  const location = useLocation();
+  const queryClient = useQueryClient();
+  /** Empresa cuyo cambio espera un step-up MFA (Doc 16 §3.3). */
+  const [stepUpCompanyId, setStepUpCompanyId] = useState<string | null>(null);
+  const [switchError, setSwitchError] = useState<string | null>(null);
+  const forbidden = (location.state as { forbidden?: boolean } | null)?.forbidden === true;
 
   const handleLogout = async (): Promise<void> => {
     await logout();
+    // Ningún dato de la sesión cerrada debe sobrevivir en la caché.
+    queryClient.clear();
     void navigate('/login');
   };
 
   const handleSwitch = async (companyId: string): Promise<void> => {
-    await switchContext(companyId);
-    // El cambio de contexto invalida la caché de datos (Doc 16 §3.3 regla 3):
-    // la recarga garantiza que ninguna vista muestre datos del contexto previo.
-    window.location.reload();
+    setSwitchError(null);
+    setStepUpCompanyId(null);
+    try {
+      await switchContext(companyId);
+    } catch (error) {
+      // La empresa destino exige un nivel de MFA superior (Doc 04 §3.2).
+      if (hasProblemCode(error, 'mfa_step_up_required')) {
+        setStepUpCompanyId(companyId);
+      } else {
+        setSwitchError(describeApiError(error));
+      }
+      return;
+    }
+    // El cambio de contexto vacía la caché de datos (Doc 16 §3.3 regla 3) para
+    // que ninguna vista muestre datos de la empresa anterior. No se recarga la
+    // página: el Access Token vive solo en memoria y se perdería.
+    queryClient.clear();
+    void navigate('/empresa');
   };
 
   return (
@@ -65,6 +91,17 @@ export function PortalLayout({ portalName, items }: PortalLayoutProps): React.JS
           {common.logout}
         </button>
       </header>
+      {forbidden ? <p role="alert">{common.permissionsMessage}</p> : null}
+      {switchError !== null ? <p role="alert">{switchError}</p> : null}
+      <StepUpMfaDialog
+        open={stepUpCompanyId !== null}
+        onVerified={() => {
+          if (stepUpCompanyId !== null) {
+            void handleSwitch(stepUpCompanyId);
+          }
+        }}
+        onCancel={() => setStepUpCompanyId(null)}
+      />
       <div className="cmp-body">
         <nav aria-label={portalName} className="cmp-nav">
           <ul>
@@ -75,7 +112,7 @@ export function PortalLayout({ portalName, items }: PortalLayoutProps): React.JS
             ))}
           </ul>
         </nav>
-        <main className="cmp-content">
+        <main className="cmp-content" key={activeCompanyId}>
           <Outlet />
         </main>
       </div>

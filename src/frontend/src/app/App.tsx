@@ -2,12 +2,15 @@
  * Bootstrap de la SPA (Doc 16 §2.2): providers (QueryClient, Session) y
  * rutas raíz con guardas por portal. Los dos portales comparten shared/.
  */
+import { useEffect, useState } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AuthClient } from '../shared/auth/authClient';
 import { SessionProvider, useSession } from '../shared/auth/sessionContext';
 import { ForbiddenView, LoginView, SelectCompanyView } from './LoginView';
 import { FORBIDDEN_PATH, RequirePortal } from './RequireAuth';
+import { MyPrivacyView, MySessionsView } from '../shared/components/SelfServiceViews';
+import { common } from '../shared/i18n-es/messages';
 import {
   PlatformAudit,
   PlatformCompanies,
@@ -83,6 +86,8 @@ function AppRoutes(): React.JSX.Element {
         <Route path="auditoria" element={<PlatformAudit client={authClient} />} />
         <Route path="incidentes" element={<PlatformIncidents client={authClient} />} />
         <Route path="privacidad" element={<PlatformPrivacy client={authClient} />} />
+        <Route path="mis-sesiones" element={<MySessionsView client={authClient} />} />
+        <Route path="mi-privacidad" element={<MyPrivacyView client={authClient} />} />
       </Route>
 
       <Route
@@ -99,6 +104,8 @@ function AppRoutes(): React.JSX.Element {
         <Route path="licencias" element={<CompanyLicenses client={authClient} />} />
         <Route path="documentos" element={<CompanyDocuments client={authClient} />} />
         <Route path="usuarios" element={<CompanyUsers client={authClient} />} />
+        <Route path="mis-sesiones" element={<MySessionsView client={authClient} />} />
+        <Route path="mi-privacidad" element={<MyPrivacyView client={authClient} />} />
       </Route>
 
       <Route path="/" element={<PortalRedirect />} />
@@ -109,6 +116,18 @@ function AppRoutes(): React.JSX.Element {
 
 /** Componente raíz: providers + rutas. */
 export default function App(): React.JSX.Element {
+  const [ready, setReady] = useState(false);
+
+  // Al cargar la página el token en memoria no existe: se renueva con la cookie
+  // HttpOnly antes de la primera petición (Doc 16 §3.1 regla 2).
+  useEffect(() => {
+    void authClient.restoreSession().finally(() => setReady(true));
+  }, []);
+
+  if (!ready) {
+    return <p role="status">{common.loading}</p>;
+  }
+
   return (
     <QueryClientProvider client={queryClient}>
       <SessionProvider client={authClient}>

@@ -10,11 +10,14 @@
  */
 import { describeApiError, ApiError, type ProblemDetails } from './problemDetails';
 import { generateCorrelationId } from './correlationId';
+import { decodeJwtPayload } from './jwt';
+import { clearSessionMetadata, readSessionMetadata } from './sessionMetadata';
 import {
   clearTokens,
   getAccessToken,
   isExpiringSoon,
-  setTokens
+  setTokens,
+  type SessionTokens
 } from './tokenStore';
 
 /** Endpoints de sesión protegidos con defensa CSRF adicional (Doc 16 §3.1 regla 4). */
@@ -23,6 +26,17 @@ const CSRF_PROTECTED_PATHS = new Set([
   '/api/v1/auth/switch-context',
   '/api/v1/auth/select-context',
   '/api/v1/auth/logout'
+]);
+
+/**
+ * Endpoints de credenciales: un 401 significa "credencial o código inválido",
+ * no "token expirado"; jamás disparan renovación silenciosa ni cierre de sesión.
+ */
+const CREDENTIAL_PATHS = new Set([
+  '/api/v1/auth/login',
+  '/api/v1/auth/refresh',
+  '/api/v1/auth/mfa/verify',
+  '/api/v1/auth/mfa/enroll'
 ]);
 
 /** Cabecera anti-CSRF: un formulario HTML cross-site no puede añadirla sin CORS. */
@@ -106,6 +120,24 @@ export class AuthClient {
     return this.request<T>('POST', path, body, correlationId);
   }
 
+  /**
+   * POST con un token de propósito único (p. ej. mfa_enrollment, Doc 04 §3.1)
+   * que jamás se guarda como token de sesión.
+   */
+  async postWithToken<T>(path: string, token: string, body: unknown): Promise<ApiResult<T>> {
+    const correlationId = generateCorrelationId();
+    const response = await this.fetchImpl(`${this.baseUrl}${path}`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: { ...this.authHeaders(token, correlationId, false), 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    });
+    if (!response.ok) {
+      throw await this.toApiError(response, correlationId);
+    }
+    return this.parseOk(response, correlationId);
+  }
+
   /** PUT conveniente. */
   async put<T>(path: string, body?: unknown, correlationId?: string): Promise<ApiResult<T>> {
     return this.request<T>('PUT', path, body, correlationId);
@@ -144,14 +176,23 @@ export class AuthClient {
    * concurrente; las peticiones en cola esperan el mismo resultado.
    * Devuelve true si la sesión quedó renovada.
    */
-  async refreshSilently(): Promise<boolean> {
+  async refreshSilently(notifyOnFailure = true): Promise<boolean> {
     if (this.refreshPromise !== null) {
       return this.refreshPromise;
     }
-    this.refreshPromise = this.doRefresh().finally(() => {
+    this.refreshPromise = this.doRefresh(notifyOnFailure).finally(() => {
       this.refreshPromise = null;
     });
     return this.refreshPromise;
+  }
+
+  /**
+   * Restaura la sesión al cargar la página (Doc 16 §3.1 regla 2): el token en
+   * memoria se perdió, pero la cookie HttpOnly permite renovarlo. Sin cookie
+   * válida no es un error: el usuario simplemente aún no ha iniciado sesión.
+   */
+  async restoreSession(): Promise<boolean> {
+    return this.refreshSilently(false);
   }
 
   /**
@@ -159,7 +200,8 @@ export class AuthClient {
    * con la cabecera anti-CSRF. El backend rota el token y responde el nuevo
    * access token (Doc 04 §2.3).
    */
-  private async doRefresh(): Promise<boolean> {
+  private async doRefresh(notifyOnFailure: boolean): Promise<boolean> {
+    const previousToken = getAccessToken();
     const correlationId = generateCorrelationId();
     try {
       const response = await this.fetchImpl(`${this.baseUrl}/api/v1/auth/refresh`, {
@@ -168,20 +210,55 @@ export class AuthClient {
         headers: this.authHeaders(null, correlationId, true)
       });
       if (!response.ok) {
-        this.expireSession();
+        this.expireSession(notifyOnFailure);
         return false;
       }
       const tokens = (await response.json()) as { accessToken?: string; expiresAtUtc?: string };
       if (tokens.accessToken === undefined || tokens.expiresAtUtc === undefined) {
-        this.expireSession();
+        this.expireSession(notifyOnFailure);
         return false;
       }
-      setTokens({ accessToken: tokens.accessToken, expiresAtUtc: tokens.expiresAtUtc });
+      const renewed = { accessToken: tokens.accessToken, expiresAtUtc: tokens.expiresAtUtc };
+      setTokens(await this.restoreCompanyContext(previousToken, renewed));
       return true;
     } catch {
-      this.expireSession();
+      this.expireSession(notifyOnFailure);
       return false;
     }
+  }
+
+  /**
+   * El refresh token es global: el backend puede renovar un token SIN empresa
+   * (Doc 16 §3.1). Si había un contexto de empresa activo se vuelve a emitir
+   * para que la renovación no interrumpa al usuario. Tras recargar la página no
+   * hay token previo y la empresa se toma de los metadatos de la sesión.
+   */
+  private async restoreCompanyContext(
+    previousToken: string | null,
+    renewed: SessionTokens
+  ): Promise<SessionTokens> {
+    const claims = decodeJwtPayload(renewed.accessToken);
+    const companyId =
+      previousToken !== null
+        ? decodeJwtPayload(previousToken)['company_id']
+        : readSessionMetadata(claims['sub'])?.activeCompanyId;
+    const sessionId = claims['session_id'];
+    if (typeof companyId !== 'string' || claims['company_id'] !== undefined || typeof sessionId !== 'string') {
+      return renewed;
+    }
+    const response = await this.fetchImpl(`${this.baseUrl}/api/v1/auth/select-context`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: {
+        ...this.authHeaders(renewed.accessToken, generateCorrelationId(), true),
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({ sessionId, companyId })
+    });
+    if (!response.ok) {
+      throw new Error('No se pudo restaurar el contexto de empresa.');
+    }
+    return (await response.json()) as SessionTokens;
   }
 
   /** Envía la petición con Authorization si hay token en memoria. */
@@ -195,12 +272,11 @@ export class AuthClient {
     if (isExpiringSoon() && this.canRefresh(path)) {
       await this.refreshSilently();
     }
-    const init: RequestInit = {
-      method,
-      credentials: 'include',
-      headers: this.authHeaders(getAccessToken(), correlationId, CSRF_PROTECTED_PATHS.has(path))
-    };
+    const headers = this.authHeaders(getAccessToken(), correlationId, CSRF_PROTECTED_PATHS.has(path));
+    const init: RequestInit = { method, credentials: 'include', headers };
     if (body !== undefined) {
+      // Sin esta cabecera ASP.NET Core rechaza el cuerpo con 415.
+      headers['Content-Type'] = 'application/json';
       init.body = JSON.stringify(body);
     }
     return this.fetchImpl(`${this.baseUrl}${path}`, init);
@@ -211,7 +287,7 @@ export class AuthClient {
     accessToken: string | null,
     correlationId: string,
     includeCsrf: boolean
-  ): HeadersInit {
+  ): Record<string, string> {
     const headers: Record<string, string> = {
       Accept: 'application/json',
       'X-Correlation-Id': correlationId
@@ -225,15 +301,18 @@ export class AuthClient {
     return headers;
   }
 
-  /** Solo se intenta renovar en rutas que no sean el propio refresh. */
+  /** Solo se intenta renovar en rutas que no validan credenciales. */
   private canRefresh(path: string): boolean {
-    return path !== '/api/v1/auth/refresh';
+    return !CREDENTIAL_PATHS.has(path);
   }
 
   /** Cierra la sesión en memoria y notifica al host (redirección al login). */
-  private expireSession(): void {
+  private expireSession(notify: boolean): void {
     clearTokens();
-    this.onSessionExpired?.();
+    clearSessionMetadata();
+    if (notify) {
+      this.onSessionExpired?.();
+    }
   }
 
   /** Parsea un ProblemDetails RFC 9457 (o un fallback seguro). */
@@ -257,13 +336,10 @@ export class AuthClient {
     );
   }
 
-  /** Parsea una respuesta 2xx (204 → undefined). */
+  /** Parsea una respuesta 2xx (sin cuerpo → undefined, p. ej. 204 o 200 de anulación). */
   private async parseOk<T>(response: Response, correlationId: string): Promise<ApiResult<T>> {
-    if (response.status === 204) {
-      return { data: undefined as T, correlationId };
-    }
-    const data = (await response.json()) as T;
-    return { data, correlationId };
+    const text = await response.text();
+    return { data: (text.length > 0 ? JSON.parse(text) : undefined) as T, correlationId };
   }
 }
 
