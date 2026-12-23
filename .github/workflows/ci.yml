@@ -28,8 +28,8 @@ jobs:
       - name: Format verification
         run: dotnet format CMP.slnx --verify-no-changes
 
-      - name: Build Release (TreatWarningsAsErrors)
-        run: dotnet build CMP.slnx --configuration Release --no-restore
+      - name: Build Release (Roslyn analyzers, -warnaserror)
+        run: dotnet build CMP.slnx --configuration Release --no-restore -warnaserror
 
       - name: Vulnerable packages audit (incl. transitive)
         # Auditoría en restore (NuGetAuditMode=all) en lugar de `dotnet list
@@ -50,22 +50,32 @@ jobs:
           --collect:"XPlat Code Coverage"
           --results-directory ./coverage
 
-      - name: Coverage threshold (Domain & Application >= 80%)
+      - name: Coverage threshold (Domain >= 80%, Application >= 80%)
+        # constitution.md §22.2: el umbral se exige por separado a cada capa, para
+        # que una no compense a la otra. El informe desglosa cada módulo.
         run: |
           dotnet tool install -g dotnet-reportgenerator-globaltool
-          reportgenerator -reports:"./coverage/**/coverage.cobertura.xml" \
-            -targetdir:"./coverage/report" -reporttypes:"TextSummary" \
-            "-assemblyfilters:+Cmp.BuildingBlocks.Domain*;+Cmp.BuildingBlocks.Application*;+Cmp.Modules.*.Domain;+Cmp.Modules.*.Application"
-          grep -E "Line coverage" ./coverage/report/Summary.txt
-          # constitution.md §22.2: Dominio y Aplicación >= 80% (agregado de los
-          # ensamblados Domain/Application implementados; los módulos placeholder
-          # se excluyen hasta entrar en implementación según el Tracker).
-          COVERAGE=$(grep -oP 'Line coverage: \K[0-9]+(\.[0-9]+)?' ./coverage/report/Summary.txt)
-          echo "Aggregate Domain/Application line coverage: ${COVERAGE}%"
-          awk -v cov="$COVERAGE" 'BEGIN { exit (cov >= 80) ? 0 : 1 }' || {
-            echo "::error::Cobertura agregada de Domain/Application por debajo del 80% (constitution.md §22.2)"
-            exit 1
-          }
+          FAILED=0
+          for LAYER in Domain Application; do
+            reportgenerator -reports:"./coverage/**/coverage.cobertura.xml" \
+              -targetdir:"./coverage/report/$LAYER" -reporttypes:"TextSummary;Html" \
+              "-assemblyfilters:+Cmp.BuildingBlocks.$LAYER;+Cmp.Modules.*.$LAYER"
+            COVERAGE=$(grep -oP 'Line coverage: \K[0-9]+(\.[0-9]+)?' "./coverage/report/$LAYER/Summary.txt")
+            echo "$LAYER: ${COVERAGE}%" | tee -a "$GITHUB_STEP_SUMMARY"
+            awk -v cov="$COVERAGE" 'BEGIN { exit (cov >= 80) ? 0 : 1 }' || {
+              echo "::error::Cobertura de $LAYER por debajo del 80% (constitution.md §22.2)"
+              FAILED=1
+            }
+          done
+          exit "$FAILED"
+
+      - name: Upload coverage report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-report
+          path: coverage/report
+          retention-days: 14
 
   integration-tests:
     name: Integration tests (Testcontainers)
@@ -163,9 +173,84 @@ jobs:
         working-directory: src/frontend
         run: npm run test
 
+      - name: Production build
+        working-directory: src/frontend
+        run: npm run build
+
       - name: npm audit (high+)
         working-directory: src/frontend
         run: npm audit --audit-level=high
+
+  frontend-e2e:
+    name: Frontend E2E (Playwright E2E-1..E2E-15)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: npm ci
+        working-directory: src/frontend
+        run: npm ci
+
+      - name: Install Chromium
+        working-directory: src/frontend
+        run: npx playwright install --with-deps chromium
+
+      - name: Playwright
+        working-directory: src/frontend
+        run: npm run e2e
+
+      - name: Upload Playwright report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            src/frontend/playwright-report
+            src/frontend/test-results
+          retention-days: 14
+
+  security-dependencies:
+    name: Dependencies (Trivy, licenses)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Setup Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Restore
+        run: dotnet restore CMP.slnx
+
+      - name: License allow-list (sin GPL/AGPL, Doc 17 §2.3)
+        run: node scripts/check-licenses.mjs
+
+      - name: Publish API and Worker
+        # Trivy lee las dependencias NuGet de los *.deps.json publicados.
+        run: |
+          dotnet publish src/api/Cmp.Api/Cmp.Api.csproj --configuration Release -o ./publish/api
+          dotnet publish src/worker/Cmp.Worker/Cmp.Worker.csproj --configuration Release -o ./publish/worker
+
+      - name: Trivy (HIGH, CRITICAL)
+        # Imagen fijada por digest: una etiqueta mutable podría sustituirse.
+        run: >
+          docker run --rm -v "$PWD:/src:ro"
+          aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
+          fs --scanners vuln,misconfig --severity HIGH,CRITICAL --exit-code 1
+          --skip-dirs '**/node_modules' --skip-dirs '**/bin' --skip-dirs '**/obj'
+          --no-progress /src
 
   security-secret-scan:
     name: Secrets scan (Gitleaks)

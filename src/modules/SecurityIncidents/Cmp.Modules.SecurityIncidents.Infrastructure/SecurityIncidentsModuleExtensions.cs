@@ -21,7 +21,17 @@ public static class SecurityIncidentsModuleExtensions
         services.AddScoped<ISecurityIncidentRepository, SecurityIncidentRepository>();
         services.AddScoped<IDetectionSignalRepository, DetectionSignalRepository>();
         services.AddScoped<SecurityIncidentService>();
-        services.AddScoped<AnomalyDetectionService>();
+
+        // La contención es opcional (IContainmentPort?) y ningún host la implementa
+        // todavía. El contenedor ignora la anotación de nulabilidad, así que sin esta
+        // fábrica el servicio no se puede construir y el host no arranca en Development.
+        services.AddScoped(sp => new AnomalyDetectionService(
+            sp.GetRequiredService<IDetectionSignalRepository>(),
+            sp.GetRequiredService<ISecurityIncidentRepository>(),
+            sp.GetRequiredService<ISecurityNotificationPort>(),
+            sp.GetService<IContainmentPort>(),
+            sp.GetRequiredService<TimeProvider>(),
+            sp.GetRequiredService<ILogger<AnomalyDetectionService>>()));
         services.AddScoped<SecurityLogRetentionJob>();
         services.AddScoped<ISecurityIncidentsApi, SecurityIncidentsApi>();
 
