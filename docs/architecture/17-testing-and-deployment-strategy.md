@@ -30,6 +30,8 @@ Este documento detalla el diseño funcional y técnico completo de la **Estrateg
 
 Este documento **no** redefine: los contratos de API/eventos (Docs 09/10), la infraestructura de despliegue (Doc 15, Aprobado) ni el frontend (Doc 16, Aprobado); los consolida en la estrategia de pruebas y despliegue.
 
+El estado de provisionamiento, las puertas de Staging/Production y las acciones externas pendientes se detallan en el [runbook de Go-Live](../operations/GO-LIVE.md).
+
 ### 1.1. Restricciones normativas vinculantes
 
 | # | Restricción | Sección |

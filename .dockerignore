@@ -1,0 +1,24 @@
+# Contexto de build de las imágenes de producción (deploy/docker/*.Dockerfile).
+# Excluye artefactos locales: el restore/publish ocurre DENTRO de la imagen.
+
+**/bin/
+**/obj/
+**/node_modules/
+**/dist/
+**/playwright-report/
+**/test-results/
+**/.git/
+**/.github/
+**/.coda/
+**/.glob.ai*
+**/.vs/
+**/.idea/
+**/coverage/
+**/*.user
+**/.env
+docs/
+tests/
+contracts/
+scripts/
+publish/
+.coda/

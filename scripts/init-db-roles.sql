@@ -18,6 +18,14 @@ CREATE ROLE cmp_app LOGIN PASSWORD 'cmp_local_dev'
 CREATE ROLE cmp_worker LOGIN PASSWORD 'cmp_local_dev'
     NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION;
 
+-- Historial de migraciones (fuera de los esquemas de dominio).
+CREATE SCHEMA cmp_migrations AUTHORIZATION cmp_migrator;
+DO $$
+BEGIN
+    EXECUTE format('GRANT CREATE ON DATABASE %I TO cmp_migrator', current_database());
+END
+$$;
+
 -- ============================================================
 -- 2. Esquemas de los 16 módulos + transversales (Doc 01 §5.5)
 -- ============================================================

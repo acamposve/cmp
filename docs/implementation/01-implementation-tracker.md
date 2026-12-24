@@ -2,7 +2,7 @@
 
 **Base Normativa:** `constitution.md` v0.2.1 | Documentos de Arquitectura `01` al `17`  
 **Playbook:** `docs/implementation/00-implementation-playbook.md`  
-**Última actualización:** 23/12/2026
+**Última actualización:** 24/12/2026
 
 ---
 
@@ -16,6 +16,8 @@
 | **Wave 3** | Comercial: Products, Subscriptions, Billing & Integrations | 8 | 8 | Completada |
 | **Wave 4** | Cumplimiento, Operación, Frontend & Staging | 8 | 7 | En progreso (W4-T1–T7 completadas) |
 | **TOTAL** | **Proyecto CMP v1.0** | **34** | **33** | **97 %** |
+
+**Estado de tareas:** `[x]` completada, `[~]` parcial/bloqueada, `[ ]` pendiente.
 
 ---
 
@@ -95,7 +97,7 @@
 | **W4-T6** | **Frontend Vistas de Negocio, Visualizador PDF y Permisos** | Doc 16 §3.2-3.3, §4.3, §5 | Flujos UI de login multi-empresa, `switch-context`, step-up MFA, visualizador PDF integrado bajo CSP estricta, vistas de empresas/facturas/licencias/auditoría/privacidad/dashboard y pruebas unitarias `U1–U12`. | [x] |
 | **W4-T7** | **Suite E2E Playwright y Puertas de Calidad CI/CD** | Doc 16 §5.2, Doc 17 §2, §4 | Pruebas E2E `E2E-1` a `E2E-15` en verde, pipeline completo en GitHub Actions (cobertura ≥ 80 %, Roslyn, Trivy, licencias, Gitleaks), despliegue automático a `Development`. | [x] |
 | **W4-T7b** | **Remediación de Seguridad, Autorización y Contrato (hallazgos de W4-T7)** | constitution §4.2, §21.4; Doc 04 §4.1, §6.4; Doc 05 §3; Doc 16 §4.3 | Política de reserva fail-closed: las 119 operaciones protegidas de `cmp-api.v1.yaml` responden 401 sin token (matriz derivada del contrato en CI); login `identifier`, desafío MFA con token restringido `mfa_challenge`, inscripción TOTP con semilla pendiente y claim `role` canónico verificados contra el backend real; `InvoiceSummary.documentId`, `GET /memberships` y `GET /documents` en el contrato 1.17.0. | [x] |
-| **W4-T8** | **Validación en `Staging`, Prueba de Restauración y Go-Live** | Doc 15 §3.2, Doc 17 §3-5 | Despliegue en `Staging`, migraciones *expand-and-contract* con `cmp_migrator`, ejecución de prueba de restauración PITR (verificando cadena de auditoría y Crypto-Shredding) y aprobación final para `Production`. | [ ] |
+| **W4-T8** | **Validación en `Staging`, Prueba de Restauración y Go-Live** | Doc 15 §3.2, Doc 17 §3-5 | Dockerfiles y despliegue SSH parametrizado preparados; `cmp_migrator` aplicó 18 migraciones EXPAND y confirmó idempotencia; PITR local GREEN (3 entradas pre-target, 0 post-target, cadena de auditoría íntegra y clave/ciphertexts destruidos). **Parcial/bloqueada:** Staging real, proveedores/secretos, pruebas E2E contra Staging y aprobación de Production pendientes. Ver [runbook Go-Live](../operations/GO-LIVE.md). | [~] |
 
 ---
 
@@ -121,3 +123,4 @@
 | 23/12/2026 | W4-T7b | **`InvoiceSummary.documentId` siempre `null`:** el campo existe en el contrato, pero `Invoice` no persiste vínculo con `Documents` (`externalDocumentRef` es la referencia del sistema de facturación externo). Persistirlo exige migración *expand* y un flujo de alta con `documentId`. | **Pendiente** |
 | 23/12/2026 | W4-T7b | **Rol de la invitación no se asigna:** aceptar una invitación crea la membresía, pero ningún consumidor asigna el rol invitado en `Authorization`; sin asignación el claim `role` es el neutro `Viewer` (mínimo privilegio, nunca de plataforma). | **Pendiente** |
 | 23/12/2026 | W4-T7b | **Almacenes MFA en memoria:** el desafío MFA y la semilla TOTP pendiente viven en memoria del proceso; con varias instancias en `Staging`/`Production` deben pasar a un almacén distribuido. | **Pendiente en W4-T8** |
+| 24/12/2026 | W4-T8 | **PITR local GREEN:** 18 migraciones EXPAND idempotentes; restauración al target excluye la escritura posterior y conserva las 3 entradas previas; `verify-audit-chain` y Crypto-Shredding pasan. Imágenes construidas/escaneadas. Sin proveedor/host ni secretos; Playwright usa un doble local y no certifica Staging real. Production permanece bloqueado; seguir la lista manual del runbook. | **Pendiente externo/manual** |
