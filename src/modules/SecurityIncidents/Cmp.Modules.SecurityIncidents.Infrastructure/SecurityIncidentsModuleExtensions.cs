@@ -51,11 +51,13 @@ public sealed partial class LogSecurityNotificationPort(ILogger<LogSecurityNotif
 {
     public Task NotifyCriticalIncidentAsync(SecurityIncident incident, CancellationToken ct = default)
     {
-        LogCriticalIncident(logger, incident.Id.Value, incident.Title, incident.Source.ToString());
+        // El enum se pasa directo: el LoggerMessage source-generator solo llama a
+        // ToString() si el nivel está habilitado (CA1873).
+        LogCriticalIncident(logger, incident.Id.Value, incident.Title, incident.Source);
         return Task.CompletedTask;
     }
 
     [LoggerMessage(Level = LogLevel.Critical,
         Message = "INCIDENTE CRÍTICO {IncidentId}: {Title} (origen {Source}). Notificación a CMP Admin pendiente de canal Outbox (W4-T4).")]
-    private static partial void LogCriticalIncident(ILogger logger, Guid incidentId, string title, string source);
+    private static partial void LogCriticalIncident(ILogger logger, Guid incidentId, string title, IncidentSource source);
 }
