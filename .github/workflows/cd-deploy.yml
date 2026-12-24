@@ -70,9 +70,12 @@ jobs:
   deploy-staging:
     name: Promote Staging (migrations + E2E)
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     needs: deploy-development
-    # Desactivado hasta W4-T8: sin entorno real, una promoción "verde" sería falsa.
-    if: ${{ vars.STAGING_ENABLED == 'true' }}
+    # W4-T8: pasos reales (migraciones cmp_migrator + despliegue + salud).
+    # Sigue BLOQUEADO detrás de vars.STAGING_ENABLED hasta configurar el
+    # hosting y los secretos del entorno 'staging' (runbook Go-Live §2).
+    if: ${{ vars.STAGING_ENABLED == 'true' && vars.STAGING_DEPLOY_METHOD == 'ssh' }}
     environment: staging
     steps:
       - uses: actions/checkout@v4
@@ -84,24 +87,71 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
-      - name: Migrations expand-and-contract gate
-        # Bloque literal: un ": " dentro de un escalar plano es YAML inválido y
-        # GitHub descarta el workflow entero (fallo con 0 jobs).
-        run: |
-          echo "Puerta obligatoria: migraciones expand-and-contract verificadas (Doc 17 §3.3)."
+      - name: Setup Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
 
-      - name: Integration suite against Staging
+      - name: Build container images (build once, deploy many)
+        # Doc 17 §4.3: las imágenes se construyen del SHA validado por CI.
+        run: |
+          docker build -f deploy/docker/Cmp.Api.Dockerfile -t cmp-api:${{ github.event.workflow_run.head_sha }} .
+          docker build -f deploy/docker/Cmp.Worker.Dockerfile -t cmp-worker:${{ github.event.workflow_run.head_sha }} .
+          docker build -f deploy/docker/frontend.Dockerfile -t cmp-frontend:${{ github.event.workflow_run.head_sha }} .
+
+      - name: Trivy scan of built images (HIGH, CRITICAL)
+        # Bloquea todos los hallazgos HIGH/CRITICAL, tengan o no arreglo.
+        run: |
+          mkdir -p trivy-tars
+          docker save cmp-api:${{ github.event.workflow_run.head_sha }} -o trivy-tars/api.tar
+          docker save cmp-worker:${{ github.event.workflow_run.head_sha }} -o trivy-tars/worker.tar
+          docker save cmp-frontend:${{ github.event.workflow_run.head_sha }} -o trivy-tars/frontend.tar
+          for IMG in api worker frontend; do
+            docker run --rm -v "$PWD/trivy-tars:/scan:ro" \
+              aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 \
+              image --input /scan/$IMG.tar --severity HIGH,CRITICAL --exit-code 1 \
+              --scanners vuln,misconfig --no-progress
+          done
+
+      - name: Transfer validated images and deploy to Staging
+        # La llave, known_hosts y el .env solo existen una vez configurado el
+        # environment staging y habilitada explícitamente la puerta.
+        env:
+          STAGING_HOST: ${{ secrets.STAGING_HOST }}
+          STAGING_USER: ${{ secrets.STAGING_USER }}
+          STAGING_SSH_KEY: ${{ secrets.STAGING_SSH_KEY }}
+          STAGING_KNOWN_HOSTS: ${{ secrets.STAGING_KNOWN_HOSTS }}
+          STAGING_REMOTE_PATH: ${{ vars.STAGING_REMOTE_PATH }}
+          STAGING_RELEASE_ID: ${{ github.event.workflow_run.head_sha }}
+          STAGING_IMAGES_ARCHIVE: ${{ runner.temp }}/cmp-staging-images.tar
+        run: |
+          docker save \
+            cmp-api:${{ github.event.workflow_run.head_sha }} \
+            cmp-worker:${{ github.event.workflow_run.head_sha }} \
+            cmp-frontend:${{ github.event.workflow_run.head_sha }} \
+            -o "$STAGING_IMAGES_ARCHIVE"
+          bash scripts/deploy-staging-ssh.sh
+
+      - name: Integration tests (Testcontainers)
         run: dotnet test tests/integration/Cmp.IntegrationTests/Cmp.IntegrationTests.csproj --configuration Release
 
-      - name: Playwright E2E
-        # Doc 17 §3.4: suite E2E Playwright (W4-T7) contra Staging.
+      - name: Playwright contract E2E (local API double)
+        # La suite W4-T7 levanta Vite y un doble validado por OpenAPI; no
+        # sustituye las pruebas autenticadas de aceptación sobre Staging.
+        working-directory: src/frontend
         run: |
-          echo "Playwright E2E contra Staging (Doc 17 §3.4)."
+          npm ci
+          npx playwright install --with-deps chromium
+          npm run e2e
 
   deploy-production:
     name: Promote Production (manual approval + gradual + rollback)
     runs-on: ubuntu-latest
     needs: deploy-staging
+    timeout-minutes: 30
+    # Production remains opt-in, requires successful Staging and the protected
+    # production environment's required-reviewer approval.
+    if: ${{ vars.PRODUCTION_ENABLED == 'true' && vars.STAGING_ENABLED == 'true' && needs.deploy-staging.result == 'success' }}
     environment: production
     steps:
       - uses: actions/checkout@v4

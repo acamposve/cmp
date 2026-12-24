@@ -591,9 +591,11 @@ public sealed class AuditIntegrationTests : IAsyncLifetime
             UseShellExecute = false,
         };
         using var process = System.Diagnostics.Process.Start(psi)!;
-        var output = await process.StandardOutput.ReadToEndAsync();
-        var errors = await process.StandardError.ReadToEndAsync();
+        var outputTask = process.StandardOutput.ReadToEndAsync();
+        var errorsTask = process.StandardError.ReadToEndAsync();
         await process.WaitForExitAsync();
+        var output = await outputTask;
+        var errors = await errorsTask;
 
         process.ExitCode.ShouldBe(0, $"Salida: {output}{Environment.NewLine}Errores: {errors}");
         output.ShouldContain("GREEN - chain intact");

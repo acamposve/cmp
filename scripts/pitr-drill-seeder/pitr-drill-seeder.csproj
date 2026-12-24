@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Seeder del simulacro PITR (W4-T8): inserta bloques de auditoría con hashes
+    encadenados REALES (misma fórmula SHA-256 del Doc 11 §2.3 que usa
+    AuditChainVerifier) y un usuario víctima con clave en el almacén de
+    secretos externo. Reutiliza Cmp.Modules.Audit para garantizar la misma
+    serialización canónica (Doc 11 §4.3 regla 4).
+  -->
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\modules\Audit\Cmp.Modules.Audit.Application\Cmp.Modules.Audit.Application.csproj" />
+    <PackageReference Include="Npgsql" />
+  </ItemGroup>
+
+</Project>

@@ -264,3 +264,45 @@ jobs:
         uses: gitleaks/gitleaks-action@v2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  container-security:
+    name: Container images (build + Trivy)
+    # W4-T8 (Doc 15 §3.2, Doc 17 §3.5): las imágenes de producción se
+    # construyen y se analizan en cada PR. Política: bloquea todos los
+    # hallazgos HIGH/CRITICAL, tengan o no arreglo.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build production images
+        run: |
+          docker build -f deploy/docker/Cmp.Api.Dockerfile -t cmp-api:ci .
+          docker build -f deploy/docker/Cmp.Worker.Dockerfile -t cmp-worker:ci .
+          docker build -f deploy/docker/frontend.Dockerfile -t cmp-frontend:ci .
+
+      - name: Trivy scan of built images (HIGH, CRITICAL)
+        run: |
+          mkdir -p trivy-tars
+          docker save cmp-api:ci -o trivy-tars/api.tar
+          docker save cmp-worker:ci -o trivy-tars/worker.tar
+          docker save cmp-frontend:ci -o trivy-tars/frontend.tar
+          for IMG in api worker frontend; do
+            echo "=== Trivy: $IMG ==="
+            docker run --rm -v "$PWD/trivy-tars:/scan:ro" \
+              aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 \
+              image --input /scan/$IMG.tar --severity HIGH,CRITICAL --exit-code 1 \
+              --scanners vuln,misconfig --no-progress
+          done
+
+      - name: Verify non-root runtime user
+        # Chiseled runtimes no incluyen shell: verifica el usuario declarado
+        # directamente en la configuración OCI de cada imagen.
+        run: |
+          for IMAGE in cmp-api:ci cmp-worker:ci cmp-frontend:ci; do
+            CONTAINER_USER="$(docker image inspect --format '{{.Config.User}}' "$IMAGE")"
+            if [ -z "$CONTAINER_USER" ] || [ "$CONTAINER_USER" = "0" ] || [ "$CONTAINER_USER" = "root" ]; then
+              echo "::error::$IMAGE no declara usuario runtime no-root (Doc 15 §3.2)."
+              exit 1
+            fi
+            echo "$IMAGE: user=$CONTAINER_USER (no-root OK)"
+          done

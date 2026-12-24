@@ -1,0 +1,119 @@
+# ============================================================================
+# Despliegue de Staging de CMP (Doc 15 §3.2, Doc 17 §3.3).
+#
+# Compose PARAMETRIZADO: todo valor sensible o dependiente del entorno llega
+# por variables (fichero .env o entorno del runner). Sin secretos reales en el
+# repositorio. Las ejecuciones automatizadas quedan bloqueadas detrás de
+# vars.STAGING_ENABLED == 'true' (cd-deploy.yml) hasta configurar el hosting.
+#
+# Uso:
+#   cp deploy/staging/.env.staging.example deploy/staging/.env   # editar
+#   docker compose -f deploy/staging/docker-compose.staging.yml up -d
+# ============================================================================
+
+name: cmp-staging
+
+services:
+  postgres:
+    image: ${POSTGRES_IMAGE:-postgres:17-alpine}
+    container_name: cmp-staging-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_ADMIN_USER:?Falta POSTGRES_ADMIN_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:?Falta POSTGRES_ADMIN_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:-cmp}
+    ports:
+      # Solo en interfaces locales del host; el acceso remoto pasa por el
+      # proveedor de hosting (TLS + allowlist), nunca por este puerto.
+      - "127.0.0.1:${POSTGRES_PORT:-5433}:5432"
+    volumes:
+      - cmp_staging_pgdata:/var/lib/postgresql/data
+      - ../../scripts/init-db-roles.sql:/docker-entrypoint-initdb.d/01-init-db-roles.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_ADMIN_USER} -d ${POSTGRES_DB:-cmp}"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  minio:
+    image: ${MINIO_IMAGE:-minio/minio:latest}
+    container_name: cmp-staging-minio
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?Falta MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?Falta MINIO_ROOT_PASSWORD}
+    ports:
+      - "127.0.0.1:${MINIO_PORT:-9002}:9000"
+      - "127.0.0.1:${MINIO_CONSOLE_PORT:-9003}:9001"
+    volumes:
+      - cmp_staging_miniodata:/data
+
+  minio-init:
+    image: ${MINIO_CLIENT_IMAGE:-minio/mc:latest}
+    depends_on:
+      minio:
+        condition: service_started
+    entrypoint: ["/bin/sh", "/scripts/init-object-storage.sh"]
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?Falta MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?Falta MINIO_ROOT_PASSWORD}
+      DOCUMENTS_BUCKET: ${DOCUMENTS_BUCKET:-cmp-documents}
+      DOCUMENTS_STORAGE_ACCESS_KEY: ${DOCUMENTS_STORAGE_ACCESS_KEY:?Falta DOCUMENTS_STORAGE_ACCESS_KEY}
+      DOCUMENTS_STORAGE_SECRET_KEY: ${DOCUMENTS_STORAGE_SECRET_KEY:?Falta DOCUMENTS_STORAGE_SECRET_KEY}
+    volumes:
+      - ./init-object-storage.sh:/scripts/init-object-storage.sh:ro
+    restart: "no"
+
+  api:
+    image: ${API_IMAGE:?Falta API_IMAGE (p. ej. ghcr.io/acamposve/cmp-api:sha)}
+    container_name: cmp-staging-api
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      minio:
+        condition: service_started
+    ports:
+      - "127.0.0.1:${API_PORT:-8081}:8080"
+    environment:
+      ASPNETCORE_ENVIRONMENT: Staging
+      ASPNETCORE_URLS: http://+:8080
+      ConnectionStrings__Default: "Host=postgres;Database=${POSTGRES_DB:-cmp};Username=cmp_app;Password=${CMP_APP_PASSWORD:?Falta CMP_APP_PASSWORD}"
+      Documents__Storage__ServiceUrl: ${DOCUMENTS_STORAGE_SERVICE_URL:-http://minio:9000}
+      Documents__Storage__AccessKey: ${DOCUMENTS_STORAGE_ACCESS_KEY:?Falta DOCUMENTS_STORAGE_ACCESS_KEY}
+      Documents__Storage__SecretKey: ${DOCUMENTS_STORAGE_SECRET_KEY:?Falta DOCUMENTS_STORAGE_SECRET_KEY}
+      Documents__Storage__BucketName: ${DOCUMENTS_BUCKET:-cmp-documents}
+      # Secret Manager externo (Doc 15 §3): en Staging se inyecta por entorno
+      # hasta configurar el proveedor definitivo (runbook §3).
+      Identity__Pepper: ${IDENTITY_PEPPER:?Falta IDENTITY_PEPPER}
+      Identity__PlatformAdministrators__0: ${PLATFORM_ADMIN_EMAIL:?Falta PLATFORM_ADMIN_EMAIL}
+  worker:
+    image: ${WORKER_IMAGE:?Falta WORKER_IMAGE}
+    container_name: cmp-staging-worker
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_started
+    environment:
+      ASPNETCORE_ENVIRONMENT: Staging
+      DOTNET_ENVIRONMENT: Staging
+      ConnectionStrings__Default: "Host=postgres;Database=${POSTGRES_DB:-cmp};Username=cmp_worker;Password=${CMP_WORKER_PASSWORD:?Falta CMP_WORKER_PASSWORD}"
+      Documents__Storage__ServiceUrl: ${DOCUMENTS_STORAGE_SERVICE_URL:-http://minio:9000}
+      Documents__Storage__AccessKey: ${DOCUMENTS_STORAGE_ACCESS_KEY:?Falta DOCUMENTS_STORAGE_ACCESS_KEY}
+      Documents__Storage__SecretKey: ${DOCUMENTS_STORAGE_SECRET_KEY:?Falta DOCUMENTS_STORAGE_SECRET_KEY}
+      Documents__Storage__BucketName: ${DOCUMENTS_BUCKET:-cmp-documents}
+      Identity__Pepper: ${IDENTITY_PEPPER}
+
+  frontend:
+    image: ${FRONTEND_IMAGE:?Falta FRONTEND_IMAGE}
+    container_name: cmp-staging-frontend
+    restart: unless-stopped
+    depends_on:
+      - api
+    ports:
+      - "127.0.0.1:${FRONTEND_PORT:-8082}:8080"
+
+volumes:
+  cmp_staging_pgdata:
+  cmp_staging_miniodata:

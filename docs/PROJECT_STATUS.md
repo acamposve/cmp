@@ -1,7 +1,7 @@
 # CMP — Estado del Proyecto (Auditoría SDD)
 
 **Base normativa:** `constitution.md` v0.2.1 · **Metodología:** Specification-Driven Development (`constitution.md` §21.4, §26)
-**Fecha de auditoría:** 18/12/2026 · **Rama:** `feat/W3-T7-sync-digest-rfc9457`
+**Fecha de auditoría:** 24/12/2026 · **Rama:** `feat/W4-T8-staging-pitr-golive`
 **Complemento de:** `docs/implementation/01-implementation-tracker.md` (tracker operativo por tareas)
 
 ---
@@ -114,7 +114,7 @@
 | Worker host | ✅ Jobs hospedados para auditoría, Outbox, ciclo de vida de suscripciones/licencias y entregas de webhook | `src/worker/Cmp.Worker/Program.cs` |
 | Frontend | ⚠️ ~5 % — solo `shared/` (formatters DD/MM/YYYY y 1.234,56, cliente OpenAPI generado); `app/`, `app-company/`, `app-platform/` vacíos | `src/frontend/src/` |
 | Contratos OpenAPI | ⚠️ ~70 rutas documentadas (Waves 1–3); faltan endpoints de Privacy, SecurityIncidents, Administration | `contracts/openapi/v1/cmp-api.v1.yaml` |
-| Entornos Staging/Production | ⚠️ Directorios vacíos (`deploy/staging/`, `deploy/production/`); CD solo despliega Development | `.github/workflows/cd-deploy.yml` |
+| Entornos Staging/Production | ⚠️ Compose, imágenes y despliegue SSH parametrizado preparados; Staging sigue deshabilitado sin host/secrets. Production continúa opt-in y requiere aprobación del environment. | `deploy/staging/`, `.github/workflows/cd-deploy.yml` |
 
 **Avance implementación: 45 %** (12/16 módulos con implementación real; frontend sin vistas).
 
@@ -136,7 +136,7 @@
 | CD Development | ⚠️ Entorno efímero con smoke tests reales; sin proveedor de hosting (W4-T8) | `.github/workflows/cd-deploy.yml` |
 | **Umbral de cobertura ≥ 80 % Dominio/Aplicación** | ✅ **Resuelto (W2-T2):** gate con `-assemblyfilters` (sintaxis ReportGenerator 5.x) sobre todos los ensamblados `Domain/Application` implementados (placeholders excluidos) y fallo real si el agregado < 80 %; medición local: **84,2 %** agregado con Integrations incluido (W3-T7, 18/12/2026) | `.github/workflows/ci.yml` (job `backend-ci`, paso "Coverage threshold") |
 | E2E Playwright | ✅ E2E-1 a E2E-15 contra un doble del API validado con el contrato (W4-T7) | `src/frontend/e2e/` |
-| Validación Staging / PITR | ❌ Ausente (W4-T8) | `deploy/staging/` vacío |
+| Validación Staging / PITR | ⚠️ PITR local GREEN (PostgreSQL 17/MinIO: target, auditoría y crypto-shredding verificados); Staging real, E2E del entorno y aprobación de Production pendientes (W4-T8 parcial). | `scripts/pitr-restore-drill.sh`, `docs/operations/GO-LIVE.md` |
 
 **Avance pruebas/CI: 60 %.**
 
@@ -187,9 +187,11 @@
 - ✅ Pruebas: U11–U13 del calculator/servicio, pruebas de entidad, `I12–I15`, `I18`, `I19`, más verificación Basic/JWT y capacidad ausente; cobertura `Integrations` Dominio+Aplicación **90,2 %**, agregado **84,2 %**.
 - ✅ OpenAPI `1.10.0`, changelog y cliente TypeScript regenerado.
 
-### Tarea siguiente: **W3-T8 — Contratos OpenAPI Completos de Waves 1–3** (la primera tarea no completada del tracker)
+### Tarea actual: **W4-T8 — Validación en Staging, Prueba de Restauración y Go-Live**
 
-**Tareas siguientes en cola:** W3-T8 (contratos completos), la **aprobación del Doc 17** (única especificación §26 no aprobada) y la Wave 4 (cumplimiento, operación, frontend y staging).
+W4-T8 está **parcial/en progreso**, no aprobada para Go-Live. El 24/12/2026 el drill local quedó GREEN: migraciones EXPAND idempotentes, restauración al target, escritura post-target excluida, cadena de auditoría íntegra y clave destruida/ciphertexts irrecuperables. Los Dockerfiles y el despliegue SSH parametrizado están preparados; el despliegue real está bloqueado hasta elegir/provisionar hosting y configurar secretos. Production sigue deshabilitado. Las pruebas Playwright actuales usan un doble local del API, por lo que aún hace falta una validación E2E con datos sintéticos contra Staging.
+
+Los bloqueos de W4-T7b permanecen abiertos antes de Production: administración DB-backed de `CMP Admin`, MFA/TOTP compartido, migración/flujo de `documentId`, asignación del rol invitado y permisos acotados de `CMP Admin Operational`/`Privacy Administrator`. También faltan los proveedores externos de Secret Manager y correo. Ver [runbook Go-Live](operations/GO-LIVE.md) para el checklist, variables y responsabilidades.
 
 ---
 

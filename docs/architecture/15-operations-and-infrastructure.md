@@ -31,6 +31,8 @@ Este documento detalla el diseño funcional y técnico completo de **Operación,
 
 Este documento **no** define: la estrategia de pruebas y despliegue completa (Punto 16 de la Sección 26, Documento 16), el frontend administrativo (Punto 16, Documento 16) ni la gestión de secretos (Doc 14, Sección 2.2, Aprobado).
 
+El checklist operativo, las variables/secrets de despliegue y los bloqueos externos de Go-Live se mantienen en el [runbook de Go-Live](../operations/GO-LIVE.md).
+
 ### 1.1. Restricciones normativas vinculantes
 
 | # | Restricción | Sección |
