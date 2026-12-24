@@ -1,3 +1,5 @@
+using Cmp.Modules.Identity.Domain;
+
 namespace Cmp.Modules.Identity.Application;
 
 /// <summary>
@@ -65,6 +67,55 @@ public sealed record MfaChallengeState(
     byte[] CodeHash,
     DateTimeOffset ExpiresAtUtc,
     int FailedAttempts);
+
+/// <summary>
+/// W4-T7b: resolución del claim <c>role</c> del JWT (Doc 04 §4.1, Doc 05 §3).
+/// El rol de plataforma (CMP Admin Full/Operational, Privacy Administrator)
+/// proviene EXCLUSIVAMENTE de un directorio administrado por operaciones
+/// (fail-closed: vacío = nadie es administrador de plataforma); jamás se deduce
+/// de la ausencia de membresías, porque el registro de usuarios es anónimo.
+/// </summary>
+public interface IContextRoleResolver
+{
+    /// <summary>Rol de plataforma del usuario o null si no es administrador de plataforma.</summary>
+    string? ResolvePlatformRole(GlobalUser user);
+
+    /// <summary>Rol asignado a la membresía en la empresa; el rol neutro si no hay asignación.</summary>
+    Task<string> ResolveMembershipRoleAsync(Guid membershipId, Guid companyId, CancellationToken ct = default);
+}
+
+/// <summary>W4-T7b: roles del claim <c>role</c> para el contexto global (sin empresa).</summary>
+public static class ContextRoles
+{
+    /// <summary>
+    /// Rol neutro de mínimo privilegio (rol estándar Viewer, Doc 05 §3.2): se usa
+    /// en el contexto global de un usuario que no es administrador de plataforma
+    /// y en membresías sin asignación vigente. Nunca activa IsPlatformAdmin.
+    /// </summary>
+    public const string LeastPrivilege = "Viewer";
+
+    /// <summary>Rol del contexto global: el de plataforma si existe; si no, el neutro.</summary>
+    public static string Global(IContextRoleResolver resolver, GlobalUser user)
+        => resolver.ResolvePlatformRole(user) ?? LeastPrivilege;
+}
+
+/// <summary>
+/// W4-T7b: almacén de inscripciones TOTP pendientes (Doc 04 §6.4). La semilla se
+/// genera UNA vez en la primera fase (sin código) y se conserva cifrada hasta la
+/// confirmación; antes se regeneraba en cada llamada y el código del usuario
+/// jamás verificaba contra la semilla mostrada en el QR.
+/// </summary>
+public interface IPendingMfaEnrollmentStore
+{
+    /// <summary>Guarda (o reemplaza) la semilla TOTP pendiente del usuario.</summary>
+    Task SaveAsync(Guid userId, string secretBase32, DateTimeOffset expiresAtUtc, CancellationToken ct = default);
+
+    /// <summary>Obtiene la semilla pendiente; null si no existe o expiró respecto de <paramref name="nowUtc"/>.</summary>
+    Task<string?> GetAsync(Guid userId, DateTimeOffset nowUtc, CancellationToken ct = default);
+
+    /// <summary>Elimina la inscripción pendiente (confirmada o expirada).</summary>
+    Task RemoveAsync(Guid userId, CancellationToken ct = default);
+}
 
 /// <summary>
 /// Política de exigencia MFA por contexto (Doc 04 §3.1, §6.4): CMP Admin exige

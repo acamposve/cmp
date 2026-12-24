@@ -24,6 +24,7 @@ public sealed class LoginCommandHandler(
     IEmailCodeGenerator emailCodeGenerator,
     IMfaChallengeStore challengeStore,
     ICompaniesApi companiesApi,
+    IContextRoleResolver roleResolver,
     TimeProvider clock) : ICommandHandler<LoginCommand, LoginResponse>
 {
     private const int AccessTokenMinutes = 10;
@@ -31,7 +32,9 @@ public sealed class LoginCommandHandler(
     public async Task<Result<LoginResponse>> Handle(LoginCommand command, CancellationToken cancellationToken)
     {
         var now = clock.GetUtcNow().UtcDateTime;
-        var emailHash = encryptor.ComputeEmailHash(command.Email);
+        // W4-T7b: mismo normalizado que el registro (EmailAddress, Doc 04 §2.2);
+        // antes un identificador con mayúsculas no coincidía con el email_hash.
+        var emailHash = encryptor.ComputeEmailHash(command.Email.Trim().ToLowerInvariant());
 
         // Bloqueo temporal tras intentos fallidos (Doc 04 §6.1: 423/429).
         if (throttle.IsLockedOut(emailHash, now))
@@ -72,13 +75,32 @@ public sealed class LoginCommandHandler(
                 await challengeStore.SaveAsync(
                     new MfaChallengeState(user.Id.Value, factorType, codeHash, now.AddMinutes(5), 0), cancellationToken);
             }
+            else
+            {
+                // W4-T7b: el desafío TOTP/WebAuthn también se registra (TTL 5 min,
+                // límite de intentos). Antes solo EmailCode lo hacía y /mfa/verify
+                // respondía siempre mfa_challenge_expired para TOTP.
+                await challengeStore.SaveAsync(
+                    new MfaChallengeState(user.Id.Value, factorType, [], now.AddMinutes(5), 0), cancellationToken);
+            }
+
+            // W4-T7b: la sesión se abre y persiste ANTES del desafío (Doc 04 §6.4):
+            // el sessionId devuelto es el que usa /mfa/verify, select-context y
+            // logout. Antes se devolvía Guid.Empty y la sesión nunca se persistía,
+            // por lo que el desafío MFA no podía completarse de punta a punta.
+            var challengeSession = user.OpenSession(now);
+            await sessions.AddAsync(challengeSession, cancellationToken);
+            var challengeToken = tokenService.IssueMfaChallengeToken(user.Id.Value, challengeSession.Id.Value, now);
 
             return Result.Success(new LoginResponse(
-                Guid.Empty, null, null, null,
+                challengeSession.Id.Value, null, null, null,
                 MfaRequired: true,
                 MfaChallengeType: factorType,
                 MfaEnrollmentToken: null,
-                Memberships: []));
+                // W4-T7b: la SPA necesita las membresías para seleccionar empresa
+                // tras verificar el desafío (no hay otro endpoint que las liste).
+                Memberships: await BuildMembershipOptionsAsync(user, cancellationToken),
+                MfaChallengeToken: challengeToken.Token));
         }
 
         // Sin MFA enrolado: si el contexto exige MFA fuerte, emitir token
@@ -86,8 +108,14 @@ public sealed class LoginCommandHandler(
         if (mfaPolicy.RequiresStrongMfa(IsPlatformAdmin(user)))
         {
             var enrollmentToken = tokenService.IssueMfaEnrollmentToken(user.Id.Value, now);
+
+            // W4-T7b: la sesión también se abre aquí; el enrolamiento guiado
+            // (E2E-3) necesita un sessionId real para verificar el TOTP después.
+            var enrollmentSession = user.OpenSession(now);
+            await sessions.AddAsync(enrollmentSession, cancellationToken);
+
             return Result.Success(new LoginResponse(
-                Guid.Empty, null, null, null,
+                enrollmentSession.Id.Value, null, null, null,
                 MfaRequired: true,
                 MfaChallengeType: null,
                 MfaEnrollmentToken: enrollmentToken.Token,
@@ -101,9 +129,14 @@ public sealed class LoginCommandHandler(
     private bool VerifyPassword(GlobalUser user, string password)
         => hasher.Verify(password, user.PasswordHash.Value);
 
-    /// <summary>Determina si el usuario es administrador de plataforma (Doc 04 §6.4).</summary>
-    private static bool IsPlatformAdmin(GlobalUser user)
-        => user.Memberships.Count == 0;
+    /// <summary>
+    /// Determina si el usuario es administrador de plataforma (Doc 04 §6.4).
+    /// W4-T7b: lo decide el directorio de administradores de plataforma
+    /// (fail-closed); antes "sin membresías" bastaba, lo que convertía a
+    /// cualquier usuario auto-registrado en CMP Admin Full.
+    /// </summary>
+    private bool IsPlatformAdmin(GlobalUser user)
+        => roleResolver.ResolvePlatformRole(user) is not null;
 
     private async Task<Result<LoginResponse>> IssueTokensAsync(
         GlobalUser user, Guid? companyId, DateTimeOffset now, CancellationToken ct)
@@ -133,26 +166,40 @@ public sealed class LoginCommandHandler(
             }
 
             accessToken = tokenService.IssueContextualToken(new ContextualTokenRequest(
-                user.Id.Value, target, membership.Id.Value, membership.Status.ToString(), amr, session.Id.Value, now, AccessTokenMinutes)).Token;
+                user.Id.Value, target, membership.Id.Value,
+                await roleResolver.ResolveMembershipRoleAsync(membership.Id.Value, target, ct), amr, session.Id.Value, now, AccessTokenMinutes)).Token;
             refreshToken = await IssueRefreshTokenAsync(user.Id, session.Id, now, ct);
             expiresAt = now.AddMinutes(AccessTokenMinutes);
         }
         else
         {
             accessToken = tokenService.IssueContextualToken(new ContextualTokenRequest(
-                user.Id.Value, null, null, "PlatformUser", amr, session.Id.Value, now, AccessTokenMinutes)).Token;
+                user.Id.Value, null, null, ContextRoles.Global(roleResolver, user), amr, session.Id.Value, now, AccessTokenMinutes)).Token;
             refreshToken = await IssueRefreshTokenAsync(user.Id, session.Id, now, ct);
             expiresAt = now.AddMinutes(AccessTokenMinutes);
         }
 
-        var memberships = user.Memberships
-            .Where(m => m.Status == MembershipStatus.Active)
-            .Select(m => new MembershipOption(m.CompanyId, m.Id.Value, m.Status.ToString()))
-            .ToList();
+        var memberships = await BuildMembershipOptionsAsync(user, ct);
 
         return Result.Success(new LoginResponse(
             session.Id.Value, accessToken, refreshToken, expiresAt,
             MfaRequired: false, MfaChallengeType: null, MfaEnrollmentToken: null, Memberships: memberships));
+    }
+
+    /// <summary>
+    /// W4-T7b: membresías activas con su rol real (MembershipOption.role, Doc 04
+    /// §4.2). Antes se enviaba el estado de la membresía ("Active") como rol.
+    /// </summary>
+    private async Task<IReadOnlyList<MembershipOption>> BuildMembershipOptionsAsync(GlobalUser user, CancellationToken ct)
+    {
+        var options = new List<MembershipOption>();
+        foreach (var membership in user.Memberships.Where(m => m.Status == MembershipStatus.Active))
+        {
+            var role = await roleResolver.ResolveMembershipRoleAsync(membership.Id.Value, membership.CompanyId, ct);
+            options.Add(new MembershipOption(membership.CompanyId, membership.Id.Value, role));
+        }
+
+        return options;
     }
 
     private async Task<string> IssueRefreshTokenAsync(UserId userId, SessionId sessionId, DateTimeOffset now, CancellationToken ct)

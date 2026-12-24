@@ -213,6 +213,10 @@ export interface paths {
          * Verificación de desafío MFA (Doc 04 §6.4).
          * @description Verifica TOTP (RFC 6238), WebAuthn o EmailCode (CSPRNG 6 dígitos, TTL ≤ 5
          *     min, máx. 5 intentos). Al verificar emite el access token contextual.
+         *     Bearer admitido: el token restringido `mfaChallengeToken` del login (scope
+         *     mfa_challenge, ligado a `sessionId`) o un access token de sesión (step-up,
+         *     Doc 16 §3.3). La sesión debe pertenecer al titular del token; el token
+         *     mfa_enrollment no es válido aquí (401).
          */
         post: operations["verifyMfa"];
         delete?: never;
@@ -232,8 +236,11 @@ export interface paths {
         put?: never;
         /**
          * Inscripción de factor MFA (Doc 04 §3.1).
-         * @description Requiere token restringido mfa_enrollment (TTL ≤ 5 min, un solo propósito).
-         *     TOTP devuelve la semilla Base32 para el QR; exige verificar un código.
+         * @description Requiere token restringido mfa_enrollment (TTL ≤ 5 min, un solo propósito)
+         *     o un access token de sesión. `userId` debe coincidir con el claim `sub`
+         *     del token (403 si no). TOTP devuelve la semilla Base32 para el QR en la
+         *     primera llamada (sin código) y la conserva pendiente 10 min; la segunda
+         *     llamada con `totpCode` la verifica contra ESA semilla y la inscribe.
          */
         post: operations["enrollMfa"];
         delete?: never;
@@ -353,6 +360,28 @@ export interface paths {
         post?: never;
         /** Cancela una invitación Pending (Doc 04 §5.1). */
         delete: operations["cancelInvitation"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/memberships": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Miembros activos de la empresa en contexto (vista Usuarios, Doc 16 §4.3).
+         * @description Devuelve las membresías activas de la empresa del token (RLS) con su rol.
+         *     Un CMP Admin sin contexto de empresa indica `companyId`; cualquier otro
+         *     llamante solo puede consultar su propia empresa (403 en otro caso).
+         */
+        get: operations["listCompanyMemberships"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -812,7 +841,13 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * Metadatos de los documentos de la empresa en contexto (vista Documentos, Doc 16 §4.3).
+         * @description Documentos no eliminados físicamente de la empresa del token (RLS), más
+         *     recientes primero (máx. 500). Un CMP Admin sin contexto de empresa indica
+         *     `companyId`; cualquier otro llamante solo ve su propia empresa.
+         */
+        get: operations["listDocuments"];
         put?: never;
         /** Ingesta de documento PDF con pipeline de validación completo (Doc 12 §3, §5.2). */
         post: operations["uploadDocument"];
@@ -2057,6 +2092,25 @@ export interface components {
              */
             companyId: string;
         };
+        CompanyMember: {
+            /**
+             * Format: uuid
+             * @description Identificador de la membresía.
+             */
+            id: string;
+            /** Format: uuid */
+            userId: string;
+            /** Format: uuid */
+            companyId: string;
+            /** @description Nombre visible (descifrado en memoria; null tras Crypto-Shredding). */
+            displayName?: string | null;
+            /** @description Rol asignado a la membresía (p. ej. Company Administrator). */
+            role: string;
+            /** @enum {string} */
+            status: "Active" | "Suspended" | "Revoked";
+            /** Format: date-time */
+            createdAt: string;
+        };
         LoginResponse: {
             /**
              * Format: uuid
@@ -2078,6 +2132,12 @@ export interface components {
             mfaChallengeType?: string;
             /** @description Token restringido mfa_enrollment cuando el contexto exige MFA fuerte no enrolado. */
             mfaEnrollmentToken?: string;
+            /**
+             * @description Token restringido mfa_challenge (TTL ≤ 5 min, ligado a sessionId) cuando
+             *     se exige desafío MFA. Solo es válido como Bearer de /auth/mfa/verify;
+             *     no autoriza ninguna otra operación.
+             */
+            mfaChallengeToken?: string;
             /** @description Membresías activas disponibles para selección/cambio de contexto (Doc 04 §4.2). */
             memberships: components["schemas"]["MembershipOption"][];
         };
@@ -2692,6 +2752,11 @@ export interface components {
             paidAt?: string | null;
             /** @enum {string} */
             status: "Pending" | "Paid" | "Anulada";
+            /**
+             * Format: uuid
+             * @description Documento PDF original de la factura (Doc 12); null si aún no se subió. Lo usa el visor PDF (Doc 16 §4.3).
+             */
+            documentId?: string | null;
             items: components["schemas"]["InvoiceItemSummary"][];
         };
         InvoiceItemSummary: {
@@ -3660,6 +3725,30 @@ export interface operations {
             404: components["responses"]["Problem"];
         };
     };
+    listCompanyMemberships: {
+        parameters: {
+            query?: {
+                companyId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Miembros activos de la empresa. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompanyMember"][];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+        };
+    };
     listSessions: {
         parameters: {
             query: {
@@ -4519,6 +4608,30 @@ export interface operations {
                     "application/json": components["schemas"]["SyncDigest"];
                 };
             };
+            403: components["responses"]["Problem"];
+        };
+    };
+    listDocuments: {
+        parameters: {
+            query?: {
+                companyId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Metadatos sin contenido binario. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentMetadata"][];
+                };
+            };
+            401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
         };
     };

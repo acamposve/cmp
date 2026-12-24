@@ -18,7 +18,10 @@ public static class DocumentsModuleExtensions
         services.AddScoped<DbContext>(sp => sp.GetRequiredService<DocumentsDbContext>());
         services.AddScoped<IDocumentMetadataRepository, DocumentMetadataRepository>();
         services.AddScoped<ICompanyStorageQuotaRepository, CompanyStorageQuotaRepository>();
-        services.AddScoped<IDocumentsApi, DocumentsApi>();
+        // Los endpoints de descarga/listado usan operaciones del tipo concreto que no
+        // forman parte de la API pública: misma instancia por scope para ambos.
+        services.AddScoped<DocumentsApi>();
+        services.AddScoped<IDocumentsApi>(sp => sp.GetRequiredService<DocumentsApi>());
         services.AddScoped<DocumentUploadService>();
 
         // Object Storage S3/MinIO (constitution §13.1): credenciales desde configuración

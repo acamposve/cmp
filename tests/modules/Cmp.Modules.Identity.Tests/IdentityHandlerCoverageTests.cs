@@ -68,7 +68,7 @@ public class IdentityHandlerCoverageTests
         companies.GetStatusAsync(companyId, Arg.Any<CancellationToken>())
             .Returns(new CompanyStatusDto(companyId, "Suspended"));
 
-        var handler = new SelectContextCommandHandler(users, sessions, Substitute.For<IJwtTokenService>(), companies);
+        var handler = new SelectContextCommandHandler(users, sessions, Substitute.For<IJwtTokenService>(), companies, new FakeContextRoleResolver());
         var result = await handler.Handle(new SelectContextCommand(session.Id.Value, companyId), CancellationToken.None);
 
         result.IsFailure.ShouldBeTrue();
@@ -89,7 +89,7 @@ public class IdentityHandlerCoverageTests
         sessions.GetByIdAsync(session.Id, Arg.Any<CancellationToken>()).Returns(session);
 
         var handler = new SelectContextCommandHandler(
-            users, sessions, Substitute.For<IJwtTokenService>(), Substitute.For<ICompaniesApi>());
+            users, sessions, Substitute.For<IJwtTokenService>(), Substitute.For<ICompaniesApi>(), new FakeContextRoleResolver());
 
         var result = await handler.Handle(
             new SelectContextCommand(session.Id.Value, Guid.CreateVersion7()), CancellationToken.None);
@@ -104,7 +104,7 @@ public class IdentityHandlerCoverageTests
         sessions.GetByIdAsync(Arg.Any<SessionId>(), Arg.Any<CancellationToken>()).Returns((UserSession?)null);
 
         var handler = new SelectContextCommandHandler(
-            Substitute.For<IGlobalUserRepository>(), sessions, Substitute.For<IJwtTokenService>(), Substitute.For<ICompaniesApi>());
+            Substitute.For<IGlobalUserRepository>(), sessions, Substitute.For<IJwtTokenService>(), Substitute.For<ICompaniesApi>(), new FakeContextRoleResolver());
 
         var result = await handler.Handle(
             new SelectContextCommand(Guid.CreateVersion7(), Guid.CreateVersion7()), CancellationToken.None);
@@ -130,7 +130,7 @@ public class IdentityHandlerCoverageTests
 
         var handler = new VerifyMfaCommandHandler(
             users, sessions, Substitute.For<IJwtTokenService>(), challenges,
-            Substitute.For<ITotpService>(), encryptor, Substitute.For<IUserKeyManager>(), new FixedTimeClock(Now));
+            Substitute.For<ITotpService>(), encryptor, Substitute.For<IUserKeyManager>(), new FixedTimeClock(Now), new FakeContextRoleResolver());
 
         var result = await handler.Handle(
             new VerifyMfaCommand(session.Id.Value, "EmailCode", "123456"), CancellationToken.None);
@@ -157,7 +157,7 @@ public class IdentityHandlerCoverageTests
 
         var handler = new VerifyMfaCommandHandler(
             users, sessions, Substitute.For<IJwtTokenService>(), store,
-            Substitute.For<ITotpService>(), encryptor, Substitute.For<IUserKeyManager>(), new FixedTimeClock(Now));
+            Substitute.For<ITotpService>(), encryptor, Substitute.For<IUserKeyManager>(), new FixedTimeClock(Now), new FakeContextRoleResolver());
 
         var result = await handler.Handle(new VerifyMfaCommand(session.Id.Value, "EmailCode", "654321"), CancellationToken.None);
 
@@ -174,7 +174,7 @@ public class IdentityHandlerCoverageTests
 
         var handler = new EnrollMfaCommandHandler(
             users, Substitute.For<ITotpService>(), new PiiEncryptor(new InMemorySecretVault()),
-            Substitute.For<IUserKeyManager>(), new FixedTimeClock(Now));
+            Substitute.For<IUserKeyManager>(), new InMemoryPendingMfaEnrollmentStore(), new FixedTimeClock(Now));
 
         var result = await handler.Handle(
             new EnrollMfaCommand(Guid.CreateVersion7(), "Totp", null, null, null), CancellationToken.None);

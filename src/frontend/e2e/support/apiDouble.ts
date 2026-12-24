@@ -59,6 +59,8 @@ export class ApiDouble {
   private readonly accessTokens = new Map<string, AccessToken>();
   private readonly refreshTokens = new Map<string, Session>();
   private readonly enrollmentTokens = new Map<string, SeedUser>();
+  /** Tokens restringidos mfa_challenge → sesión del desafío (W4-T7b). */
+  private readonly challengeTokens = new Map<string, Session>();
   private readonly enrolled = new Set<string>();
   private readonly failures = new Map<string, string>();
   private readonly server: Server;
@@ -183,7 +185,7 @@ export class ApiDouble {
       case 'POST /api/v1/auth/mfa/enroll':
         return this.enroll(bearer, body, problem);
       case 'POST /api/v1/auth/mfa/verify':
-        return this.verifyMfa(body, problem);
+        return this.verifyMfa(bearer, body, problem);
       case 'POST /api/v1/auth/refresh':
         return this.refresh(request, problem);
     }
@@ -213,9 +215,13 @@ export class ApiDouble {
       return { status: 200, body: { sessionId: session.id, mfaRequired: true, mfaEnrollmentToken, memberships: [] } };
     }
     if (user.mfa !== 'none') {
+      // W4-T7b: como el backend real, el desafío emite el token restringido
+      // mfa_challenge ligado a la sesión; /mfa/verify lo exige como Bearer.
+      const mfaChallengeToken = fakeJwt({ sub: user.id, scope: 'mfa_challenge', session_id: session.id });
+      this.challengeTokens.set(mfaChallengeToken, session);
       return {
         status: 200,
-        body: { sessionId: session.id, mfaRequired: true, mfaChallengeType: 'Totp', memberships: user.memberships }
+        body: { sessionId: session.id, mfaRequired: true, mfaChallengeType: 'Totp', mfaChallengeToken, memberships: user.memberships }
       };
     }
     const refresh = this.issueRefreshToken(session);
@@ -248,12 +254,19 @@ export class ApiDouble {
     return { status: 200, body: { enrolled: true } };
   }
 
-  private verifyMfa(body: Record<string, unknown> | undefined, problem: ProblemFactory): Reply {
-    const session = this.sessions.find((s) => s.id === body?.['sessionId'] && s.isActive);
-    if (session === undefined || body?.['code'] !== TOTP_CODE) {
+  private verifyMfa(bearer: string, body: Record<string, unknown> | undefined, problem: ProblemFactory): Reply {
+    // Bearer obligatorio (contrato): token mfa_challenge de ESA sesión o un
+    // access token vigente de la misma sesión (step-up, Doc 16 §3.3).
+    const owner = this.challengeTokens.get(bearer) ?? this.accessTokens.get(bearer)?.session;
+    if (owner === undefined || owner.id !== body?.['sessionId']) {
+      return problem(401, 'session_invalid', 'La sesión no es válida.');
+    }
+    const session = this.sessions.find((s) => s.id === body['sessionId'] && s.isActive);
+    if (session === undefined || body['code'] !== TOTP_CODE) {
       return problem(401, 'mfa_code_invalid', 'Código MFA incorrecto.');
     }
     session.mfaSatisfied = true;
+    this.challengeTokens.delete(bearer);
     return {
       status: 200,
       cookie: this.issueRefreshToken(session).cookie,
@@ -265,7 +278,7 @@ export class ApiDouble {
   private refresh(request: IncomingMessage, problem: ProblemFactory): Reply {
     const value = /cmp_refresh=([^;]+)/.exec(request.headers.cookie ?? '')?.[1];
     if (value === undefined) {
-      return problem(400, 'refresh_token_missing');
+      return problem(401, 'refresh_token_missing');
     }
     const session = this.refreshTokens.get(value);
     this.refreshTokens.delete(value);

@@ -205,6 +205,47 @@ public sealed class DocumentsIntegrationTests : IAsyncLifetime
     }
 
     // ================================================================
+    // W4-T7b: vista Documentos (GET /documents) y visor/descarga por HTTP real.
+    // Antes los tres endpoints pedían el tipo concreto DocumentsApi, no
+    // registrado en DI: 500 en producción (lo detectó el smoke contra backend real).
+    // ================================================================
+    [Fact]
+    public async Task W4T7bDocumentsViewContentAndDownloadOverHttp()
+    {
+        SetTenant(TestCompanyId);
+        var uploaded = await UploadAsync();
+        var token = TestTokens.Company(_factory!.Services, TestCompanyId);
+
+        using var anonymous = new HttpRequestMessage(HttpMethod.Get, "/api/v1/documents");
+        (await _client.SendAsync(anonymous)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+
+        var list = await GetWithBearerAsync("/api/v1/documents", token);
+        list.StatusCode.ShouldBe(HttpStatusCode.OK, await list.Content.ReadAsStringAsync());
+        var rows = (await list.Content.ReadFromJsonAsync<JsonElement>()).EnumerateArray().ToList();
+        rows.ShouldContain(r => r.GetProperty("documentId").GetGuid() == uploaded.DocumentId);
+
+        (await GetWithBearerAsync($"/api/v1/documents?companyId={Guid.CreateVersion7()}", token))
+            .StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+
+        var content = await GetWithBearerAsync($"/api/v1/documents/{uploaded.DocumentId}/content", token);
+        content.StatusCode.ShouldBe(HttpStatusCode.OK, await content.Content.ReadAsStringAsync());
+        content.Content.Headers.ContentType!.MediaType.ShouldBe("application/pdf");
+
+        var download = await GetWithBearerAsync($"/api/v1/documents/{uploaded.DocumentId}/download", token);
+        download.StatusCode.ShouldBe(HttpStatusCode.OK, await download.Content.ReadAsStringAsync());
+
+        (await GetWithBearerAsync($"/api/v1/documents/{Guid.CreateVersion7()}/download", token))
+            .StatusCode.ShouldBe(HttpStatusCode.NotFound);
+    }
+
+    private async Task<HttpResponseMessage> GetWithBearerAsync(string url, string token)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, url);
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        return await _client.SendAsync(request);
+    }
+
+    // ================================================================
     // I2: cero binario en PostgreSQL — barrido de esquema cmp_documents.
     // ================================================================
     [Fact]

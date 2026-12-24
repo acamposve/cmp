@@ -31,6 +31,7 @@ public sealed class Wave1CoreIntegrationTests : IAsyncLifetime
 {
     private const string AppRole = "cmp_app_test";
     private const string AppPassword = "cmp_app_test_pwd";
+    private const string PlatformAdminEmail = "root@cmp.test";
 
     private readonly PostgreSqlContainer _container = new PostgreSqlBuilder()
         .WithImage("postgres:17-alpine")
@@ -106,7 +107,10 @@ public sealed class Wave1CoreIntegrationTests : IAsyncLifetime
                 builder.ConfigureAppConfiguration((_, config) =>
                     config.AddInMemoryCollection(new Dictionary<string, string?>
                     {
-                        ["ConnectionStrings:Default"] = appConnectionString
+                        ["ConnectionStrings:Default"] = appConnectionString,
+                        // W4-T7b: directorio de administradores de plataforma (fail-closed).
+                        ["Identity:PlatformAdministrators:Entries:0:Email"] = PlatformAdminEmail,
+                        ["Identity:PlatformAdministrators:Entries:0:Role"] = "CMP Admin Full"
                     }));
 
                 // E2E de cierre de Wave 1: esta fixture solo aplica las migraciones
@@ -248,12 +252,12 @@ public sealed class Wave1CoreIntegrationTests : IAsyncLifetime
     private async Task<(Guid CompanyId, Guid MembershipId, string AccessToken)> CreateCompanyWithMemberAsync(
         string companyName, string email, string password)
     {
-        // El onboarding es anónimo: se limpia cualquier token heredado de un helper
-        // anterior para que el endpoint de invitaciones use su bypass auditado.
-        _client.DefaultRequestHeaders.Authorization = null;
+        // W4-T7b: el onboarding lo ejecuta un CMP Admin con token de plataforma
+        // (Doc 03 §5.1); un request anónimo responde 401.
+        _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
+            "Bearer", TestTokens.PlatformAdmin(_factory!.Services));
 
-        // 1. Registro de empresa (endpoint AllowAnonymous en Testing; en producción
-        //    exige rol CMP Admin Full, Doc 03 §5.1).
+        // 1. Registro de empresa (CMP Admin Full, Doc 03 §5.1).
         var companyResponse = await _client.PostAsJsonAsync("/api/v1/companies", new
         {
             taxIdentification = $"21{Guid.CreateVersion7().ToString("N")[..11]}",
@@ -309,11 +313,16 @@ public sealed class Wave1CoreIntegrationTests : IAsyncLifetime
         var membershipId = accepted.GetProperty("membershipId").GetGuid();
 
         // 4. Login + selección de contexto → access token contextual ES256.
-        var loginResponse = await _client.PostAsJsonAsync("/api/v1/auth/login", new { email, password });
+        _client.DefaultRequestHeaders.Authorization = null;
+        var loginResponse = await _client.PostAsJsonAsync("/api/v1/auth/login", new { identifier = email, password });
         var loginRaw = await loginResponse.Content.ReadAsStringAsync();
         loginResponse.StatusCode.ShouldBe(HttpStatusCode.OK, $"login body: {loginRaw}");
         var login = System.Text.Json.JsonSerializer.Deserialize<JsonElement>(loginRaw);
         var sessionId = login.GetProperty("sessionId").GetGuid();
+
+        // select-context exige el Bearer global del propio titular (W4-T7b).
+        _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
+            "Bearer", login.GetProperty("accessToken").GetString());
 
         var selectResponse = await PostSessionAsync("/api/v1/auth/select-context", new { sessionId, companyId });
         var selectRaw = await selectResponse.Content.ReadAsStringAsync();
@@ -354,8 +363,11 @@ public sealed class Wave1CoreIntegrationTests : IAsyncLifetime
         responseCross.StatusCode.ShouldBe(HttpStatusCode.NotFound);
 
         // SwitchContext a B: el usuario de B (miembro de B) cambia su contexto a B.
-        var loginB = await PostJsonAsync("/api/v1/auth/login", new { email = "beta@example.com", password = "Password456!" });
+        var loginB = await PostJsonAsync("/api/v1/auth/login", new { identifier = "beta@example.com", password = "Password456!" });
         var sessionIdB = loginB.GetProperty("sessionId").GetGuid();
+        // W4-T7b: la sesión de B solo la usa el Bearer de B (claim sub).
+        _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
+            "Bearer", loginB.GetProperty("accessToken").GetString());
         var switched = await PostSessionAsync("/api/v1/auth/switch-context", new { sessionId = sessionIdB, companyId = companyB });
         switched.IsSuccessStatusCode.ShouldBeTrue(await switched.Content.ReadAsStringAsync());
         var switchedBody = await switched.Content.ReadFromJsonAsync<JsonElement>();
@@ -438,7 +450,7 @@ public sealed class Wave1CoreIntegrationTests : IAsyncLifetime
             "Empresa Delta", "delta@example.com", "Password123!");
 
         // Login previo para tener sessionId.
-        var login = await PostJsonAsync("/api/v1/auth/login", new { email = "delta@example.com", password = "Password123!" });
+        var login = await PostJsonAsync("/api/v1/auth/login", new { identifier = "delta@example.com", password = "Password123!" });
         var sessionId = login.GetProperty("sessionId").GetGuid();
 
         // Suspensión por morosidad (Doc 03 §4.3, Doc 08 §3): la dispara el Worker
@@ -473,7 +485,7 @@ public sealed class Wave1CoreIntegrationTests : IAsyncLifetime
     {
         await CreateCompanyWithMemberAsync("Empresa Epsilon", "epsilon@example.com", "Password123!");
 
-        var login = await PostJsonAsync("/api/v1/auth/login", new { email = "epsilon@example.com", password = "Password123!" });
+        var login = await PostJsonAsync("/api/v1/auth/login", new { identifier = "epsilon@example.com", password = "Password123!" });
         var sessionId = login.GetProperty("sessionId").GetGuid();
         var refreshToken = login.GetProperty("refreshToken").GetString()!;
 
@@ -509,7 +521,7 @@ public sealed class Wave1CoreIntegrationTests : IAsyncLifetime
         await CreateCompanyWithMemberAsync("Empresa Kappa", "kappa@example.com", "Password123!");
 
         // 1. Login emite la cookie HttpOnly del refresh token.
-        var loginResponse = await _client.PostAsJsonAsync("/api/v1/auth/login", new { email = "kappa@example.com", password = "Password123!" });
+        var loginResponse = await _client.PostAsJsonAsync("/api/v1/auth/login", new { identifier = "kappa@example.com", password = "Password123!" });
         var login = await loginResponse.Content.ReadFromJsonAsync<JsonElement>();
         var sessionId = login.GetProperty("sessionId").GetGuid();
         var refreshToken = login.GetProperty("refreshToken").GetString()!;
@@ -628,7 +640,7 @@ public sealed class Wave1CoreIntegrationTests : IAsyncLifetime
         // Login posterior: rechazo neutro 401 idéntico a credenciales inválidas.
         var login = await _client.PostAsJsonAsync("/api/v1/auth/login", new
         {
-            email = "eta@example.com",
+            identifier = "eta@example.com",
             password = "Password123!"
         });
         login.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
@@ -644,4 +656,202 @@ public sealed class Wave1CoreIntegrationTests : IAsyncLifetime
             pii.Key.ShouldBeNull();
         }
     }
+
+    // ================================================================
+    // W4-T7b: login real (identifier), MFA, inscripción TOTP y claim role
+    // contra el backend real (sin dobles), constitution §21.4.
+    // ================================================================
+
+    private async Task<HttpResponseMessage> SendAsync(
+        HttpMethod method, string url, object? payload, string? bearer, bool csrf = false)
+    {
+        var request = new HttpRequestMessage(method, url);
+        if (payload is not null)
+        {
+            request.Content = JsonContent.Create(payload);
+        }
+
+        if (bearer is not null)
+        {
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", bearer);
+        }
+
+        if (csrf)
+        {
+            request.Headers.Add("X-Requested-With", "CMP-SPA");
+        }
+
+        return await _client.SendAsync(request);
+    }
+
+    private static object CompanyPayload(string name, string email) => new
+    {
+        taxIdentification = $"21{Guid.CreateVersion7().ToString("N")[..11]}",
+        legalName = name,
+        tradeName = name,
+        country = "UY",
+        street = "Av. Principal 123",
+        postalCode = "11000",
+        city = "Montevideo",
+        addressCountry = "UY",
+        phone = "+598 2 000 0000",
+        contactEmail = email
+    };
+
+    /// <summary>
+    /// Administrador de plataforma de punta a punta: registro → login (exige
+    /// inscripción TOTP) → inscripción con semilla del QR → login (desafío) →
+    /// /mfa/verify con el token mfa_challenge → token con role CMP Admin Full.
+    /// </summary>
+    private async Task<string> PlatformAdminLoginWithTotpAsync()
+    {
+        _client.DefaultRequestHeaders.Authorization = null;
+        const string password = "RootPassword123!";
+        (await _client.PostAsJsonAsync("/api/v1/users", new { email = PlatformAdminEmail, displayName = "Root", password }))
+            .StatusCode.ShouldBe(HttpStatusCode.Created);
+
+        // 1. Login con el contrato real (identifier): el contexto exige MFA fuerte.
+        var first = await _client.PostAsJsonAsync("/api/v1/auth/login", new { identifier = PlatformAdminEmail, password });
+        first.StatusCode.ShouldBe(HttpStatusCode.OK, await first.Content.ReadAsStringAsync());
+        var firstBody = await first.Content.ReadFromJsonAsync<JsonElement>();
+        firstBody.GetProperty("mfaRequired").GetBoolean().ShouldBeTrue();
+        firstBody.GetProperty("sessionId").GetGuid().ShouldNotBe(Guid.Empty);
+        firstBody.TryGetProperty("accessToken", out var noToken).ShouldBeTrue();
+        noToken.ValueKind.ShouldBe(JsonValueKind.Null);
+        var enrollmentToken = firstBody.GetProperty("mfaEnrollmentToken").GetString()!;
+        var userId = DecodeJwtPayload(enrollmentToken).GetProperty("sub").GetString()!;
+
+        // El token restringido mfa_enrollment no autoriza endpoints de negocio:
+        // token válido sin el alcance requerido → 403 (RFC 6750 insufficient_scope).
+        (await SendAsync(HttpMethod.Post, "/api/v1/companies", CompanyPayload("Restringida", "r@x.com"), enrollmentToken))
+            .StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+
+        // 2. Inscripción TOTP: semilla UNA vez; el código de la app autenticadora
+        //    (calculado con ESA semilla) confirma la inscripción.
+        var seedResponse = await SendAsync(HttpMethod.Post, "/api/v1/auth/mfa/enroll",
+            new { userId, factorType = "Totp" }, enrollmentToken);
+        seedResponse.StatusCode.ShouldBe(HttpStatusCode.OK, await seedResponse.Content.ReadAsStringAsync());
+        var seed = (await seedResponse.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("totpSecretBase32").GetString()!;
+
+        // Inscribir factores a otro usuario es 403 (userId ≠ sub).
+        (await SendAsync(HttpMethod.Post, "/api/v1/auth/mfa/enroll",
+                new { userId = Guid.CreateVersion7(), factorType = "Totp" }, enrollmentToken))
+            .StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+
+        var confirm = await SendAsync(HttpMethod.Post, "/api/v1/auth/mfa/enroll",
+            new { userId, factorType = "Totp", totpCode = TestTotp.Code(seed, DateTimeOffset.UtcNow) }, enrollmentToken);
+        confirm.StatusCode.ShouldBe(HttpStatusCode.OK, await confirm.Content.ReadAsStringAsync());
+        (await confirm.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("enrolled").GetBoolean().ShouldBeTrue();
+
+        // 3. Login con factor inscrito: desafío TOTP + token restringido mfa_challenge.
+        var second = await _client.PostAsJsonAsync("/api/v1/auth/login", new { identifier = PlatformAdminEmail.ToUpperInvariant(), password });
+        second.StatusCode.ShouldBe(HttpStatusCode.OK, await second.Content.ReadAsStringAsync());
+        var secondBody = await second.Content.ReadFromJsonAsync<JsonElement>();
+        secondBody.GetProperty("mfaChallengeType").GetString().ShouldBe("Totp");
+        var sessionId = secondBody.GetProperty("sessionId").GetGuid();
+        var challengeToken = secondBody.GetProperty("mfaChallengeToken").GetString()!;
+        var code = TestTotp.Code(seed, DateTimeOffset.UtcNow);
+
+        // /mfa/verify exige Bearer (contrato) y la sesión ligada al token.
+        (await SendAsync(HttpMethod.Post, "/api/v1/auth/mfa/verify", new { sessionId, factorType = "Totp", code }, null))
+            .StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        (await SendAsync(HttpMethod.Post, "/api/v1/auth/mfa/verify",
+                new { sessionId = Guid.CreateVersion7(), factorType = "Totp", code }, challengeToken))
+            .StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        (await SendAsync(HttpMethod.Post, "/api/v1/companies", CompanyPayload("Desafío", "d@x.com"), challengeToken))
+            .StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+
+        var verify = await SendAsync(HttpMethod.Post, "/api/v1/auth/mfa/verify",
+            new { sessionId, factorType = "Totp", code }, challengeToken);
+        verify.StatusCode.ShouldBe(HttpStatusCode.OK, await verify.Content.ReadAsStringAsync());
+        var adminToken = (await verify.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("accessToken").GetString()!;
+
+        var claims = DecodeJwtPayload(adminToken);
+        claims.GetProperty("role").GetString().ShouldBe("CMP Admin Full");
+        claims.GetProperty("amr").EnumerateArray().Select(a => a.GetString()).ShouldContain("Totp");
+        claims.TryGetProperty("company_id", out _).ShouldBeFalse();
+        return adminToken;
+    }
+
+    [Fact]
+    public async Task E2EW4T7b1RealPlatformAdminLoginMfaTotpAndCompanyRegistration()
+    {
+        var adminToken = await PlatformAdminLoginWithTotpAsync();
+
+        // POST /companies: 401 anónimo, 201 con el token real de CMP Admin.
+        (await SendAsync(HttpMethod.Post, "/api/v1/companies", CompanyPayload("Anónima", "a@x.com"), null))
+            .StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        var created = await SendAsync(HttpMethod.Post, "/api/v1/companies", CompanyPayload("Empresa Root", "root-co@x.com"), adminToken);
+        created.StatusCode.ShouldBe(HttpStatusCode.Created, await created.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task E2EW4T7b2SelfRegisteredUserIsNeverPlatformAdmin()
+    {
+        // Antes: usuario sin membresías ⇒ CMP Admin Full. El registro es anónimo,
+        // así que cualquiera obtenía el rol máximo de plataforma.
+        _client.DefaultRequestHeaders.Authorization = null;
+        (await _client.PostAsJsonAsync("/api/v1/users", new { email = "intruso@example.com", displayName = "Intruso", password = "Password123!" }))
+            .StatusCode.ShouldBe(HttpStatusCode.Created);
+        var login = await _client.PostAsJsonAsync("/api/v1/auth/login", new { identifier = "intruso@example.com", password = "Password123!" });
+        var body = await login.Content.ReadFromJsonAsync<JsonElement>();
+        body.GetProperty("mfaRequired").GetBoolean().ShouldBeFalse();
+        var token = body.GetProperty("accessToken").GetString()!;
+
+        DecodeJwtPayload(token).GetProperty("role").GetString().ShouldBe("Viewer");
+        (await SendAsync(HttpMethod.Post, "/api/v1/companies", CompanyPayload("Intrusa", "i@x.com"), token))
+            .StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        (await SendAsync(HttpMethod.Get, "/api/v1/audit/entries", null, token))
+            .StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+    }
+
+    [Fact]
+    public async Task E2EW4T7b3CompanyRoleClaimSessionBindingAndUsersView()
+    {
+        var (companyId, membershipId, contextToken) = await CreateCompanyWithMemberAsync(
+            "Empresa Lambda", "lambda@example.com", "Password123!");
+
+        // Claim role: rol real de la membresía (no su estado) y jamás de plataforma.
+        var role = DecodeJwtPayload(contextToken).GetProperty("role").GetString();
+        role.ShouldNotBe("Active");
+        StandardPlatformRoles.ShouldNotContain(role);
+
+        // Vista Usuarios (GET /memberships): miembros de la empresa en contexto.
+        var members = await SendAsync(HttpMethod.Get, "/api/v1/memberships", null, contextToken);
+        members.StatusCode.ShouldBe(HttpStatusCode.OK, await members.Content.ReadAsStringAsync());
+        var rows = (await members.Content.ReadFromJsonAsync<JsonElement>()).EnumerateArray().ToList();
+        rows.ShouldContain(r => r.GetProperty("id").GetGuid() == membershipId);
+        rows.Single(r => r.GetProperty("id").GetGuid() == membershipId).GetProperty("role").GetString().ShouldBe(role);
+        (await SendAsync(HttpMethod.Get, $"/api/v1/memberships?companyId={Guid.CreateVersion7()}", null, contextToken))
+            .StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+
+        // Ligado de sesión: un tercero autenticado no usa el sessionId ajeno.
+        var login = await PostJsonAsync("/api/v1/auth/login", new { identifier = "lambda@example.com", password = "Password123!" });
+        var sessionId = login.GetProperty("sessionId").GetGuid();
+        _client.DefaultRequestHeaders.Authorization = null;
+        await _client.PostAsJsonAsync("/api/v1/users", new { email = "tercero@example.com", displayName = "Tercero", password = "Password123!" });
+        var thirdLogin = await PostJsonAsync("/api/v1/auth/login", new { identifier = "tercero@example.com", password = "Password123!" });
+        var thirdToken = thirdLogin.GetProperty("accessToken").GetString()!;
+
+        (await SendAsync(HttpMethod.Post, "/api/v1/auth/switch-context", new { sessionId, companyId }, thirdToken, csrf: true))
+            .StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        (await SendAsync(HttpMethod.Get, $"/api/v1/sessions?userId={DecodeJwtPayload(contextToken).GetProperty("sub").GetString()}", null, thirdToken))
+            .StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+
+        // El titular sí cambia de contexto y revoca su propia sesión (antes: 404).
+        var ownerToken = login.GetProperty("accessToken").GetString()!;
+        var switched = await SendAsync(HttpMethod.Post, "/api/v1/auth/switch-context", new { sessionId, companyId }, ownerToken, csrf: true);
+        switched.StatusCode.ShouldBe(HttpStatusCode.OK, await switched.Content.ReadAsStringAsync());
+        DecodeJwtPayload((await switched.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("accessToken").GetString()!)
+            .GetProperty("role").GetString().ShouldBe(role);
+        (await SendAsync(HttpMethod.Delete, $"/api/v1/sessions/{sessionId}", null, ownerToken))
+            .StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        // Invitar a una empresa ajena sin contexto ni rol de plataforma: 403.
+        (await SendAsync(HttpMethod.Post, "/api/v1/invitations",
+                new { companyId, email = "x@example.com", role = "Viewer" }, thirdToken))
+            .StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+    }
+
+    private static readonly string[] StandardPlatformRoles = ["CMP Admin Full", "CMP Admin Operational", "Privacy Administrator"];
 }

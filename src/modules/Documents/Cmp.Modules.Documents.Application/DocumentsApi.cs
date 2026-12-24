@@ -27,6 +27,16 @@ public sealed class DocumentsApi(
         return document is null ? null : Map(document);
     }
 
+    /// <summary>
+    /// W4-T7b: listado de metadatos de una empresa para la vista Documentos de la
+    /// SPA (Doc 16 §4.3). La autorización de tenant la aplica el endpoint y RLS.
+    /// </summary>
+    public async Task<IReadOnlyList<DocumentMetadataDto>> ListCompanyDocumentsAsync(Guid companyId, CancellationToken ct = default)
+    {
+        var list = await documents.ListByCompanyAsync(companyId, ct);
+        return list.Select(Map).ToList();
+    }
+
     public async Task<bool> VerifyIntegrityAsync(Guid documentId, CancellationToken ct = default)
     {
         var document = await documents.FindByIdAsync(DocumentId.From(documentId), ct);
@@ -102,6 +112,18 @@ public sealed class DocumentsApi(
         var stream = await storage.OpenReadStreamAsync(document.StorageKey, ct);
         try
         {
+            // El stream de S3/MinIO (HashStream del SDK) no admite seek: se copia a
+            // memoria (tamaño acotado por la validación de subida, Doc 12 §3) para
+            // poder verificar el hash y luego entregar el binario desde el inicio.
+            if (!stream.CanSeek)
+            {
+                var buffered = new MemoryStream(capacity: (int)Math.Min(document.SizeBytes, int.MaxValue));
+                await stream.CopyToAsync(buffered, ct);
+                await stream.DisposeAsync();
+                buffered.Position = 0;
+                stream = buffered;
+            }
+
             var actualHash = await PdfValidationPipelineProxy.ComputeHashAsync(stream, ct);
             if (!string.Equals(actualHash, document.Sha256Hash, StringComparison.OrdinalIgnoreCase))
             {

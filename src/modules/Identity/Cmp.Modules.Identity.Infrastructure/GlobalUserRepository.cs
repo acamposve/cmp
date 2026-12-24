@@ -33,6 +33,9 @@ public sealed class GlobalUserRepository(
             await dbContext.Entry(user).Collection(u => u.Memberships).Query()
                 .IgnoreQueryFilters().LoadAsync(ct);
             await dbContext.Entry(user).Collection(u => u.Sessions).LoadAsync(ct);
+            // W4-T7b: los factores MFA forman parte del agregado; sin cargarlos el
+            // login nunca exigía el desafío de un factor ya inscrito (Doc 04 §6.4).
+            await dbContext.Entry(user).Collection(u => u.MfaFactors).LoadAsync(ct);
             await transaction.CommitAsync(ct);
             return user;
         }
@@ -66,6 +69,9 @@ public sealed class GlobalUserRepository(
             await dbContext.Entry(user).Collection(u => u.Memberships).Query()
                 .IgnoreQueryFilters().LoadAsync(ct);
             await dbContext.Entry(user).Collection(u => u.Sessions).LoadAsync(ct);
+            // W4-T7b: los factores MFA forman parte del agregado; sin cargarlos el
+            // login nunca exigía el desafío de un factor ya inscrito (Doc 04 §6.4).
+            await dbContext.Entry(user).Collection(u => u.MfaFactors).LoadAsync(ct);
             await transaction.CommitAsync(ct);
             return user;
         }

@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using Cmp.BuildingBlocks.Application;
 using Cmp.BuildingBlocks.Domain;
 using Cmp.Modules.Identity.Application;
@@ -24,6 +25,25 @@ public static class IdentityEndpoints
         MapInvitationEndpoints(app);
         MapSessionEndpoints(app);
         MapJwksEndpoint(app);
+
+        // GET /api/v1/memberships — W4-T7b: miembros activos de la empresa en
+        // contexto (vista Usuarios, Doc 16 §4.3). Un CMP Admin sin contexto indica
+        // companyId; cualquier otro llamante solo ve su propia empresa (RLS).
+        app.MapGet("/api/v1/memberships", async (Guid? companyId, MediatR.IMediator mediator, ITenantContextAccessor tenantAccessor, CancellationToken ct) =>
+        {
+            var tenant = tenantAccessor.Current;
+            var target = tenant.CompanyId ?? (tenant.IsPlatformAdmin ? companyId : null);
+            if (target is null || (companyId is { } requested && requested != target))
+            {
+                return Results.Problem(statusCode: StatusCodes.Status403Forbidden,
+                    title: "memberships_forbidden", detail: "Se requiere contexto de la empresa.");
+            }
+
+            var result = await mediator.Send(new ListCompanyMembersQuery(target.Value), ct);
+            return result.IsSuccess ? Results.Ok(result.Value) : MapError(result.Error);
+        })
+        .WithName("listCompanyMemberships")
+        .WithTags("Identity");
 
         // POST /api/v1/users — registro de usuario global (Doc 04 §2.1).
         app.MapPost("/api/v1/users", async (RegisterUserRequest request, MediatR.IMediator mediator, CancellationToken ct) =>
@@ -62,7 +82,7 @@ public static class IdentityEndpoints
                 CompanyId: null, UserId: null, MembershipId: null,
                 IsPlatformAdmin: true, CorrelationId: correlationId));
 
-            var result = await mediator.Send(new LoginCommand(request.Email, request.Password, request.CompanyId), ct);
+            var result = await mediator.Send(new LoginCommand(request.Identifier, request.Password, request.CompanyId), ct);
             if (!result.IsSuccess)
             {
                 return MapError(result.Error);
@@ -94,6 +114,9 @@ public static class IdentityEndpoints
             // Selección de contexto (Doc 04 §6.2): valida la membresía activa del
             // usuario en la empresa objetivo; requiere bypass RLS auditado para leer
             // las membresías del usuario (operación de sesión, no de tenant).
+            // W4-T7b: el titular del Bearer (sub) se captura ANTES del bypass RLS;
+            // la sesión debe pertenecerle.
+            var callerUserId = tenantAccessor.Current.UserId;
             var correlationId = Guid.TryParse(
                 httpContextAccessor.HttpContext?.Request.Headers["X-Correlation-Id"].ToString(),
                 out var parsed) ? parsed : Guid.CreateVersion7();
@@ -102,7 +125,7 @@ public static class IdentityEndpoints
                 CompanyId: null, UserId: null, MembershipId: null,
                 IsPlatformAdmin: true, CorrelationId: correlationId));
 
-            var result = await mediator.Send(new SelectContextCommand(request.SessionId, request.CompanyId), ct);
+            var result = await mediator.Send(new SelectContextCommand(request.SessionId, request.CompanyId, callerUserId), ct);
             return result.IsSuccess ? Results.Ok(result.Value) : MapError(result.Error);
         })
         .WithName("selectContext");
@@ -122,6 +145,7 @@ public static class IdentityEndpoints
             // Cambio de contexto (Doc 04 §6.2): valida la membresía activa del usuario
             // en la empresa objetivo; requiere bypass RLS auditado para leer las
             // membresías del usuario (operación de sesión, no de tenant).
+            var callerUserId = tenantAccessor.Current.UserId;
             var correlationId = Guid.TryParse(
                 httpContextAccessor.HttpContext?.Request.Headers["X-Correlation-Id"].ToString(),
                 out var parsed) ? parsed : Guid.CreateVersion7();
@@ -130,25 +154,56 @@ public static class IdentityEndpoints
                 CompanyId: null, UserId: null, MembershipId: null,
                 IsPlatformAdmin: true, CorrelationId: correlationId));
 
-            var result = await mediator.Send(new SwitchContextCommand(request.SessionId, request.CompanyId), ct);
+            var result = await mediator.Send(new SwitchContextCommand(request.SessionId, request.CompanyId, callerUserId), ct);
             return result.IsSuccess ? Results.Ok(result.Value) : MapError(result.Error);
         })
         .WithName("switchContext");
 
-        auth.MapPost("/mfa/verify", async (VerifyMfaRequest request, MediatR.IMediator mediator, CancellationToken ct) =>
+        // W4-T7b: /mfa/verify exige Bearer (contrato). Acepta el token restringido
+        // mfa_challenge del login (ligado a la sesión) o un token de sesión
+        // (step-up, Doc 16 §3.3); jamás el token mfa_enrollment.
+        auth.MapPost("/mfa/verify", async (HttpContext http, VerifyMfaRequest request, MediatR.IMediator mediator, CancellationToken ct) =>
         {
-            var result = await mediator.Send(new VerifyMfaCommand(request.SessionId, request.FactorType, request.Code), ct);
-            return result.IsSuccess ? Results.Ok(result.Value) : MapError(result.Error);
-        })
-        .WithName("verifyMfa");
+            var caller = MfaCaller.From(http.User);
+            if (caller is null || caller.Scope == RestrictedTokenScopes.MfaEnrollment)
+            {
+                return SessionInvalid();
+            }
 
-        auth.MapPost("/mfa/enroll", async (EnrollMfaRequest request, MediatR.IMediator mediator, CancellationToken ct) =>
-        {
-            var result = await mediator.Send(new EnrollMfaCommand(
-                request.UserId, request.FactorType, request.TotpCode, request.WebAuthnAttestation, request.EmailCode), ct);
+            if (caller.Scope == RestrictedTokenScopes.MfaChallenge && caller.SessionId != request.SessionId)
+            {
+                return SessionInvalid();
+            }
+
+            var result = await mediator.Send(new VerifyMfaCommand(request.SessionId, request.FactorType, request.Code, caller.UserId), ct);
             return result.IsSuccess ? Results.Ok(result.Value) : MapError(result.Error);
         })
-        .WithName("enrollMfa");
+        .WithName("verifyMfa")
+        .RequireAuthorization(IdentityAuthorizationPolicies.MfaStep);
+
+        // W4-T7b: /mfa/enroll exige Bearer: el token restringido mfa_enrollment o
+        // un token de sesión. El usuario es SIEMPRE el claim sub; un userId ajeno
+        // en el cuerpo es 403 (antes cualquiera inscribía factores a otro usuario).
+        auth.MapPost("/mfa/enroll", async (HttpContext http, EnrollMfaRequest request, MediatR.IMediator mediator, CancellationToken ct) =>
+        {
+            var caller = MfaCaller.From(http.User);
+            if (caller is null || caller.Scope == RestrictedTokenScopes.MfaChallenge)
+            {
+                return SessionInvalid();
+            }
+
+            if (request.UserId != caller.UserId)
+            {
+                return Results.Problem(statusCode: StatusCodes.Status403Forbidden,
+                    title: "mfa_enrollment_forbidden", detail: "Solo se pueden inscribir factores propios.");
+            }
+
+            var result = await mediator.Send(new EnrollMfaCommand(
+                caller.UserId, request.FactorType, request.TotpCode, request.WebAuthnAttestation, request.EmailCode), ct);
+            return result.IsSuccess ? Results.Ok(result.Value) : MapError(result.Error);
+        })
+        .WithName("enrollMfa")
+        .RequireAuthorization(IdentityAuthorizationPolicies.MfaStep);
 
         auth.MapPost("/refresh", async (HttpContext http, RefreshRequest? request, MediatR.IMediator mediator, CancellationToken ct) =>
         {
@@ -164,10 +219,13 @@ public static class IdentityEndpoints
             var refreshToken = RefreshCookie.Read(http) ?? request?.RefreshToken;
             if (string.IsNullOrEmpty(refreshToken))
             {
+                // W4-T7b: sin credencial alguna la operación es 401 (contrato:
+                // operación protegida); 400 solo tendría sentido con credencial
+                // presente pero malformada.
                 return Results.Problem(new Microsoft.AspNetCore.Mvc.ProblemDetails
                 {
                     Title = "refresh_token_missing",
-                    Status = StatusCodes.Status400BadRequest,
+                    Status = StatusCodes.Status401Unauthorized,
                     Detail = "No se recibió el refresh token (cookie o cuerpo)."
                 });
             }
@@ -184,13 +242,14 @@ public static class IdentityEndpoints
         .WithName("refreshToken")
         .AllowAnonymous();
 
-        auth.MapPost("/logout", async (HttpContext http, LogoutRequest request, MediatR.IMediator mediator, CancellationToken ct) =>
+        auth.MapPost("/logout", async (HttpContext http, LogoutRequest request, MediatR.IMediator mediator, ITenantContextAccessor tenantAccessor, CancellationToken ct) =>
         {
             if (CsrfGuard.Validate(http) is { } csrfProblem)
             {
                 return csrfProblem;
             }
-            var result = await mediator.Send(new LogoutCommand(request.SessionId), ct);
+            // W4-T7b: solo el titular del Bearer cierra su sesión.
+            var result = await mediator.Send(new LogoutCommand(request.SessionId, tenantAccessor.Current.UserId), ct);
             RefreshCookie.Delete(http);
             return result.IsSuccess ? Results.NoContent() : MapError(result.Error);
         })
@@ -233,17 +292,15 @@ public static class IdentityEndpoints
             IHttpContextAccessor httpContextAccessor,
             CancellationToken ct) =>
         {
-            // Invitación inicial de onboarding (Doc 04 §5.1): si el request no lleva
-            // token contextual de la empresa, se ejecuta con bypass RLS auditado.
-            if (tenantAccessor.Current.CompanyId is null && !tenantAccessor.Current.IsPlatformAdmin)
+            // W4-T7b (constitution §4.2): la invitación exige Bearer. La emite el
+            // CMP Admin (onboarding de la empresa, bypass RLS auditado del token
+            // de plataforma) o un miembro con contexto de ESA empresa. Antes un
+            // request sin contexto se ejecutaba con el company_id del cuerpo.
+            var tenant = tenantAccessor.Current;
+            if (!tenant.IsPlatformAdmin && tenant.CompanyId != request.CompanyId)
             {
-                var correlationId = Guid.TryParse(
-                    httpContextAccessor.HttpContext?.Request.Headers["X-Correlation-Id"].ToString(),
-                    out var parsed) ? parsed : Guid.CreateVersion7();
-
-                tenantAccessor.SetContext(new TenantContext(
-                    CompanyId: request.CompanyId, UserId: null, MembershipId: null,
-                    IsPlatformAdmin: false, CorrelationId: correlationId));
+                return Results.Problem(statusCode: StatusCodes.Status403Forbidden,
+                    title: "invitation_forbidden", detail: "No tiene permisos para invitar usuarios a esta empresa.");
             }
 
             var result = await mediator.Send(new CreateInvitationCommand(request.CompanyId, request.Email, request.Role), ct);
@@ -286,16 +343,36 @@ public static class IdentityEndpoints
     {
         var sessions = app.MapGroup("/api/v1/sessions");
 
-        sessions.MapGet("/", async (Guid userId, MediatR.IMediator mediator, CancellationToken ct) =>
+        sessions.MapGet("/", async (Guid userId, MediatR.IMediator mediator, ITenantContextAccessor tenantAccessor, CancellationToken ct) =>
         {
+            // W4-T7b: solo las sesiones propias (claim sub); un userId ajeno es 403.
+            if (tenantAccessor.Current.UserId != userId)
+            {
+                return Results.Problem(statusCode: StatusCodes.Status403Forbidden,
+                    title: "sessions_forbidden", detail: "Solo puede consultar sus propias sesiones.");
+            }
+
             var result = await mediator.Send(new ListSessionsQuery(userId), ct);
             return result.IsSuccess ? Results.Ok(result.Value) : MapError(result.Error);
         })
         .WithName("listSessions");
 
-        sessions.MapDelete("/{id:guid}", async (Guid id, MediatR.IMediator mediator, CancellationToken ct) =>
+        sessions.MapDelete("/{id:guid}", async (
+            Guid id,
+            MediatR.IMediator mediator,
+            ITenantContextAccessor tenantAccessor,
+            CancellationToken ct) =>
         {
-            var result = await mediator.Send(new RevokeSessionCommand(Guid.Empty, id), ct);
+            // W4-T7b: el usuario es el del claim sub del JWT (constitution §4.2);
+            // antes se enviaba Guid.Empty y la revocación siempre respondía 404.
+            var userId = tenantAccessor.Current.UserId;
+            if (userId is null)
+            {
+                return Results.Problem(statusCode: StatusCodes.Status401Unauthorized,
+                    title: "session_invalid", detail: "La sesión no es válida.");
+            }
+
+            var result = await mediator.Send(new RevokeSessionCommand(userId.Value, id), ct);
             return result.IsSuccess ? Results.NoContent() : MapError(result.Error);
         })
         .WithName("revokeSession");
@@ -312,6 +389,24 @@ public static class IdentityEndpoints
         .AllowAnonymous();
     }
 
+    private static IResult SessionInvalid() => Results.Problem(
+        statusCode: StatusCodes.Status401Unauthorized, title: "session_invalid", detail: "La sesión no es válida.");
+
+    /// <summary>W4-T7b: titular de un Bearer en los pasos MFA (sub, scope, session_id).</summary>
+    private sealed record MfaCaller(Guid UserId, string? Scope, Guid? SessionId)
+    {
+        public static MfaCaller? From(ClaimsPrincipal user)
+        {
+            if (!Guid.TryParse(user.FindFirstValue("sub"), out var userId))
+            {
+                return null;
+            }
+
+            Guid? sessionId = Guid.TryParse(user.FindFirstValue("session_id"), out var parsed) ? parsed : null;
+            return new MfaCaller(userId, user.FindFirstValue("scope"), sessionId);
+        }
+    }
+
     /// <summary>Mapeo de Error a RFC 9457 (Doc 04 §6.1): 400/401/403/404/409.</summary>
     internal static IResult MapError(Error error) => error.Type switch
     {
@@ -324,9 +419,26 @@ public static class IdentityEndpoints
     };
 }
 
+/// <summary>
+/// W4-T7b: políticas de autorización de Identity. La política por defecto y la de
+/// reserva del host rechazan los tokens restringidos (scope mfa_enrollment /
+/// mfa_challenge); MfaStep los admite SOLO en /mfa/verify y /mfa/enroll.
+/// </summary>
+public static class IdentityAuthorizationPolicies
+{
+    public const string MfaStep = "MfaStep";
+
+    /// <summary>True si el principal NO porta un token restringido.</summary>
+    public static bool IsUnrestricted(ClaimsPrincipal user)
+        => user.FindFirstValue("scope") is not { } scope || !RestrictedTokenScopes.All.Contains(scope);
+}
+
 // ==== Request DTOs de los endpoints (Doc 04 §6.1) ====
 
-public sealed record LoginRequest(string Email, string Password, Guid? CompanyId);
+// W4-T7b: el contrato cmp-api.v1.yaml define `identifier` (LoginRequest);
+// la SPA envía identifier. El comando interno conserva Email (el identificador
+// de login es el email, Doc 04 §6.1).
+public sealed record LoginRequest(string Identifier, string Password, Guid? CompanyId);
 
 public sealed record SelectContextRequest(Guid SessionId, Guid CompanyId);
 

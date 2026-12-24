@@ -21,7 +21,10 @@ public static class CompaniesEndpoints
     {
         var group = app.MapGroup("/api/v1/companies").WithTags("Companies");
 
-        // POST /api/v1/companies — CMP Admin (Doc 03 §5.1).
+        // POST /api/v1/companies — CMP Admin (Doc 03 §5.1). W4-T7b: la autorización
+        // la fija la política de reserva (401 anónimo); el claim role del JWT decide
+        // si el llamante es CMP Admin (constitution §4.2: el contexto de plataforma
+        // proviene del token, jamás se auto-otorga en el endpoint).
         group.MapPost("/", async (
             RegisterCompanyRequest request,
             Mediator mediator,
@@ -29,6 +32,13 @@ public static class CompaniesEndpoints
             IHttpContextAccessor httpContextAccessor,
             CancellationToken ct) =>
         {
+            var tenant = tenantAccessor.Current;
+            if (!tenant.IsPlatformAdmin)
+            {
+                return Results.Problem(statusCode: StatusCodes.Status403Forbidden,
+                    title: "companies_forbidden", detail: "Solo un administrador de plataforma puede registrar empresas.");
+            }
+
             // Onboarding (Doc 03 §2.1): el alta de una nueva empresa se ejecuta sin
             // contexto de tenant previo; requiere bypass RLS auditado (correlation id).
             var correlationId = Guid.TryParse(
@@ -36,7 +46,7 @@ public static class CompaniesEndpoints
                 out var parsed) ? parsed : Guid.CreateVersion7();
 
             tenantAccessor.SetContext(new TenantContext(
-                CompanyId: null, UserId: null, MembershipId: null,
+                CompanyId: null, UserId: tenant.UserId, MembershipId: null,
                 IsPlatformAdmin: true, CorrelationId: correlationId));
 
             var result = await mediator.Send(new RegisterCompanyCommand(

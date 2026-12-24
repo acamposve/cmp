@@ -84,7 +84,7 @@ const invoice = (
   externalDocumentRef: string,
   issuedAt: string,
   status: 'Pending' | 'Paid'
-): Schemas['InvoiceSummary'] & { documentId?: string } => ({
+): Schemas['InvoiceSummary'] => ({
   id: id(n),
   companyId,
   externalDocumentRef,

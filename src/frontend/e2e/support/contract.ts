@@ -13,21 +13,8 @@ type Json = Record<string, unknown>;
 
 const SPEC_PATH = fileURLToPath(new URL('../../../../contracts/openapi/v1/cmp-api.v1.yaml', import.meta.url));
 
-/**
- * Brecha conocida: Doc 16 E2E-7 abre el PDF desde la factura, pero
- * InvoiceSummary no publica aún la referencia al documento. La suite añade este
- * único campo; eliminarlo de aquí cuando el contrato lo incorpore.
- */
-const CONTRACT_GAPS: Array<(spec: Json) => void> = [
-  (spec) => {
-    const schemas = (spec['components'] as { schemas: Record<string, { properties: Json }> }).schemas;
-    const invoice = schemas['InvoiceSummary'];
-    if (invoice === undefined || 'documentId' in invoice.properties) {
-      throw new Error('InvoiceSummary.documentId ya está en el contrato: elimine la brecha de contract.ts.');
-    }
-    invoice.properties['documentId'] = { type: 'string', format: 'uuid' };
-  }
-];
+// W4-T7b: InvoiceSummary.documentId ya está en el contrato (1.17.0); la suite
+// valida contra cmp-api.v1.yaml sin parches locales.
 
 export class Contract {
   private readonly spec: Json;
@@ -36,7 +23,6 @@ export class Contract {
 
   constructor() {
     this.spec = parse(readFileSync(SPEC_PATH, 'utf8')) as Json;
-    CONTRACT_GAPS.forEach((apply) => apply(this.spec));
     addFormats.default(this.ajv);
     this.ajv.addSchema({ $id: 'cmp', ...this.spec });
   }

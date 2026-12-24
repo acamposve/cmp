@@ -61,7 +61,7 @@ function Probe(): React.JSX.Element {
   );
 }
 
-describe('SessionProvider (Doc 16 §3, contrato 1.16.0)', () => {
+describe('SessionProvider (Doc 16 §3, contrato 1.17.0)', () => {
   beforeEach(() => {
     clearTokens();
   });
@@ -153,6 +153,54 @@ describe('SessionProvider (Doc 16 §3, contrato 1.16.0)', () => {
       expect(getAccessToken()).not.toBeNull();
     });
     expect(screen.getByTestId('portal').textContent).toBe('platform');
+  });
+
+  it('verifica el desafío MFA con el token restringido mfa_challenge como Bearer (W4-T7b)', async () => {
+    const challengeToken = fakeJwt({ sub: 'u1', scope: 'mfa_challenge', session_id: 's1' });
+    let verifyAuthorization: string | null = null;
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes('/auth/login')) {
+        return jsonResponse(200, {
+          sessionId: 's1',
+          mfaRequired: true,
+          mfaChallengeType: 'Totp',
+          mfaChallengeToken: challengeToken,
+          memberships: [{ companyId: 'c1', membershipId: 'm1', role: 'Company Administrator' }]
+        });
+      }
+      if (url.includes('/auth/mfa/verify')) {
+        verifyAuthorization = new Headers(init?.headers).get('Authorization');
+        return jsonResponse(200, {
+          accessToken: fakeJwt({ role: 'Viewer', session_id: 's1' }),
+          expiresAtUtc: '2099-01-01T00:00:00Z'
+        });
+      }
+      throw new Error('fetch inesperado: ' + url);
+    });
+    const client = new AuthClient({ fetchImpl: fetchMock as unknown as typeof fetch });
+
+    render(
+      <SessionProvider client={client}>
+        <Probe />
+      </SessionProvider>
+    );
+
+    await act(async () => {
+      screen.getByText('Ingresar').click();
+    });
+    expect(screen.getByTestId('memberships').textContent).toBe('1');
+
+    await act(async () => {
+      screen.getByText('Verificar código').click();
+    });
+
+    await waitFor(() => {
+      expect(getAccessToken()).not.toBeNull();
+    });
+    expect(verifyAuthorization).toBe(`Bearer ${challengeToken}`);
+    // El token restringido jamás se guarda como token de sesión.
+    expect(getAccessToken()).not.toBe(challengeToken);
   });
 
   it('logout limpia el estado en memoria y notifica al backend', async () => {

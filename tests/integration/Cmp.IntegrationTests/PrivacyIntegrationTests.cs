@@ -224,9 +224,12 @@ public sealed class PrivacyIntegrationTests : IAsyncLifetime
         // El flujo de alta es anónimo: si quedara el Bearer de un titular previo,
         // la invitación se evaluaría en SU empresa (RLS) y no vería la suscripción
         // de la nueva → cupo 0 (user_quota_exceeded).
-        _client.DefaultRequestHeaders.Authorization = null;
+        // W4-T7b: el alta de empresa e invitación inicial la ejecuta un CMP Admin
+        // (token de plataforma, Doc 03 §5.1); jamás es anónima.
+        _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
+            "Bearer", TestTokens.PlatformAdmin(_factory!.Services));
 
-        // 1. Registro de empresa (AllowAnonymous en Testing, Doc 03 §5.1).
+        // 1. Registro de empresa (CMP Admin, Doc 03 §5.1).
         var companyResponse = await _client.PostAsJsonAsync("/api/v1/companies", new
         {
             taxIdentification = $"21{Guid.CreateVersion7().ToString("N")[..11]}",
@@ -279,13 +282,17 @@ public sealed class PrivacyIntegrationTests : IAsyncLifetime
             await accepted.Content.ReadAsStringAsync());
 
         // 4. Login + selección de contexto → access token contextual ES256.
-        var login = await _client.PostAsJsonAsync("/api/v1/auth/login", new { email, password });
+        _client.DefaultRequestHeaders.Authorization = null;
+        var login = await _client.PostAsJsonAsync("/api/v1/auth/login", new { identifier = email, password });
         login.StatusCode.ShouldBe(HttpStatusCode.OK,
             await login.Content.ReadAsStringAsync());
         var loginBody = await login.Content.ReadFromJsonAsync<JsonElement>();
         loginBody.GetProperty("mfaRequired").GetBoolean().ShouldBeFalse();
         var sessionId = loginBody.GetProperty("sessionId").GetGuid();
 
+        // select-context exige el Bearer global del propio titular (W4-T7b).
+        _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
+            "Bearer", loginBody.GetProperty("accessToken").GetString());
         var selectRequest = new HttpRequestMessage(HttpMethod.Post, "/api/v1/auth/select-context")
         {
             Content = JsonContent.Create(new { sessionId, companyId })

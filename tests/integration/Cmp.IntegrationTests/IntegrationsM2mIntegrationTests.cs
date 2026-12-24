@@ -122,7 +122,7 @@ public sealed class IntegrationsM2mIntegrationTests : IAsyncLifetime
         using var scope = _factory!.Services.CreateScope();
         var tokenService = scope.ServiceProvider.GetRequiredService<Cmp.Modules.Identity.Application.IJwtTokenService>();
         var token = tokenService.IssueContextualToken(new Cmp.Modules.Identity.Application.ContextualTokenRequest(
-            Guid.CreateVersion7(), null, null, "cmp-admin-full", ["pwd"], Guid.CreateVersion7(), DateTimeOffset.UtcNow));
+            Guid.CreateVersion7(), null, null, "CMP Admin Full", ["pwd"], Guid.CreateVersion7(), DateTimeOffset.UtcNow));
         _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token.Token);
     }
 

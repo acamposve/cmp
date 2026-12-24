@@ -67,6 +67,38 @@ public sealed class InMemoryMfaChallengeStore : IMfaChallengeStore
 }
 
 /// <summary>
+/// W4-T7b: almacén en memoria de inscripciones TOTP pendientes (Doc 04 §6.4).
+/// Conserva la semilla generada en la primera fase hasta la confirmación (TTL
+/// 10 min). En producción multi-instancia se sustituye por un store distribuido.
+/// </summary>
+public sealed class InMemoryPendingMfaEnrollmentStore : IPendingMfaEnrollmentStore
+{
+    private sealed record PendingSecret(string SecretBase32, DateTimeOffset ExpiresAtUtc);
+
+    private readonly ConcurrentDictionary<Guid, PendingSecret> pending = new();
+
+    public Task SaveAsync(Guid userId, string secretBase32, DateTimeOffset expiresAtUtc, CancellationToken ct = default)
+    {
+        pending[userId] = new PendingSecret(secretBase32, expiresAtUtc);
+        return Task.CompletedTask;
+    }
+
+    public Task<string?> GetAsync(Guid userId, DateTimeOffset nowUtc, CancellationToken ct = default)
+    {
+        var entry = pending.GetValueOrDefault(userId);
+        return Task.FromResult(entry is not null && entry.ExpiresAtUtc > nowUtc
+            ? entry.SecretBase32
+            : null);
+    }
+
+    public Task RemoveAsync(Guid userId, CancellationToken ct = default)
+    {
+        pending.TryRemove(userId, out _);
+        return Task.CompletedTask;
+    }
+}
+
+/// <summary>
 /// Generador de códigos EmailCode (Doc 04 §2.3): CSPRNG de 6 dígitos; en BD solo
 /// el hash SHA-256 del código. TTL ≤ 5 min y límite de intentos los gestiona el
 /// IMfaChallengeStore junto con el handler.

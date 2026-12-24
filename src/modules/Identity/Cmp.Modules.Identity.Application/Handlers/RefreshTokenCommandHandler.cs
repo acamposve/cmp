@@ -20,7 +20,8 @@ public sealed class RefreshTokenCommandHandler(
     IJwtTokenService tokenService,
     IOutboxWriter outbox,
     Cmp.BuildingBlocks.Application.IUnitOfWork unitOfWork,
-    TimeProvider clock) : ICommandHandler<RefreshTokenCommand, RefreshResponse>
+    TimeProvider clock,
+    IContextRoleResolver roleResolver) : ICommandHandler<RefreshTokenCommand, RefreshResponse>
 {
     public async Task<Result<RefreshResponse>> Handle(RefreshTokenCommand command, CancellationToken cancellationToken)
     {
@@ -86,8 +87,22 @@ public sealed class RefreshTokenCommandHandler(
         await refreshTokens.AddAsync(new RefreshToken(SessionId.New(), stored.SessionId, stored.UserId, newHash, now.AddDays(14)), cancellationToken);
 
         var accessToken = tokenService.IssueContextualToken(new ContextualTokenRequest(
-            stored.UserId.Value, null, null, "PlatformUser", ["pwd"], stored.SessionId.Value, now, 10));
+            stored.UserId.Value, null, null,
+            // W4-T7b: rol canónico del contexto global (Doc 05 §3); antes
+            // "PlatformUser", un valor que la SPA no reconoce como portal.
+            await GlobalContextRoleAsync(stored.UserId, cancellationToken),
+            ["pwd"], stored.SessionId.Value, now, 10));
 
         return Result.Success(new RefreshResponse(accessToken.Token, newOpaque, accessToken.ExpiresAtUtc));
+    }
+
+    /// <summary>
+    /// W4-T7b: rol del contexto global (Doc 05 §3): el del directorio de
+    /// administradores de plataforma o el neutro de mínimo privilegio.
+    /// </summary>
+    private async Task<string> GlobalContextRoleAsync(UserId userId, CancellationToken cancellationToken)
+    {
+        var user = await users.GetByIdAsync(userId, cancellationToken);
+        return user is null ? ContextRoles.LeastPrivilege : ContextRoles.Global(roleResolver, user);
     }
 }

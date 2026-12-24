@@ -58,7 +58,7 @@ public class IdentityAuthHandlerTests
             users, Substitute.For<IUserSessionRepository>(), Substitute.For<IRefreshTokenRepository>(),
             Substitute.For<IPasswordHasher>(), encryptor, Substitute.For<ILoginThrottle>(),
             Substitute.For<IMfaPolicy>(), Substitute.For<IJwtTokenService>(), Substitute.For<IEmailCodeGenerator>(),
-            Substitute.For<IMfaChallengeStore>(), Substitute.For<ICompaniesApi>(), new FixedTimeClock(Now));
+            Substitute.For<IMfaChallengeStore>(), Substitute.For<ICompaniesApi>(), new FakeContextRoleResolver(), new FixedTimeClock(Now));
 
         var result = await handler.Handle(new LoginCommand("user@test.com", "wrong", null), CancellationToken.None);
 
@@ -79,7 +79,7 @@ public class IdentityAuthHandlerTests
             users, Substitute.For<IUserSessionRepository>(), Substitute.For<IRefreshTokenRepository>(),
             Substitute.For<IPasswordHasher>(), encryptor, Substitute.For<ILoginThrottle>(), Substitute.For<IMfaPolicy>(),
             Substitute.For<IJwtTokenService>(), Substitute.For<IEmailCodeGenerator>(),
-            Substitute.For<IMfaChallengeStore>(), Substitute.For<ICompaniesApi>(), new FixedTimeClock(Now));
+            Substitute.For<IMfaChallengeStore>(), Substitute.For<ICompaniesApi>(), new FakeContextRoleResolver(), new FixedTimeClock(Now));
 
         var result = await handler.Handle(new LoginCommand("user@test.com", "any", null), CancellationToken.None);
 
@@ -100,7 +100,7 @@ public class IdentityAuthHandlerTests
             users, Substitute.For<IUserSessionRepository>(), Substitute.For<IRefreshTokenRepository>(),
             Substitute.For<IPasswordHasher>(), encryptor, throttle, Substitute.For<IMfaPolicy>(),
             Substitute.For<IJwtTokenService>(), Substitute.For<IEmailCodeGenerator>(),
-            Substitute.For<IMfaChallengeStore>(), Substitute.For<ICompaniesApi>(), new FixedTimeClock(Now));
+            Substitute.For<IMfaChallengeStore>(), Substitute.For<ICompaniesApi>(), new FakeContextRoleResolver(), new FixedTimeClock(Now));
 
         for (var attempt = 0; attempt < 5; attempt++)
         {
@@ -127,7 +127,7 @@ public class IdentityAuthHandlerTests
 
         var handler = new RefreshTokenCommandHandler(
             users, Substitute.For<IUserSessionRepository>(), refreshTokens,
-            Substitute.For<IJwtTokenService>(), outbox, Substitute.For<Cmp.BuildingBlocks.Application.IUnitOfWork>(), clock);
+            Substitute.For<IJwtTokenService>(), outbox, Substitute.For<Cmp.BuildingBlocks.Application.IUnitOfWork>(), clock, new FakeContextRoleResolver());
 
         var result = await handler.Handle(new RefreshTokenCommand("any-opaque-token"), CancellationToken.None);
 

@@ -12,7 +12,7 @@ namespace Cmp.Modules.Products.Infrastructure;
 /// <summary>
 /// Endpoints REST del módulo Products (Doc 06 §5.2). Catálogo global: lectura
 /// pública autenticada; escritura exclusiva de CMP Admin (IsPlatformAdmin, claim
-/// role=cmp-admin-full). Toda operación de escritura se audita (Doc 06 §5.2 nota).
+/// role=CMP Admin Full). Toda operación de escritura se audita (Doc 06 §5.2 nota).
 /// </summary>
 public static class ProductsEndpoints
 {

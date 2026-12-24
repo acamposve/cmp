@@ -14,7 +14,7 @@ namespace Cmp.Modules.BillingDocuments.Infrastructure;
 
 /// <summary>
 /// Endpoints REST del módulo BillingDocuments (Doc 08 §7.3). Registro, pago y
-/// anulación: CMP Admin (IsPlatformAdmin, claim role=cmp-admin-full). Anulación
+/// anulación: CMP Admin (IsPlatformAdmin, claim role=CMP Admin Full). Anulación
 /// de factura Paid exige confirmación administrativa especial (I-4). Lectura:
 /// propias para la empresa; todas para CMP Admin. Mensajes de error en español
 /// (constitution §23.1) con gobernanza RFC 9457 (Doc 09 §6).

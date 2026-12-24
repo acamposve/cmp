@@ -116,7 +116,7 @@ public sealed class BillingDocumentsIntegrationTests : IAsyncLifetime
     }
 
     /// <summary>Emite un JWT ES256 real con el servicio de firma del host (Doc 04 §4.1).</summary>
-    private string IssuePlatformToken(string role = "cmp-admin-full", Guid? companyId = null)
+    private string IssuePlatformToken(string role = "CMP Admin Full", Guid? companyId = null)
     {
         using var scope = _factory!.Services.CreateScope();
         var tokenService = scope.ServiceProvider.GetRequiredService<IJwtTokenService>();
@@ -126,7 +126,7 @@ public sealed class BillingDocumentsIntegrationTests : IAsyncLifetime
         return token.Token;
     }
 
-    private void AuthenticateAs(string role = "cmp-admin-full", Guid? companyId = null)
+    private void AuthenticateAs(string role = "CMP Admin Full", Guid? companyId = null)
     {
         _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
             "Bearer", IssuePlatformToken(role, companyId));

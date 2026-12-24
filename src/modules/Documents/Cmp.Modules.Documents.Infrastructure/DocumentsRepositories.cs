@@ -16,6 +16,14 @@ public sealed class DocumentMetadataRepository(DocumentsDbContext dbContext) : I
 
     public async Task SaveChangesAsync(CancellationToken ct = default) =>
         await dbContext.SaveChangesAsync(ct);
+
+    /// <summary>W4-T7b: metadatos vigentes de la empresa (RLS + filtro explícito), más recientes primero.</summary>
+    public async Task<IReadOnlyList<DocumentMetadata>> ListByCompanyAsync(Guid companyId, CancellationToken ct = default) =>
+        await dbContext.Documents
+            .Where(d => d.CompanyId == companyId && d.Status != DocumentStatus.PhysicallyDeleted)
+            .OrderByDescending(d => d.CreatedAt)
+            .Take(500)
+            .ToListAsync(ct);
 }
 
 /// <summary>Repositorio de cuotas de almacenamiento (Doc 12 §4.4).</summary>

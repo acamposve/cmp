@@ -26,6 +26,14 @@ public interface IAuthorizationApi
     /// </summary>
     Task<string> GetEffectivePermissionsFingerprintAsync(
         Guid companyId, Guid productId, DateTimeOffset nowUtc, CancellationToken ct = default);
+
+    /// <summary>
+    /// W4-T7b: nombre del rol asignado a una membresía (claim `role` del JWT,
+    /// Doc 04 §4.1). Devuelve el rol del producto reservado cmp-platform si existe
+    /// (p. ej. Company Administrator) o el primer rol asignado; null si no hay
+    /// asignaciones vigentes.
+    /// </summary>
+    Task<string?> GetMembershipRoleNameAsync(Guid membershipId, Guid companyId, CancellationToken ct = default);
 }
 
 /// <summary>Decisión de evaluación de un permiso puntual (Doc 05 §5.1).</summary>
